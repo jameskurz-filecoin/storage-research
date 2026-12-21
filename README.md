@@ -42,7 +42,7 @@ Pass `--full` to also run the all-pair MR-LRC sweep and 16 MiB throughput benchm
 
 ## Versioning and Citation
 
-Preprints are deposited on Zenodo with versioned DOIs; see [`CONTENTS.md`](CONTENTS.md), [`history.md`](history.md), and each directory's `CITATION.bib`.
+All three preprints are published on Zenodo (Dec 21, 2026) with versioned DOIs: `001a` ([`10.5281/zenodo.25500824`](https://doi.org/10.5281/zenodo.25500824)), `001b` v2 ([`10.5281/zenodo.25501121`](https://doi.org/10.5281/zenodo.25501121), Concept DOI `10.5281/zenodo.25495424`), and `001c` ([`10.5281/zenodo.25495473`](https://doi.org/10.5281/zenodo.25495473)). See [`CONTENTS.md`](CONTENTS.md), [`history.md`](history.md), and each directory's `CITATION.bib`.
 
 ## Licensing by File Type
 

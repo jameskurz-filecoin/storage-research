@@ -2,7 +2,7 @@
 
 - **Author:** James Kurz (Filecoin Foundation, `james@fil.org`)
 - **Manuscripts:** [`paper.pdf`](paper.pdf) (22 pages, full version) | [`paper.tex`](paper.tex) | [`isit2027.pdf`](isit2027.pdf) (6 pages, ISIT 2027 version) | [`isit2027.tex`](isit2027.tex)
-- **DOI:** [`10.5281/zenodo.25501121`](https://doi.org/10.5281/zenodo.25501121) (Version 2; Version 1: `10.5281/zenodo.25495425`; Concept DOI: `10.5281/zenodo.25495424`)
+- **DOI:** [`10.5281/zenodo.25501121`](https://doi.org/10.5281/zenodo.25501121) (Published Dec 21, 2026, Version 2; Version 1: `10.5281/zenodo.25495425`; Concept DOI: `10.5281/zenodo.25495424`)
 - **Citation:** [`CITATION.bib`](CITATION.bib)
 - **94-Cell Atlas:** [`verifiers/mr_grid/atlas/MR_GRID_FIELD_ATLAS.md`](../../verifiers/mr_grid/atlas/MR_GRID_FIELD_ATLAS.md)
 

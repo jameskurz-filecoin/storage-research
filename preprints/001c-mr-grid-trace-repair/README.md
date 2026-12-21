@@ -2,7 +2,7 @@
 
 - **Author:** James Kurz (Filecoin Foundation, `james@fil.org`)
 - **Manuscripts:** [`paper.pdf`](paper.pdf) (21 pages, full version) | [`paper.tex`](paper.tex) | [`isit2027.pdf`](isit2027.pdf) (6 pages, ISIT 2027 version) | [`isit2027.tex`](isit2027.tex)
-- **DOI:** [`10.5281/zenodo.25495473`](https://doi.org/10.5281/zenodo.25495473)
+- **DOI:** [`10.5281/zenodo.25495473`](https://doi.org/10.5281/zenodo.25495473) (Published Dec 21, 2026)
 - **Citation:** [`CITATION.bib`](CITATION.bib)
 
 ## Rebuilding Figures and PDFs
