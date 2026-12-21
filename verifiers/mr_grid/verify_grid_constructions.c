@@ -365,6 +365,7 @@ static void enum_cols_gf2(CycleCtxGF2 *ctx, int step) {
         }
         return;
     }
+    if (step < 0 || step >= MAX_M) return;
     for (int c = 0; c < ctx->n; c++) {
         if (ctx->used_c[c]) continue;
         ctx->used_c[c] = 1;
@@ -464,6 +465,7 @@ static void enum_bisect_rows(BisectCtx *ctx, int step) {
         if (!bisected) ctx->unbisected_cycles++;
         return;
     }
+    if (step < 0 || step >= MAX_M) return;
     int start = (step == 0) ? 0 : ctx->rv[0] + 1;
     for (int r = start; r < ctx->m; r++) {
         if (ctx->used_r[r]) continue;
@@ -746,6 +748,7 @@ static void enum_cols_fp(CycleCtxFp *ctx, int step) {
         if (!check_cycle_he_ge_fp(ctx->P, ctx->M, ctx->L, ctx->rv, ctx->cv)) ctx->ge_fails++;
         return;
     }
+    if (step < 0 || step >= 4) return;
     for (int c = 0; c < ctx->n; c++) {
         if (ctx->used_c[c]) continue;
         ctx->used_c[c] = 1;
@@ -772,6 +775,7 @@ static void enum_rows_fp(CycleCtxFp *ctx, int step) {
         enum_cols_fp(ctx, 0);
         return;
     }
+    if (step < 0 || step >= 4) return;
     int start = (step == 0) ? 0 : ctx->rv[0] + 1;
     for (int r = start; r < ctx->m; r++) {
         if (ctx->used_r[r]) continue;
