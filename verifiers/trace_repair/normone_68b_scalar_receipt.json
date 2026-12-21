@@ -1,0 +1,88 @@
+{
+  "code": "Norm-One T_{3x17}(1, 1, 2) over GF(256)[0x11d]",
+  "backend": "Portable Scalar C11 (P2_PORTABLE_SCALAR)",
+  "shard_mib": 16,
+  "recovered_4cycle_mib": 64,
+  "iters": 3,
+  "mt_threads": 10,
+  "bandwidth_accounting": {
+    "p1_wan_bits": 60,
+    "p1_site1_bits": 0,
+    "p1_site2_bits": 60,
+    "p1_lower_bound_f2_linear_bits": 53,
+    "p2_extension_wan_bits": 8,
+    "total_4cycle_wan_bits": 68,
+    "completed_4cycle_twostage_lb_bits": 60,
+    "site1_delivery_bits": 16,
+    "total_4cycle_with_site1_delivery_bits": 84,
+    "baseline_2g_full_symbol_bits": 120,
+    "baseline_2g_with_site1_delivery_bits": 136,
+    "local_site0_read_bits": 120
+  },
+  "orbits": [
+    {
+      "name": "Norm-One T_{3x17}(1,1,2) Orbit A (QR, d=1, cols {0,1})",
+      "orbit_d": 1,
+      "col_d": 1,
+      "erased_4cycle": [0, 1, 17, 18],
+      "sha256_all_pass": true,
+      "negative_control_p1_1bit_flip_pass": true,
+      "negative_control_p2_1bit_flip_pass": true,
+      "sha256_digests": {
+        "erased_0_0": "2165f3daf51668b951ee467973ca6103e9624eca4c35eb0fb265de145053e2fb",
+        "erased_0_cold": "7e03ef8afb81ad69cebb7ecdb7c1000183f72794fdc39c3055675e031a965ec5",
+        "erased_1_0": "6ae723211b300eed5c3aeeb8cf0dc06af3fe8c51166d2c25a14e0e48984ad878",
+        "erased_1_cold": "28229d3e4f913567eefa7cb6b8347dd325bbfd37f2030b93db4cbba07ab90a95",
+        "site2_2_0": "650ab89341cb860e922643bbf9ebac0bf5d3fd2203d7d559291c0cd5742225de",
+        "site2_2_cold": "36eb9a19d583747fbb881926c64c461b0a438daae0fc5f337274bbb0501c0ab3"
+      },
+      "phase1_60b_decode": {
+        "1t_recovered_out_gbps": 0.040, "1t_wan_payload_gbps": 0.298, "1t_ms": 422.4837,
+        "4t_recovered_out_gbps": 0.157, "4t_wan_payload_gbps": 1.175, "4t_ms": 107.0940,
+        "mt_recovered_out_gbps": 0.371, "mt_wan_payload_gbps": 2.783, "mt_ms": 45.2097
+      },
+      "completed_4cycle_68b_decode": {
+        "1t_recovered_out_gbps": 0.151, "1t_wan_payload_gbps": 0.320, "1t_ms": 445.2517,
+        "4t_recovered_out_gbps": 0.591, "4t_wan_payload_gbps": 1.255, "4t_ms": 113.6353,
+        "mt_recovered_out_gbps": 1.388, "mt_wan_payload_gbps": 2.950, "mt_ms": 48.3403
+      },
+      "site2_helper_extraction": {
+        "1t_input_scan_gbps": 3.878, "1t_wan_out_gbps": 1.735, "1t_ms": 82.2047,
+        "4t_input_scan_gbps": 15.650, "4t_wan_out_gbps": 7.001, "4t_ms": 20.3687,
+        "mt_input_scan_gbps": 33.234, "mt_wan_out_gbps": 14.868, "mt_ms": 9.5917
+      }
+    },
+    {
+      "name": "Norm-One T_{3x17}(1,1,2) Orbit B (QNR, d=3, cols {0,3})",
+      "orbit_d": 3,
+      "col_d": 3,
+      "erased_4cycle": [0, 3, 17, 20],
+      "sha256_all_pass": true,
+      "negative_control_p1_1bit_flip_pass": true,
+      "negative_control_p2_1bit_flip_pass": true,
+      "sha256_digests": {
+        "erased_0_0": "d1c88680aa774eb571717fea74f550d610d959b42a6cc032b8832bebae3b42d3",
+        "erased_0_cold": "b626515748487a069a07d50d7baed0e9537cd2574454e01f0babe92a59cabf04",
+        "erased_1_0": "569d0e7a0b56ac6e90f455efd6a2e179ab8ff7f9a56e6cee88db89820d179b76",
+        "erased_1_cold": "e988005196666e7a9c532ec4656b26d1103c67a28fe2ff6fb837408803678aa6",
+        "site2_2_0": "c53e35758b54ce0906b1184c761375ea83d4d1d6eb6ea53508839ad6d212f494",
+        "site2_2_cold": "7ac824e94ea22f2dee328694468ad602f5269ea49556fd2261c2642e11557792"
+      },
+      "phase1_60b_decode": {
+        "1t_recovered_out_gbps": 0.039, "1t_wan_payload_gbps": 0.296, "1t_ms": 425.1167,
+        "4t_recovered_out_gbps": 0.156, "4t_wan_payload_gbps": 1.174, "4t_ms": 107.2247,
+        "mt_recovered_out_gbps": 0.376, "mt_wan_payload_gbps": 2.818, "mt_ms": 44.6560
+      },
+      "completed_4cycle_68b_decode": {
+        "1t_recovered_out_gbps": 0.149, "1t_wan_payload_gbps": 0.317, "1t_ms": 449.5247,
+        "4t_recovered_out_gbps": 0.589, "4t_wan_payload_gbps": 1.252, "4t_ms": 113.9023,
+        "mt_recovered_out_gbps": 1.390, "mt_wan_payload_gbps": 2.954, "mt_ms": 48.2803
+      },
+      "site2_helper_extraction": {
+        "1t_input_scan_gbps": 3.892, "1t_wan_out_gbps": 1.741, "1t_ms": 81.9003,
+        "4t_input_scan_gbps": 15.687, "4t_wan_out_gbps": 7.018, "4t_ms": 20.3203,
+        "mt_input_scan_gbps": 33.932, "mt_wan_out_gbps": 15.180, "mt_ms": 9.3943
+      }
+    }
+  ]
+}

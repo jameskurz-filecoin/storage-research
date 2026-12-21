@@ -13,6 +13,7 @@ verifiers/mr_grid/verify_c22_quaternary_and_norm_one
 verifiers/mr_grid/gf32_h2_exclusion/census
 verifiers/mr_grid/gf32_h2_exclusion/independent
 verifiers/trace_repair/bench_trace_repair_simd
+verifiers/trace_repair/bench_normone_68b
 verifiers/trace_repair/bench_c22_stateful_89b
 
 # LaTeX build artifacts

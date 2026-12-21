@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Generate publication figures for Paper 2 (Zero-Migration Trace Repair).
+"""Generate publication figures for Paper 2 v2 (Zero-Migration Trace Repair).
 
-Reads exact receipts from verifiers/trace_repair/ and exports
-fig1_mr_grid_and_rs_bandwidth.{pdf,png} and fig2_simd_split_slice_throughput.{pdf,png}
+Reads exact receipts from verifiers/trace_repair/ and exports:
+  - fig1_mr_grid_and_rs_bandwidth.{pdf,png}
+  - fig2_simd_split_slice_throughput.{pdf,png}
+  - fig_isit_mr_grid_overview.{pdf,png} (two-panel MR-grid bandwidth + codec figure for ISIT 2027)
 using TrueType fonts (pdf.fonttype = 42, zero Type 3 fonts).
 """
 
@@ -24,134 +26,239 @@ matplotlib.rcParams["axes.linewidth"] = 0.9
 
 FIG_DIR = Path(__file__).resolve().parent
 REPO_ROOT = FIG_DIR.parents[2]
-TR_DIR = REPO_ROOT / "verifiers" / "trace_repair"
 
 
-def make_fig1(opt: dict, rs1: dict) -> None:
-    fig, (ax1, ax2) = plt.subplots(
-        1, 2, figsize=(13.6, 4.7), gridspec_kw={"width_ratios": [1.02, 1.0]}
+def find_data_dir() -> Path:
+    candidates = [
+        REPO_ROOT / "verifiers" / "trace_repair",
+        FIG_DIR.parents[2] / "verifiers" / "trace_repair",
+    ]
+    for path in candidates:
+        if (path / "normone_all_8_orbits_receipt.json").is_file():
+            return path
+    raise FileNotFoundError(
+        "Could not locate trace-repair receipts in verifiers/trace_repair/."
     )
 
-    # --- Panel (a): Multi-Site MR-Grid Single-Target WAN Wire Traffic ---
+
+def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(13.8, 4.85), gridspec_kw={"width_ratios": [1.08, 1.0]}
+    )
+
+    # --- Panel (a): Multi-Site MR-Grid Direct-Helper WAN Wire Traffic ---
     mr_rows = opt["mr_lrc_h2_joint3"]
-    c22 = opt["c22_norm_one_t3x17"]
+    no_sum = normone["summary"]
 
     labels = [
         r"$T_{3\times 6}$" + "\n(0, 1, 2)",
         r"$T_{3\times 8}$" + "\n(0, 1, 2)",
         r"$T_{3\times 12}$" + "\n(0, 1, 2)",
         r"$T_{3\times 16}$" + "\n(0, 1, 2)",
-        r"Norm-One $T_{3\times 17}$" + "\n(1, 1, 2) 4-cyc*",
+        r"Norm-One $T_{3\times 17}$" + "\n(1, 1, 2), all 408",
     ]
-    baselines = [r["naive_wan_drop_bits"] for r in mr_rows] + [c22["naive_2glob_wan_bits"]]
-    analytical = [12 * (r["n"] - 1) for r in mr_rows] + [90]
-    optimized = [r["wan_bits"] for r in mr_rows] + [c22["wan_bits"]]
-    lbs = [r["counting_lb_bits"] for r in mr_rows]
-    cuts = [r["savings_vs_drop_pct"] for r in mr_rows] + [c22["savings_vs_2glob_pct"]]
 
-    x = np.arange(len(labels))
+    # Exact 2-global full-symbol remote minimums: 8*(2n-3) for MR-LRC, 120b for Norm-One
+    exact_2g = [8 * (2 * r["n"] - 3) for r in mr_rows] + [120]
+    mr_analyt = [12 * (r["n"] - 1) for r in mr_rows]
+    no_4cyc = no_sum["total_4cycle_achieved_upper_bound_min_bits"]  # 68
+    mr_opt = [r["wan_bits"] for r in mr_rows]
+    no_p1 = no_sum["p1_achieved_upper_bound_min_bits"]  # 60
+    lbs = [r["counting_lb_bits"] for r in mr_rows] + [no_sum["p1_lower_bound_f2_linear_bits"]]  # 53
+
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.25])
     w = 0.25
 
+    # Bar 1: Exact 2-global full-symbol min (all 5 codes)
     ax1.bar(
         x - w,
-        baselines,
+        exact_2g,
         width=w,
-        color="#c9d3e0",
-        edgecolor="#4a5568",
+        color="#cbd5e1",
+        edgecolor="#475569",
         linewidth=0.8,
-        label="Full-symbol baseline (drop-1 / 2-glob)",
+        label="Exact 2-global full-symbol min",
         zorder=3,
     )
+    # Bar 2a: Analytical 12(n-1) for MR-LRC
     ax1.bar(
-        x,
-        analytical,
+        x[:4],
+        mr_analyt,
         width=w,
-        color="#5b9bd5",
-        edgecolor="#2b5b84",
+        color="#60a5fa",
+        edgecolor="#1d4ed8",
         linewidth=0.8,
-        label=r"Analytical $12(n-1)$ / Stage-1 (Norm-One)",
+        label=r"MR-LRC analytical $12(n-1)$",
         zorder=3,
     )
+    # Bar 2b: Completed 4-cycle (68b) for Norm-One
+    ax1.bar(
+        x[4],
+        no_4cyc,
+        width=w,
+        color="#4f46e5",
+        edgecolor="#312e81",
+        linewidth=0.8,
+        label="Norm-One completed 4-cycle (68b)",
+        zorder=3,
+    )
+    # Bar 3: Optimized single-target / Joint-3 trace repair
     ax1.bar(
         x + w,
-        optimized,
+        mr_opt + [no_p1],
         width=w,
         color="#0f766e",
         edgecolor="#0b4f4a",
         linewidth=0.8,
-        label="Joint-3 / GL(8,2) Trace Repair",
+        label="Joint-3 / Single-target trace repair",
         zorder=3,
     )
+    # Red diamonds: F_2-linear counting lower bounds
     ax1.scatter(
-        x[:4] + w,
+        x + w,
         lbs,
         marker="D",
-        s=58,
-        color="#b91c1c",
+        s=56,
+        color="#dc2626",
         edgecolor="#7f1d1d",
-        linewidth=0.7,
-        zorder=5,
-        label="MR-LRC counting lower bound",
+        linewidth=0.75,
+        zorder=6,
+        label=r"$\mathbb{F}_2$-linear counting LB",
     )
 
-    for xi, val, cut in zip(x, optimized, cuts):
+    # Visual divider between MR-LRC and 2D Norm-One grid
+    ax1.axvline(3.62, color="#64748b", linestyle="--", linewidth=1.0, alpha=0.8, zorder=2)
+
+    # Annotate MR-LRC Joint-3 bars (cut vs exact 2-global full-symbol min)
+    for i in range(4):
+        val = mr_opt[i]
+        cut = 100.0 * (exact_2g[i] - val) / exact_2g[i]
         ax1.text(
-            xi + w,
-            val + 5.5,
+            x[i] + w + 0.06,
+            val + 4.5,
             f"{val}b\n(-{cut:.1f}%)",
             ha="center",
             va="bottom",
-            fontsize=9.5,
+            fontsize=8.1,
             fontweight="bold",
             color="#0b4f4a",
-            bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.78),
-            zorder=6,
+            bbox=dict(boxstyle="round,pad=0.08", facecolor="white", edgecolor="none", alpha=0.86),
+            zorder=7,
         )
 
+    # Annotate Norm-One 120b, 68b, 60b, and 53b LB cleanly with no overlap
+    ax1.text(
+        x[4] - w,
+        120 + 5.0,
+        "120b",
+        ha="center",
+        va="bottom",
+        fontsize=8.8,
+        fontweight="bold",
+        color="#334155",
+        zorder=7,
+    )
+    ax1.text(
+        x[4],
+        no_4cyc + 24.0,
+        "68b\n(-43.3%)",
+        ha="center",
+        va="bottom",
+        fontsize=8.6,
+        fontweight="bold",
+        color="#312e81",
+        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#c7d2fe", alpha=0.92),
+        zorder=7,
+    )
+    ax1.annotate(
+        "",
+        xy=(x[4], no_4cyc + 1.5),
+        xytext=(x[4], no_4cyc + 22.5),
+        arrowprops=dict(arrowstyle="-", color="#4f46e5", lw=0.9),
+        zorder=5,
+    )
+    ax1.text(
+        x[4] + w + 0.04,
+        no_p1 + 78.0,
+        "60b P1\n(-50.0%)",
+        ha="center",
+        va="bottom",
+        fontsize=8.6,
+        fontweight="bold",
+        color="#0b4f4a",
+        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#99f6e4", alpha=0.92),
+        zorder=7,
+    )
+    ax1.annotate(
+        "",
+        xy=(x[4] + w, no_p1 + 1.5),
+        xytext=(x[4] + w + 0.04, no_p1 + 76.5),
+        arrowprops=dict(arrowstyle="-", color="#0f766e", lw=0.9),
+        zorder=5,
+    )
+    ax1.text(
+        x[4] + w,
+        lbs[4] - 11.5,
+        "LB 53b",
+        ha="center",
+        va="top",
+        fontsize=8.3,
+        fontweight="bold",
+        color="#991b1b",
+        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#fca5a5", alpha=0.96),
+        zorder=7,
+    )
+
     ax1.set_title(
-        "(a) Multi-Site MR-Grid Single-Target WAN Wire Traffic",
-        fontsize=12,
+        "(a) Multi-Site MR-Grid Direct-Helper WAN Wire Traffic",
+        fontsize=11.6,
         fontweight="bold",
         pad=8,
     )
-    ax1.set_ylabel("Cross-site WAN wire bits / symbol byte", fontsize=11)
+    ax1.set_ylabel("Cross-site WAN wire bits / symbol byte", fontsize=10.5)
     ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=10)
+    ax1.set_xticklabels(labels, fontsize=9.4)
+    ax1.set_xlim(-0.52, 4.82)
     ax1.set_ylim(0, 295)
-    ax1.tick_params(axis="y", labelsize=10)
+    ax1.tick_params(axis="y", labelsize=9.8)
     ax1.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
-    ax1.legend(loc="upper left", fontsize=9.3, framealpha=0.95)
+    ax1.legend(loc="upper left", fontsize=8.4, framealpha=0.95)
 
     # --- Panel (b): Wide-Stripe RS(20,16) ISA-L Cauchy All-Position Repair ---
     rs20_s1 = next(r for r in rs1["gf256_rs"] if r["code"] == "RS(20,16)")
     rs20_s2 = next(r for r in opt["rs_isal_cauchy_all_pos"] if r["code"] == "RS(20,16)")
     pos = np.arange(20)
-    s1_vals = rs20_s1["isal_cauchy_all_pos_bits"]
-    s2_vals = rs20_s2["all_pos_bits"]
+    u5_vals = rs20_s1["isal_cauchy_all_pos_bits"]
+    opt_vals = rs20_s2["all_pos_bits"]
 
     ax2.axvspan(-0.5, 15.5, color="#eff6ff", alpha=0.85, zorder=0)
     ax2.axvspan(15.5, 19.5, color="#fef2f2", alpha=0.85, zorder=0)
     ax2.axvline(15.5, color="#475569", linestyle="--", linewidth=1.1, zorder=2)
 
     ax2.axhline(
-        128, color="#334155", linestyle="-.", linewidth=1.2, label="Naive full-symbol (128b)", zorder=2
+        128,
+        color="#334155",
+        linestyle="-.",
+        linewidth=1.2,
+        label="Naive full-symbol (128b)",
+        zorder=2,
     )
     ax2.plot(
         pos,
-        s1_vals,
+        u5_vals,
         marker="o",
-        markersize=5,
+        markersize=4.8,
         linestyle="--",
         color="#d97706",
         linewidth=1.5,
-        label=f"Stage-1 uniform-5b (avg {rs20_s1['isal_cauchy_avg_bits']:.2f}b)",
+        label=f"Uniform-$U_5$ baseline (avg {rs20_s1['isal_cauchy_avg_bits']:.2f}b)",
         zorder=4,
     )
     ax2.plot(
         pos,
-        s2_vals,
+        opt_vals,
         marker="s",
-        markersize=5.2,
+        markersize=5.0,
         linestyle="-",
         color="#0f766e",
         linewidth=1.8,
@@ -159,10 +266,15 @@ def make_fig1(opt: dict, rs1: dict) -> None:
         zorder=5,
     )
     ax2.axhline(
-        52, color="#b91c1c", linestyle=":", linewidth=1.5, label="GW counting LB (52b)", zorder=2
+        52,
+        color="#dc2626",
+        linestyle=":",
+        linewidth=1.5,
+        label="GW counting LB (52b)",
+        zorder=2,
     )
 
-    data_avg = sum(s2_vals[:16]) / 16.0
+    data_avg = sum(opt_vals[:16]) / 16.0
     data_cut = 100.0 * (128.0 - data_avg) / 128.0
     ax2.text(
         7.5,
@@ -170,233 +282,438 @@ def make_fig1(opt: dict, rs1: dict) -> None:
         r"Data shards $0..15 \in U_4$" + f"\n84-87b (avg {data_avg:.2f}b, -{data_cut:.1f}%)",
         ha="center",
         va="center",
-        fontsize=9.8,
+        fontsize=9.4,
         color="#1e40af",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="#dbeafe", edgecolor="#93c5fd", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.32", facecolor="#dbeafe", edgecolor="#93c5fd", alpha=0.92),
         zorder=6,
     )
     ax2.text(
         17.5,
-        68,
+        69,
         "Parity\n16..19\n(94b)",
         ha="center",
         va="center",
-        fontsize=9.8,
+        fontsize=9.4,
         color="#991b1b",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="#fee2e2", edgecolor="#fca5a5", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.32", facecolor="#fee2e2", edgecolor="#fca5a5", alpha=0.92),
         zorder=6,
     )
 
     ax2.set_title(
         "(b) Wide-Stripe RS(20,16) ISA-L Cauchy All-Position Repair",
-        fontsize=12,
+        fontsize=11.6,
         fontweight="bold",
         pad=8,
     )
-    ax2.set_xlabel(r"Erased shard index $i^* \in \{0, \dots, 19\}$", fontsize=11)
-    ax2.set_ylabel("Total wire bits / symbol byte", fontsize=11)
+    ax2.set_xlabel(r"Erased shard index $i^* \in \{0, \dots, 19\}$", fontsize=10.5)
+    ax2.set_ylabel("Total wire bits / symbol byte", fontsize=10.5)
     ax2.set_xticks(np.arange(0, 20, 2))
     ax2.set_xlim(-0.5, 19.5)
     ax2.set_ylim(45, 138)
-    ax2.tick_params(labelsize=10)
+    ax2.tick_params(labelsize=9.8)
     ax2.grid(axis="y", linestyle="--", alpha=0.35, zorder=1)
-    ax2.legend(loc="lower left", fontsize=9.3, framealpha=0.95)
+    ax2.legend(loc="lower left", fontsize=8.8, framealpha=0.95)
 
-    fig.tight_layout(w_pad=2.2)
+    fig.tight_layout(w_pad=2.0)
     fig.savefig(FIG_DIR / "fig1_mr_grid_and_rs_bandwidth.pdf", bbox_inches="tight")
     fig.savefig(FIG_DIR / "fig1_mr_grid_and_rs_bandwidth.png", dpi=220, bbox_inches="tight")
     plt.close(fig)
 
 
-def make_fig2(simd: dict) -> None:
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 4.7))
+def make_fig2(simd: dict, normone_simd: dict, normone_scalar: dict) -> None:
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(13.8, 4.75), gridspec_kw={"width_ratios": [1.05, 1.0]}
+    )
 
-    labels = [
+    # --- Panel (a): Split-Slice RS & MR-LRC Recovered-Output Throughput ---
+    z5 = simd["simd_benchmarks"]["zen5_epyc_9355p_avx512_gfni"]["schemes"][:4]
+    m4 = simd["simd_benchmarks"]["apple_m4_pro_arm64_neon"]["schemes"][:4]
+
+    labels_a = [
         "RS(14,10)\n51b",
         "RS(16,12)\n59b",
         "RS(20,16)\n85b",
         r"$T_{3\times 12}(0,1,2)$" + "\n110b WAN",
-        r"Norm-One $T_{3\times 17}$" + "\n78b WAN*",
     ]
-    x = np.arange(len(labels))
-    w = 0.25
+    x_a = np.arange(len(labels_a))
+    w_a = 0.20
 
-    z5 = simd["simd_benchmarks"]["zen5_epyc_9355p_avx512_gfni"]["schemes"]
-    m4 = simd["simd_benchmarks"]["apple_m4_pro_arm64_neon"]["schemes"]
-
-    # --- Panel (a): Zen 5 AVX-512 GFNI ---
-    z5_s1 = [s.get("prev_1t_rec_wire_gbs", 0.0) for s in z5]
-    z5_1t = [s["new_1t_rec_wire_gbs"] for s in z5]
-    z5_4t = [s["new_4t_rec_wire_gbs"] for s in z5]
-    z5_wan = [
-        z5[3]["new_4t_rec_wire_gbs"] * z5[3]["wan_bits"] / z5[3]["total_bits"],
-        z5[4]["new_4t_rec_wire_gbs"] * z5[4]["wan_bits"] / z5[4]["total_bits"],
-    ]
+    z5_1t = [s["new_1t_rec_out_gbs"] for s in z5]
+    z5_4t = [s["new_4t_rec_out_gbs"] for s in z5]
+    m4_1t = [s["new_1t_rec_out_gbs"] for s in m4]
+    m4_10t = [s["new_10t_rec_out_gbs"] for s in m4]
 
     ax1.bar(
-        x[:4] - w,
-        z5_s1[:4],
-        width=w,
-        color="#c9d3e0",
-        edgecolor="#4a5568",
+        x_a - 1.5 * w_a,
+        z5_1t,
+        width=w_a,
+        color="#cbd5e1",
+        edgecolor="#475569",
         linewidth=0.8,
-        label=r"Stage-1 1T (scalar pack $b \notin \{4, 8\}$)",
+        label="Zen 5 AVX-512 GFNI 1T",
         zorder=3,
     )
     ax1.bar(
-        x,
-        z5_1t,
-        width=w,
-        color="#3b82f6",
+        x_a - 0.5 * w_a,
+        z5_4t,
+        width=w_a,
+        color="#f59e0b",
+        edgecolor="#92400e",
+        linewidth=0.8,
+        label="Zen 5 AVX-512 GFNI 4T",
+        zorder=3,
+    )
+    ax1.bar(
+        x_a + 0.5 * w_a,
+        m4_1t,
+        width=w_a,
+        color="#60a5fa",
         edgecolor="#1d4ed8",
         linewidth=0.8,
-        label="Split-Slice GFNI 1T (total input)",
+        label="M4 Pro ARM64 NEON 1T",
         zorder=3,
     )
     ax1.bar(
-        x + w,
-        z5_4t,
-        width=w,
+        x_a + 1.5 * w_a,
+        m4_10t,
+        width=w_a,
         color="#0f766e",
         edgecolor="#0b4f4a",
         linewidth=0.8,
-        label="Split-Slice GFNI 4T (total input)",
+        label="M4 Pro ARM64 NEON 10T",
         zorder=3,
     )
-    ax1.scatter(
-        x[3:] + w,
-        z5_wan,
-        marker="D",
-        s=75,
-        color="#f59e0b",
-        edgecolor="#78350f",
-        linewidth=0.9,
-        zorder=5,
-        label="4T WAN-equiv. (multi-site)",
-    )
 
-    for i, val in enumerate(z5_4t):
-        txt = f"{val:.2f}" if i < 3 else f"{val:.2f}\n(WAN {z5_wan[i - 3]:.1f})"
+    for i in range(len(labels_a)):
         ax1.text(
-            x[i] + w,
-            val + 1.8,
-            txt,
+            x_a[i] - 0.5 * w_a,
+            z5_4t[i] + 0.45,
+            f"{z5_4t[i]:.2f}",
             ha="center",
             va="bottom",
-            fontsize=9.4,
+            fontsize=8.3,
+            fontweight="bold",
+            color="#92400e",
+            zorder=6,
+        )
+        ax1.text(
+            x_a[i] + 1.5 * w_a,
+            m4_10t[i] + 0.45,
+            f"{m4_10t[i]:.2f}",
+            ha="center",
+            va="bottom",
+            fontsize=8.6,
             fontweight="bold",
             color="#0b4f4a",
             zorder=6,
         )
 
     ax1.set_title(
-        "(a) Zen 5 AVX-512 GFNI (VGF2P8AFFINEQB, 16 MiB)",
-        fontsize=12,
+        "(a) RS & MR-LRC Split-Slice SIMD (Recovered Output, 16 MiB)",
+        fontsize=11.4,
         fontweight="bold",
         pad=8,
     )
-    ax1.set_ylabel("Total decoder input (GB/s, in-memory)", fontsize=11)
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=9.8)
-    ax1.set_xlim(-0.55, 4.72)
-    ax1.set_ylim(0, 95)
-    ax1.tick_params(axis="y", labelsize=10)
+    ax1.set_ylabel("Recovered output throughput (GB/s, RAM)", fontsize=10.5)
+    ax1.set_xticks(x_a)
+    ax1.set_xticklabels(labels_a, fontsize=9.6)
+    ax1.set_ylim(0, 29.0)
+    ax1.tick_params(axis="y", labelsize=9.8)
     ax1.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
-    ax1.legend(loc="upper center", ncol=2, fontsize=8.8, framealpha=0.95)
+    ax1.legend(loc="upper right", fontsize=8.6, framealpha=0.95)
 
-    # --- Panel (b): Apple M4 Pro ARM64 NEON ---
-    m4_1t = [s["new_1t_rec_wire_gbs"] for s in m4]
-    m4_4t = [s["new_4t_rec_wire_gbs"] for s in m4]
-    m4_10t = [s["new_10t_rec_wire_gbs"] for s in m4]
-    m4_wan = [
-        m4[3]["new_10t_rec_wire_gbs"] * m4[3]["wan_bits"] / m4[3]["total_bits"],
-        m4[4]["new_10t_rec_wire_gbs"] * m4[4]["wan_bits"] / m4[4]["total_bits"],
+    # --- Panel (b): Norm-One T_{3x17}(1,1,2) Buffer-Isolated 60b / 68b Codec ---
+    oa = normone_simd["orbits"][0]
+    ob = normone_simd["orbits"][1]
+
+    labels_b = [
+        "Orbit A (QR, d=1)\nP1 60b (16 MiB)",
+        "Orbit B (QNR, d=3)\nP1 60b (16 MiB)",
+        "Orbit A (QR, d=1)\n4-Cyc 68b (64 MiB)",
+        "Orbit B (QNR, d=3)\n4-Cyc 68b (64 MiB)",
+    ]
+    x_b = np.arange(len(labels_b))
+    w_b = 0.24
+
+    t1_b = [
+        oa["phase1_60b_decode"]["1t_recovered_out_gbps"],
+        ob["phase1_60b_decode"]["1t_recovered_out_gbps"],
+        oa["completed_4cycle_68b_decode"]["1t_recovered_out_gbps"],
+        ob["completed_4cycle_68b_decode"]["1t_recovered_out_gbps"],
+    ]
+    t4_b = [
+        oa["phase1_60b_decode"]["4t_recovered_out_gbps"],
+        ob["phase1_60b_decode"]["4t_recovered_out_gbps"],
+        oa["completed_4cycle_68b_decode"]["4t_recovered_out_gbps"],
+        ob["completed_4cycle_68b_decode"]["4t_recovered_out_gbps"],
+    ]
+    t10_b = [
+        oa["phase1_60b_decode"]["mt_recovered_out_gbps"],
+        ob["phase1_60b_decode"]["mt_recovered_out_gbps"],
+        oa["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
+        ob["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
+    ]
+    # Portable scalar C11 10T recovered output loaded directly from normone_68b_scalar_receipt.json
+    scalar_10t_4c = [
+        normone_scalar["orbits"][0]["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
+        normone_scalar["orbits"][1]["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
     ]
 
     ax2.bar(
-        x - w,
-        m4_1t,
-        width=w,
+        x_b - w_b,
+        t1_b,
+        width=w_b,
         color="#93c5fd",
         edgecolor="#2563eb",
         linewidth=0.8,
-        label="Split-Slice NEON 1T (total input)",
+        label="M4 Pro NEON 1T",
         zorder=3,
     )
     ax2.bar(
-        x,
-        m4_4t,
-        width=w,
+        x_b,
+        t4_b,
+        width=w_b,
         color="#2563eb",
         edgecolor="#1e3a8a",
         linewidth=0.8,
-        label="Split-Slice NEON 4T (total input)",
+        label="M4 Pro NEON 4T",
         zorder=3,
     )
     ax2.bar(
-        x + w,
-        m4_10t,
-        width=w,
+        x_b + w_b,
+        t10_b,
+        width=w_b,
         color="#0f766e",
         edgecolor="#0b4f4a",
         linewidth=0.8,
-        label="Split-Slice NEON 10T (total input)",
+        label="M4 Pro NEON 10T",
         zorder=3,
     )
     ax2.scatter(
-        x[3:] + w,
-        m4_wan,
+        x_b[2:] + w_b,
+        scalar_10t_4c,
         marker="D",
-        s=75,
-        color="#f59e0b",
-        edgecolor="#78350f",
-        linewidth=0.9,
-        zorder=5,
-        label="10T WAN-equiv. (multi-site)",
+        s=60,
+        color="#dc2626",
+        edgecolor="#7f1d1d",
+        linewidth=0.8,
+        zorder=6,
+        label=f"Portable scalar C11 10T ({scalar_10t_4c[0]:.2f} / {scalar_10t_4c[1]:.2f})",
     )
 
-    for i, val in enumerate(m4_10t):
-        txt = f"{val:.1f}" if i < 3 else f"{val:.1f}\n(WAN {m4_wan[i - 3]:.1f})"
+    for i in range(len(labels_b)):
         ax2.text(
-            x[i] + w,
-            val + 4.0,
-            txt,
+            x_b[i] + w_b,
+            t10_b[i] + 0.35,
+            f"{t10_b[i]:.2f}",
             ha="center",
             va="bottom",
-            fontsize=9.4,
+            fontsize=8.8,
             fontweight="bold",
             color="#0b4f4a",
             zorder=6,
         )
+        ax2.text(
+            x_b[i],
+            t4_b[i] + 0.35,
+            f"{t4_b[i]:.2f}",
+            ha="center",
+            va="bottom",
+            fontsize=8.0,
+            color="#1e3a8a",
+            zorder=6,
+        )
+
+    ax2.text(
+        0.52,
+        11.2,
+        "Site-2 helper extract (10T NEON):\n109.86 / 97.72 GB/s scan\n(Site-1 WAN = 0 bytes)",
+        ha="center",
+        va="center",
+        fontsize=8.5,
+        color="#0f172a",
+        bbox=dict(boxstyle="round,pad=0.30", facecolor="#f1f5f9", edgecolor="#94a3b8", alpha=0.95),
+        zorder=6,
+    )
 
     ax2.set_title(
-        "(b) Apple M4 Pro ARM64 NEON (vqtbl1q_u8, 16 MiB)",
-        fontsize=12,
+        r"(b) Norm-One $T_{3\times 17}(1,1,2)$ 60b/68b Buffer-Isolated Codec",
+        fontsize=11.4,
         fontweight="bold",
         pad=8,
     )
-    ax2.set_ylabel("Total decoder input (GB/s, in-memory)", fontsize=11)
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=9.8)
-    ax2.set_xlim(-0.55, 4.72)
-    ax2.set_ylim(0, 215)
-    ax2.tick_params(axis="y", labelsize=10)
+    ax2.set_ylabel("Recovered output throughput (GB/s, RAM)", fontsize=10.5)
+    ax2.set_xticks(x_b)
+    ax2.set_xticklabels(labels_b, fontsize=9.0)
+    ax2.set_ylim(0, 17.5)
+    ax2.tick_params(axis="y", labelsize=9.8)
     ax2.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
-    ax2.legend(loc="upper center", ncol=2, fontsize=8.8, framealpha=0.95)
+    ax2.legend(loc="upper left", fontsize=8.4, framealpha=0.95)
 
-    fig.tight_layout(w_pad=2.2)
+    fig.tight_layout(w_pad=2.0)
     fig.savefig(FIG_DIR / "fig2_simd_split_slice_throughput.pdf", bbox_inches="tight")
     fig.savefig(FIG_DIR / "fig2_simd_split_slice_throughput.png", dpi=220, bbox_inches="tight")
     plt.close(fig)
 
 
+def make_fig_isit(opt: dict, normone: dict, normone_simd: dict, normone_scalar: dict) -> None:
+    """Two-panel MR-grid-only figure for the 5+1 page ISIT 2027 cut."""
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(13.8, 4.55), gridspec_kw={"width_ratios": [1.08, 1.0]}
+    )
+
+    # Panel (a): Multi-Site MR-Grid Direct-Helper WAN Wire Traffic
+    mr_rows = opt["mr_lrc_h2_joint3"]
+    no_sum = normone["summary"]
+    labels = [
+        r"$T_{3\times 6}$" + "\n(0, 1, 2)",
+        r"$T_{3\times 8}$" + "\n(0, 1, 2)",
+        r"$T_{3\times 12}$" + "\n(0, 1, 2)",
+        r"$T_{3\times 16}$" + "\n(0, 1, 2)",
+        r"Norm-One $T_{3\times 17}$" + "\n(1, 1, 2), all 408",
+    ]
+    exact_2g = [8 * (2 * r["n"] - 3) for r in mr_rows] + [120]
+    mr_analyt = [12 * (r["n"] - 1) for r in mr_rows]
+    no_4cyc = no_sum["total_4cycle_achieved_upper_bound_min_bits"]
+    mr_opt = [r["wan_bits"] for r in mr_rows]
+    no_p1 = no_sum["p1_achieved_upper_bound_min_bits"]
+    lbs = [r["counting_lb_bits"] for r in mr_rows] + [no_sum["p1_lower_bound_f2_linear_bits"]]
+
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.25])
+    w = 0.25
+    ax1.bar(x - w, exact_2g, width=w, color="#cbd5e1", edgecolor="#475569", linewidth=0.8,
+            label="Exact 2-global full-symbol min", zorder=3)
+    ax1.bar(x[:4], mr_analyt, width=w, color="#60a5fa", edgecolor="#1d4ed8", linewidth=0.8,
+            label=r"MR-LRC analytical $12(n-1)$", zorder=3)
+    ax1.bar(x[4], no_4cyc, width=w, color="#4f46e5", edgecolor="#312e81", linewidth=0.8,
+            label="Norm-One completed 4-cycle (68b)", zorder=3)
+    ax1.bar(x + w, mr_opt + [no_p1], width=w, color="#0f766e", edgecolor="#0b4f4a", linewidth=0.8,
+            label="Joint-3 / Single-target trace repair", zorder=3)
+    ax1.scatter(x + w, lbs, marker="D", s=56, color="#dc2626", edgecolor="#7f1d1d", linewidth=0.75,
+                zorder=6, label=r"$\mathbb{F}_2$-linear counting LB")
+    ax1.axvline(3.62, color="#64748b", linestyle="--", linewidth=1.0, alpha=0.8, zorder=2)
+
+    for i in range(4):
+        val = mr_opt[i]
+        cut = 100.0 * (exact_2g[i] - val) / exact_2g[i]
+        ax1.text(x[i] + w + 0.06, val + 4.5, f"{val}b\n(-{cut:.1f}%)", ha="center", va="bottom",
+                 fontsize=8.1, fontweight="bold", color="#0b4f4a",
+                 bbox=dict(boxstyle="round,pad=0.08", facecolor="white", edgecolor="none", alpha=0.86),
+                 zorder=7)
+
+    ax1.text(x[4] - w, 125.0, "120b", ha="center", va="bottom", fontsize=8.8, fontweight="bold",
+             color="#334155", zorder=7)
+    ax1.text(x[4], no_4cyc + 24.0, "68b\n(-43.3%)", ha="center", va="bottom", fontsize=8.6,
+             fontweight="bold", color="#312e81",
+             bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#c7d2fe", alpha=0.92),
+             zorder=7)
+    ax1.annotate("", xy=(x[4], no_4cyc + 1.5), xytext=(x[4], no_4cyc + 22.5),
+                 arrowprops=dict(arrowstyle="-", color="#4f46e5", lw=0.9), zorder=5)
+    ax1.text(x[4] + w + 0.04, no_p1 + 78.0, "60b P1\n(-50.0%)", ha="center", va="bottom", fontsize=8.6,
+             fontweight="bold", color="#0b4f4a",
+             bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#99f6e4", alpha=0.92),
+             zorder=7)
+    ax1.annotate("", xy=(x[4] + w, no_p1 + 1.5), xytext=(x[4] + w + 0.04, no_p1 + 76.5),
+                 arrowprops=dict(arrowstyle="-", color="#0f766e", lw=0.9), zorder=5)
+    ax1.text(x[4] + w, lbs[4] - 11.5, "LB 53b", ha="center", va="top", fontsize=8.3,
+             fontweight="bold", color="#991b1b",
+             bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#fca5a5", alpha=0.96),
+             zorder=7)
+
+    ax1.set_title("(a) Multi-Site MR-Grid Direct-Helper WAN Wire Traffic",
+                  fontsize=11.4, fontweight="bold", pad=8)
+    ax1.set_ylabel("Cross-site WAN wire bits / symbol byte", fontsize=10.5)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels, fontsize=9.2)
+    ax1.set_xlim(-0.52, 4.82)
+    ax1.set_ylim(0, 295)
+    ax1.tick_params(axis="y", labelsize=9.8)
+    ax1.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
+    ax1.legend(loc="upper left", fontsize=8.3, framealpha=0.95)
+
+    # Panel (b): Norm-One T_{3x17}(1,1,2) Buffer-Isolated 60b / 68b Codec
+    oa = normone_simd["orbits"][0]
+    ob = normone_simd["orbits"][1]
+    labels_b = [
+        "Orbit A (QR, d=1)\nP1 60b (16 MiB)",
+        "Orbit B (QNR, d=3)\nP1 60b (16 MiB)",
+        "Orbit A (QR, d=1)\n4-Cyc 68b (64 MiB)",
+        "Orbit B (QNR, d=3)\n4-Cyc 68b (64 MiB)",
+    ]
+    x_b = np.arange(len(labels_b))
+    w_b = 0.24
+    t1_b = [
+        oa["phase1_60b_decode"]["1t_recovered_out_gbps"],
+        ob["phase1_60b_decode"]["1t_recovered_out_gbps"],
+        oa["completed_4cycle_68b_decode"]["1t_recovered_out_gbps"],
+        ob["completed_4cycle_68b_decode"]["1t_recovered_out_gbps"],
+    ]
+    t4_b = [
+        oa["phase1_60b_decode"]["4t_recovered_out_gbps"],
+        ob["phase1_60b_decode"]["4t_recovered_out_gbps"],
+        oa["completed_4cycle_68b_decode"]["4t_recovered_out_gbps"],
+        ob["completed_4cycle_68b_decode"]["4t_recovered_out_gbps"],
+    ]
+    t10_b = [
+        oa["phase1_60b_decode"]["mt_recovered_out_gbps"],
+        ob["phase1_60b_decode"]["mt_recovered_out_gbps"],
+        oa["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
+        ob["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
+    ]
+    scalar_10t_4c = [
+        normone_scalar["orbits"][0]["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
+        normone_scalar["orbits"][1]["completed_4cycle_68b_decode"]["mt_recovered_out_gbps"],
+    ]
+
+    ax2.bar(x_b - w_b, t1_b, width=w_b, color="#93c5fd", edgecolor="#2563eb", linewidth=0.8,
+            label="M4 Pro NEON 1T", zorder=3)
+    ax2.bar(x_b, t4_b, width=w_b, color="#2563eb", edgecolor="#1e3a8a", linewidth=0.8,
+            label="M4 Pro NEON 4T", zorder=3)
+    ax2.bar(x_b + w_b, t10_b, width=w_b, color="#0f766e", edgecolor="#0b4f4a", linewidth=0.8,
+            label="M4 Pro NEON 10T", zorder=3)
+    ax2.scatter(x_b[2:] + w_b, scalar_10t_4c, marker="D", s=60, color="#dc2626", edgecolor="#7f1d1d",
+                linewidth=0.8, zorder=6,
+                label=f"Portable scalar C11 10T ({scalar_10t_4c[0]:.2f} / {scalar_10t_4c[1]:.2f})")
+
+    for i in range(len(labels_b)):
+        ax2.text(x_b[i] + w_b, t10_b[i] + 0.35, f"{t10_b[i]:.2f}", ha="center", va="bottom",
+                 fontsize=8.8, fontweight="bold", color="#0b4f4a", zorder=6)
+        ax2.text(x_b[i], t4_b[i] + 0.35, f"{t4_b[i]:.2f}", ha="center", va="bottom",
+                 fontsize=8.0, color="#1e3a8a", zorder=6)
+
+    ax2.text(0.52, 11.2, "Site-2 helper extract (10T NEON):\n109.86 / 97.72 GB/s scan\n(Site-1 WAN = 0 bytes)",
+             ha="center", va="center", fontsize=8.4, color="#0f172a",
+             bbox=dict(boxstyle="round,pad=0.30", facecolor="#f1f5f9", edgecolor="#94a3b8", alpha=0.95),
+             zorder=6)
+
+    ax2.set_title(r"(b) Norm-One $T_{3\times 17}(1,1,2)$ 60b/68b Buffer-Isolated Codec",
+                  fontsize=11.4, fontweight="bold", pad=8)
+    ax2.set_ylabel("Recovered output throughput (GB/s, RAM)", fontsize=10.5)
+    ax2.set_xticks(x_b)
+    ax2.set_xticklabels(labels_b, fontsize=9.0)
+    ax2.set_ylim(0, 17.5)
+    ax2.tick_params(axis="y", labelsize=9.8)
+    ax2.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
+    ax2.legend(loc="upper left", fontsize=8.3, framealpha=0.95)
+
+    fig.tight_layout(w_pad=2.0)
+    fig.savefig(FIG_DIR / "fig_isit_mr_grid_overview.pdf", bbox_inches="tight")
+    fig.savefig(FIG_DIR / "fig_isit_mr_grid_overview.png", dpi=220, bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> None:
-    opt = json.loads((TR_DIR / "optimality_push_results.json").read_text())
-    rs1 = json.loads((TR_DIR / "rs_trace_results.json").read_text())
-    simd = json.loads((TR_DIR / "simd_trace_repair_receipt.json").read_text())
-    make_fig1(opt, rs1)
-    make_fig2(simd)
-    print("Generated fig1 and fig2 PDF/PNG with pdf.fonttype=42 and clean Norm-One labels.")
+    data_dir = find_data_dir()
+    opt = json.loads((data_dir / "optimality_push_results.json").read_text())
+    rs1 = json.loads((data_dir / "rs_trace_results.json").read_text())
+    simd = json.loads((data_dir / "simd_trace_repair_receipt.json").read_text())
+    normone = json.loads((data_dir / "normone_all_8_orbits_receipt.json").read_text())
+    normone_simd = json.loads((data_dir / "normone_68b_simd_receipt.json").read_text())
+    normone_scalar = json.loads((data_dir / "normone_68b_scalar_receipt.json").read_text())
+    make_fig1(opt, rs1, normone)
+    make_fig2(simd, normone_simd, normone_scalar)
+    make_fig_isit(opt, normone, normone_simd, normone_scalar)
+    print(f"Generated v2 fig1, fig2, and fig_isit PDF/PNG from {data_dir} with pdf.fonttype=42.")
 
 
 if __name__ == "__main__":

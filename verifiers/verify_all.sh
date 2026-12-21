@@ -500,7 +500,7 @@ else
 fi
 
 echo ""
-echo "[7/8] Verifying Trace Repair exact baselines, gateway minima, and JSON receipts..."
+echo "[7/8] Verifying Trace Repair exact baselines, gateway minima, norm-one 60b/68b receipts, and independent verifier..."
 python3 - "${TR_DIR}" <<'PYEOF'
 import json, sys
 from pathlib import Path
@@ -511,31 +511,94 @@ rs1 = json.loads((tr / "rs_trace_results.json").read_text())
 mrg = json.loads((tr / "mr_grid_trace_results.json").read_text())
 simd = json.loads((tr / "simd_trace_repair_receipt.json").read_text())
 k2 = json.loads((tr / "knockout2_stateful_and_exact_baselines.json").read_text())
+no8 = json.loads((tr / "normone_all_8_orbits_receipt.json").read_text())
+no68 = json.loads((tr / "normone_68b_simd_receipt.json").read_text())
+no68_sc = json.loads((tr / "normone_68b_scalar_receipt.json").read_text())
 
 rs_map = {r["code"]: r for r in opt["rs_isal_cauchy_all_pos"]}
 assert rs_map["RS(20,16)"]["pos0_bits"] == 85 and abs(sum(rs_map["RS(20,16)"]["all_pos_bits"]) / 20.0 - 87.15) < 1e-9
-c22 = opt["c22_norm_one_t3x17"]
-assert sum(c22["site1_bits"]) + sum(c22["site2_bits"]) == 78 == c22["wan_bits"]
-j86 = k2["knockout_2a_live_joint_86b"]
-s89 = k2["knockout_2a_live_stateful_89b"]
-assert j86["total_completed_4cycle_wan_bits"] == 86 and j86["exact_necessary_min_ext_bits"] == 8
-assert s89["total_completed_4cycle_wan_bits"] == 89 and j86["all_6_sha256_pass"] and s89["all_6_sha256_pass"]
+
 c22b = k2["knockout_2b_exact_baselines"]["c22_norm_one_t3x17"]
 assert c22b["exact_min_1glob_wan_bits"] == 128 and c22b["exact_min_2glob_wan_bits"] == 120
 assert c22b["in_site_gateway_exact_min"]["single_target_c00_gateway_min_bits"] == 8
 assert c22b["in_site_gateway_exact_min"]["completed_4cycle_gateway_min_bits"] == 24
-print("  PASS Trace Repair receipts: RS(20,16) 85b/87.15b, Norm-One 78b/86b/89b vs 120b/128b, gateway 8b/24b.")
+
+# Norm-One T_{3x17}(1,1,2) v2 receipt across all 8 cyclic / 2 semilinear orbits (408 4-cycles)
+orbits = no8["orbits"]
+assert len(orbits) == 8
+assert no8["independent_semilinear_orbits"] == 2
+assert no8["total_column_pairs_covered"] == 136 and sum(o["orbit_size_pairs"] for o in orbits) == 136
+assert no8["total_4cycles_covered_incl_s3_rows"] == 408
+assert no8["p1_lower_bound_f2_linear_bits"] == 53
+assert no8["completed_4cycle_twostage_lb_bits"] == 60
+assert no8["local_site0_read_bits"] == 120
+assert no8["site1_delivery_bits"] == 16
+assert no8["completed_4cycle_with_site1_delivery_bits"] == 84
+assert no8["baseline_2g_full_symbol_bits"] == 120
+assert no8["reference_different_code_1g_k31_bits"] == [128]
+summ = no8["summary"]
+assert summ["p1_achieved_upper_bound_min_bits"] == 60 and summ["p1_achieved_upper_bound_max_bits"] == 60
+assert summ["total_4cycle_achieved_upper_bound_min_bits"] == 68 and summ["total_4cycle_achieved_upper_bound_max_bits"] == 68
+assert summ["completed_4cycle_with_site1_delivery_bits"] == 84
+assert summ["all_8_orbits_exact_2g_min_bits"] == [120]
+ac = no8["automorphism_certifications"]
+assert ac["group_order"] == 816 and ac["total_4cycle_target_pairs"] == 1632
+assert ac["independent_semilinear_orbits"] == 2 and ac["orbit_sizes_4cycle_target_pairs"] == [816, 816]
+all_408_4cycles_covered = (
+    no8["total_4cycles_covered_incl_s3_rows"] == 408
+    and ac["total_4cycle_target_pairs"] == 1632
+    and all(
+        o["p1_wan_bits"] == 60
+        and o["p1_site1_bits"] == 0
+        and o["p1_site2_bits"] == 60
+        and o["total_4cycle_wan_bits"] == 68
+        and o["total_4cycle_including_site1_delivery_bits"] == 84
+        and o["exact_min_2g_wan_bits"] == 120
+        and o["erased_dual_ranks_verified"] is True
+        and o["phase1_only_span_verified"] is True
+        and o["phase1_bit_exact_pass"] is True
+        and o["joint_4cycle_bit_exact_pass"] is True
+        for o in orbits
+    )
+)
+assert all_408_4cycles_covered is True
+
+# Norm-One 68b SIMD receipt across both independent semilinear orbits (d=1 QR, d=3 QNR)
+bw = no68["bandwidth_accounting"]
+assert bw["p1_wan_bits"] == 60 and bw["p1_site1_bits"] == 0 and bw["p1_site2_bits"] == 60
+assert bw["p1_lower_bound_f2_linear_bits"] == 53 and bw["p2_extension_wan_bits"] == 8
+assert bw["total_4cycle_wan_bits"] == 68 and bw["completed_4cycle_twostage_lb_bits"] == 60
+assert bw["site1_delivery_bits"] == 16 and bw["total_4cycle_with_site1_delivery_bits"] == 84
+assert bw["baseline_2g_full_symbol_bits"] == 120 and bw["baseline_2g_with_site1_delivery_bits"] == 136
+assert bw["local_site0_read_bits"] == 120
+assert len(no68["orbits"]) == 2 and [o["orbit_d"] for o in no68["orbits"]] == [1, 3]
+assert all(
+    o["sha256_all_pass"] is True
+    and o["negative_control_p1_1bit_flip_pass"] is True
+    and o["negative_control_p2_1bit_flip_pass"] is True
+    for o in no68["orbits"]
+)
+assert len(no68_sc["orbits"]) == 2 and [o["orbit_d"] for o in no68_sc["orbits"]] == [1, 3]
+assert all(
+    o["sha256_all_pass"] is True
+    and o["negative_control_p1_1bit_flip_pass"] is True
+    and o["negative_control_p2_1bit_flip_pass"] is True
+    for o in no68_sc["orbits"]
+)
+print("  PASS Trace Repair receipts: RS(20,16) 85b/87.15b, Norm-One 53b LB / 60b P1 / 68b 4C (84b w/ Site-1 delivery) across all 408 4-cycles (8 cyclic / 2 semilinear orbits) vs 120b(2g)/128b(1g), gateway 8b/24b.")
 PYEOF
+
+python3 "${TR_DIR}/verify_normone_60b_independent.py"
 
 if [[ "${FULL_MODE}" -eq 1 ]]; then
   python3 "${TR_DIR}/verify_exact_baselines_and_pairs.py" --no-write
 else
   python3 "${TR_DIR}/verify_exact_baselines_and_pairs.py" --baselines-only
 fi
-PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_exact_baselines_and_pairs.py")
+PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_normone_60b_independent.py + verify_exact_baselines_and_pairs.py")
 
 echo ""
-echo "[8/8] Compiling and running Trace Repair SHA-256 SIMD verifiers (5 schemes + buffer-isolated 86b/89b 4-cycle)..."
+echo "[8/8] Compiling and running Trace Repair SHA-256 SIMD verifiers (RS/MR-LRC split-slice + buffer-isolated 60b/68b norm-one 4-cycle)..."
 SIMD_BIN="${TMP_DIR}/bench_trace_repair_simd"
 "${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
   "${TR_DIR}/bench_trace_repair_simd.c" -o "${SIMD_BIN}" -lm
@@ -546,16 +609,21 @@ else
 fi
 SIMD1_BACKEND="$(awk -F': | \\|' '/Backend:/ {print $2; exit}' "${TMP_DIR}/simd_out.txt" || echo "unknown")"
 
-B89_BIN="${TMP_DIR}/bench_c22_stateful_89b"
-"${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
-  "${TR_DIR}/bench_c22_stateful_89b.c" -o "${B89_BIN}" -lm
-if [[ "${FULL_MODE}" -eq 1 ]]; then
-  "${B89_BIN}" 16 20 "${SIMD_THREADS}" | tee "${TMP_DIR}/b89_out.txt"
+B68_BIN="${TMP_DIR}/bench_normone_68b"
+if [[ "${PORTABLE_MODE}" == "1" ]]; then
+  B68_ARCH_FLAGS=(-DP2_PORTABLE_SCALAR)
 else
-  "${B89_BIN}" 1 2 "${SIMD_THREADS}" | tee "${TMP_DIR}/b89_out.txt"
+  B68_ARCH_FLAGS=(-march=native)
 fi
-SIMD2_BACKEND="$(awk -F': | \\|' '/Backend:/ {print $2; exit}' "${TMP_DIR}/b89_out.txt" || echo "unknown")"
-PASSED_ITEMS+=("Stage 8: Trace Repair SIMD SHA-256 codecs (5-scheme=${SIMD1_BACKEND}; 86b/89b=${SIMD2_BACKEND}; ${SIMD_THREADS}T)")
+"${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 "${B68_ARCH_FLAGS[@]}" -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
+  "${TR_DIR}/bench_normone_68b.c" -o "${B68_BIN}"
+if [[ "${FULL_MODE}" -eq 1 ]]; then
+  "${B68_BIN}" --shard-mib 16 --iters 5 --threads "${SIMD_THREADS}" --no-json | tee "${TMP_DIR}/b68_out.txt"
+else
+  "${B68_BIN}" --quick --threads "${SIMD_THREADS}" --no-json | tee "${TMP_DIR}/b68_out.txt"
+fi
+SIMD2_BACKEND="$(awk -F': | \\|' '/Backend:/ {print $2; exit}' "${TMP_DIR}/b68_out.txt" || echo "unknown")"
+PASSED_ITEMS+=("Stage 8: Trace Repair SIMD SHA-256 codecs (5-scheme=${SIMD1_BACKEND}; normone-68b=${SIMD2_BACKEND}; ${SIMD_THREADS}T)")
 
 echo ""
 echo "========================================================================"
