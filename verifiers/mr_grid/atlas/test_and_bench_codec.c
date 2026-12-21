@@ -133,14 +133,20 @@ static int run_topology_tests(const topo_t *T, int rand_trials, int *checks_out)
         }
     }
 
-    /* 3. Catastrophic cross-site: full a sites down + (h+1) drives in a surviving site!
-     *    Wait: when a sites are down + (h+1) drives in 1 surviving site -> core is K_{a+1, h+1}
-     *    which has exact excess h (recoverable!) */
+    /* 3. Catastrophic cross-site: full a sites down + (h+1) drives in a surviving site.
+     *    When a sites are down plus (h+1) drives in 1 surviving site, the core is K_{a+1, h+1}
+     *    with exact excess h (recoverable). */
     {
         memset(erased, 0, (size_t)ncells);
         for (int s = 0; s < T->a; s++)
-            for (int c = 0; c < T->n; c++) erased[s * T->n + c] = 1;
-        for (int c = 0; c < T->h + 1 && c < T->n; c++) erased[T->a * T->n + c] = 1;
+            for (int c = 0; c < T->n; c++) {
+                int idx = s * T->n + c;
+                if (idx < MR_GRID_MAX_CELLS) erased[idx] = 1;
+            }
+        for (int c = 0; c < T->h + 1 && c < T->n; c++) {
+            int idx = T->a * T->n + c;
+            if (idx < MR_GRID_MAX_CELLS) erased[idx] = 1;
+        }
         RUN_DECODE_TEST(1, "sites_plus_h1_drives");
         if (dstats.global_core_repairs == 0) {
             fprintf(stderr, "FAIL [sites_plus_h1]: expected global core solve\n");
@@ -148,12 +154,18 @@ static int run_topology_tests(const topo_t *T, int rand_trials, int *checks_out)
         }
     }
 
-    /* 4. Adversarial negative control: a full sites + (h+2) drives in surviving site -> UNRECOVERABLE! */
+    /* 4. Adversarial negative control: a full sites + (h+2) drives in surviving site (unrecoverable). */
     if (T->h + 2 <= T->n) {
         memset(erased, 0, (size_t)ncells);
         for (int s = 0; s < T->a; s++)
-            for (int c = 0; c < T->n; c++) erased[s * T->n + c] = 1;
-        for (int c = 0; c < T->h + 2; c++) erased[T->a * T->n + c] = 1;
+            for (int c = 0; c < T->n; c++) {
+                int idx = s * T->n + c;
+                if (idx < MR_GRID_MAX_CELLS) erased[idx] = 1;
+            }
+        for (int c = 0; c < T->h + 2; c++) {
+            int idx = T->a * T->n + c;
+            if (idx < MR_GRID_MAX_CELLS) erased[idx] = 1;
+        }
         RUN_DECODE_TEST(0, "neg_control_excess_h1");
     }
 
