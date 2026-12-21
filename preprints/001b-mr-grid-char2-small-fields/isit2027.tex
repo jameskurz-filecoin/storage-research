@@ -1,0 +1,321 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage{hyperref}
+\usepackage{microtype}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\_\do\-\do\.}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\GF}{\mathrm{GF}}
+\newcommand{\TCSF}{\mathrm{TCSF}}
+\newcommand{\AG}{\mathrm{AG}}
+\newcommand{\PG}{\mathrm{PG}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{Characteristic-Two Maximally Recoverable Grid Codes over Small Fields}
+
+\author{
+\IEEEauthorblockN{James Kurz}
+\IEEEauthorblockA{Filecoin Foundation\\
+Email: \texttt{james@fil.org}}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Maximally Recoverable (MR) grid codes $T_{m\times n}(1,1,h)$ protect an $m \times n$ array using one parity per row, one per column, and $h$ global parities over $\F_q$. We establish three families of characteristic-$2$ results. First, $T_{3\times n}(1,1,1)$ over $\F_{2^d}$ is equivalent to a tricolored sum-free ($\TCSF$) set of size~$n$ in $\F_2^d$, fixing $q^{(2)}(3,n,1,1,1) = n^{1/H_2(1/3)+o(1)}$ and yielding exact $t(2){=}t(3){=}2$, $t(4){=}6$, $t(5){=}7$, $t(6){=}16$, and $28 \le t(7) \le 34$ (certifying field size~$128$ for $17 \le n \le 28$). Second, cycle-bisection binary tensor codes $\Lambda_{a,j} = u_a \otimes x_j$ give $N^2, N^3, N^4$ at $m = 4, 6, 8$ ($N = 2^{\lceil\log_2 n\rceil}$) and $N^{m-1-\lfloor\log_2(m-1)\rfloor}$ for $m \ge 9$. Third, for $h \ge 2$, quaternary $\F_4^\times$ encoding lowers the $h$-slope for $T_{3\times n}(1,1,h)$ from $1.00$ to $3/4$, binary-Frobenius Moore-tower codes satisfy $n^2 \le q \le N^2$ at $h=2$ (and $\Omega_h(n^{h/2+1})$ for even $h$), and a non-Moore norm-one family achieves $T_{3\times(\sqrt{q}+1)}(1,1,2)/\F_q$ for every $q = 16^a$.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Maximally Recoverable (MR) grid codes, introduced by Gopalan et al.~\cite{Gopalan2017}, protect an $m \times n$ array across $m$ sites and $n$ nodes per site under the tensor-product $(1, 1)$ topology $T_{m\times n}(1, 1, h)$: one parity per row, one per column, and $h$ global parities over $\F_q$, recovering every pattern recoverable by a generic code. Production storage engines operate natively in characteristic~$2$ ($\GF(256)$, $\GF(65536)$), to which our constructions are scoped. Let $q^{(2)}(m, n, 1, 1, h)$ denote the minimum characteristic-$2$ field size $q = 2^d$ admitting an MR code for $T_{m\times n}(1, 1, h)$.
+
+Whereas square $n \times n$ grids incur super-polynomial and exponential lower bounds~\cite{Gopalan2017,KLR2017}, Brakensiek, Dhar, and Gopi~\cite{BDG2025} advanced the fixed-$m$, growing-$n$ regime: at $h = 1$, their binary-encoding construction gives $q \le N^{m-1}$ ($N := 2^{\lceil\log_2 n\rceil}$; v2, Thm.~13) in characteristic~$2$ and $n^{1+o(1)}$ at $m = 3$ over growing odd primes (v2, Thm.~17); for general $h$, they proved $O((mn)^{m+h-2})$ (v2, Thm.~16; slope $1.00\,h$ at $m = 3$) and a Gabidulin lower bound $\binom{n}{\lceil h/2\rceil}$ (v2, Thm.~19; see also~\cite{BG2026}).\footnote{In arXiv v1 of~\cite{BDG2025}, v2 Thms.~13, 16, 17, 19 correspond to v1 Thms.~11, 14, 15, 17.} Companion work~\cite{Kurz2026CharGap} extends the growing-prime $n^{1+o(1)}$ upper bound to every fixed $m \ge 3$, proves $q^{(p)}(m, n, 1, 1, 1) = \Omega_{p,m}(n^{\Omega_p(m/\log m)})$ in fixed characteristic~$p$, and proves unconditional $q(3, n, 1, 1, 2) = \Omega(n^{4/3})$.
+
+Here we develop explicit small-field characteristic-$2$ constructions, exact finite thresholds, and binary-Frobenius Moore-tower boundaries across $h = 1$ and $h \ge 2$ (Table~\ref{tab:prior}, Fig.~\ref{fig:hero}, and Table~\ref{tab:exp}).
+
+\begin{table*}[t]
+\centering
+\caption{Summary of characteristic-$2$ MR grid code bounds relative to prior art ($N = 2^{\lceil\log_2 n\rceil}$, $Q = 4^{\lceil\log_4 n\rceil}$).}
+\label{tab:prior}
+\normalsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.0cm}L@{}}
+\toprule
+Work / Result & Regime & Field-Size Bound \\
+\midrule
+BDG~\cite{BDG2025} & Fixed $m$, growing $n$ & Binary-enc.\ $N^{m-1}$ ($h{=}1$, v2 Thm.~13); odd-prime $m{=}3$ $n^{1+o(1)}$ (Thm.~17); general $O((mn)^{m+h-2})$ (Thm.~16); Gabidulin LB $\binom{n}{\lceil h/2\rceil}$ (Thm.~19) \\
+\addlinespace[2pt]
+Companion~\cite{Kurz2026CharGap} & Growing vs.\ fixed char & Growing primes: $n^{1+o(1)}$ ($m \ge 3, h{=}1$); fixed $p$: $\Omega_{p,m}(n^{\Omega_p(m/\log m)})$; all chars: $q(3,n,1,1,2) = \Omega(n^{4/3})$ \\
+\addlinespace[2pt]
+\textbf{Thm.~\ref{thm:tcsf}, Prop.~\ref{prop:energy}} & $T_{3\times n}(1,1,1)$, char~$2$ & Exact $n^{1/H_2(1/3)+o(1)}$; $t(4){=}6$, $t(5){=}7$, $t(6){=}16$, $28 \le t(7) \le 34 \implies q^{(2)}(3, n, 1, 1, 1) = 128$ ($17 \le n \le 28$) \\
+\addlinespace[2pt]
+\textbf{Thm.~\ref{thm:cb}} & Fixed $m \ge 4$, $h = 1$, char~$2$ & $N^2$ ($m{=}4$; $Q^2$ any char), $N^3$ ($m{=}6$), $N^4$ ($m{=}8$), $N^{m-1-\lfloor\log_2(m-1)\rfloor}$ ($m \ge 9$) \\
+\addlinespace[2pt]
+\textbf{Thms.~\ref{thm:quat}, \ref{thm:moore-lb}} & $T_{3\times n}(1,1,h)$, char~$2$ & Quaternary UB $Q^{h+1-\lfloor(h+1)/4\rfloor} \le (2N)^{(3/4)h+O(1)}$; binary-Frobenius Moore LB $\Omega_h(n^{h/2+1})$ even, $n^{c_t-o(1)}$ odd \\
+\addlinespace[2pt]
+\textbf{Thm.~\ref{thm:normone}, Prop.~\ref{prop:dir-bound}} & $T_{3\times n}(1,1,2)$, char~$2$ & Moore tight $n^2 \le q \le N^2$; non-Moore $n = \sqrt{q}+1$ ($q = 16^a$, $256^4$ non-ext.); finite LB $q \ge 4n-6$; exact $T_{3\times 6}/\GF(32)$ \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Preliminaries and the Moore-Tower Rank Bridge}
+\label{sec:prelim}
+
+Under the tensor-product $(1, 1)$ grid model~\cite{Gopalan2017,BDG2025}, row checks depend only on the column index ($\beta_j \in \F_q^\times$) and column checks only on the row index ($\alpha_i \in \F_q^\times$); diagonal rescaling $x_{i,j} = \alpha_i \beta_j y_{i,j}$ normalizes all local checks to all-ones, leaving global parity matrices $\Lambda^{(0)}, \dots, \Lambda^{(h-1)} \in \F_q^{m\times n}$ defined up to additive row-and-column gauge shifts $u_i + v_j$.
+
+Viewing an erasure pattern $E \subseteq [m] \times [n]$ as a subgraph of $K_{m,n}$ with cycle rank $\beta_1(E) = |E| - |V(E)| + \kappa(E)$, Gopalan et al.~\cite{Gopalan2017} showed $E$ is generically recoverable iff $\beta_1(E') \le h$ for every $E' \subseteq E$. By monotonicity and leaf peeling, MR recoverability is equivalent to full column rank of $H_E$ on all $2$-cores $E$ with $1 \le \beta_1(E) \le h$. Because $K_{m,n}$ is bipartite, its incidence matrix $H_{\mathrm{grid}}$ is totally unimodular; in characteristic~$2$, $\ker_{\F_q}(H_{\mathrm{grid}}|_E)$ has dimension $k = \beta_1(E)$ and is spanned by binary cycles whose $\F_2$-combinations are binary Eulerian subgraphs $W \subseteq E$.
+
+\begin{definition}[Binary-Frobenius Moore-Tower Parities]
+Given $\gamma : [m] \times [n] \to \F_q$ ($\operatorname{char}\F_q = 2$), the $h$-layer binary-Frobenius Moore tower sets $\Lambda^{(p)}_{i,j} := \gamma(i, j)^{2^p}$ ($0 \le p < h$). For binary Eulerian $W \subseteq K_{m,n}$, put $g(W) := \sum_{e \in W} \gamma(e)$.
+\end{definition}
+
+\begin{lemma}[Arbitrary-$h$ Moore-Tower Rank Bridge]
+\label{lem:moore-bridge}
+Let $R$ be a characteristic-$2$ integral domain and $k \le h$. If $g_0, \dots, g_{k-1} \in R$ are $\F_2$-linearly independent, then the $h \times k$ Moore matrix $(g_j^{2^p})$ has trivial right $R$-nullspace. Hence a binary-Frobenius Moore-tower code is MR for $T_{m\times n}(1, 1, h)$ iff $g(W) \neq 0$ for every nonempty binary Eulerian $W \subseteq K_{m,n}$ with $\beta_1(W) \le h$.
+\end{lemma}
+
+\begin{proof}
+Induct on $k$. For $k + 1$, if $\sum_{j=0}^k \alpha_j g_j^{2^p} = 0$ ($0 \le p \le k$) and $\alpha_k \neq 0$, adding $\alpha_k$ times the square of equation~$p$ to $\alpha_k^2$ times equation $p + 1$ eliminates $j = k$ and yields $\sum_{j=0}^{k-1} \alpha_k \alpha_j(\alpha_j + \alpha_k)(g_j^2)^{2^p} = 0$ ($0 \le p < k$). By injectivity of squaring and induction, each $\alpha_j \in \{0, \alpha_k\}$; equation $p = 0$ then gives $\alpha_k \sum_{j : \alpha_j = \alpha_k} g_j = 0$, a contradiction.
+\end{proof}
+
+\section{Exact \texorpdfstring{$h = 1$}{h = 1} \texorpdfstring{$\TCSF$}{TCSF} Bijection and Finite Frontier}
+\label{sec:tcsf}
+
+Gauge-normalizing row~$0$ to~$0$ writes $\Lambda = (0;\, x;\, y) \in \F_{2^d}^{3\times n}$ with $z_j := x_j \oplus y_j$. Triples $\{(x_j, y_j, z_j)\}_{j=0}^{n-1} \subset (\F_2^d)^3$ form a \emph{tricolored sum-free set} ($\TCSF$) if $x_i \oplus y_j \oplus z_k = 0 \iff i = j = k$; let $t(d)$ be the maximum $\TCSF$ size in $\F_2^d$.
+
+\begin{theorem}[Exact $m = 3, h = 1$ Characteristic-$2$ Bijection]
+\label{thm:tcsf}
+For $d \ge 1$ and $n \ge 2$, $\Lambda = (0;\, x;\, y) \in \F_{2^d}^{3\times n}$ is MR for $T_{3\times n}(1, 1, 1)/\F_{2^d}$ iff $\{(x_j, y_j, x_j \oplus y_j)\}_{j=0}^{n-1}$ is a $\TCSF$ in $\F_2^d$. Hence
+\[
+q^{(2)}(3, n, 1, 1, 1) = n^{\frac{1}{H_2(1/3)} + o(1)} \quad (1/H_2(1/3) \approx 1.088974),
+\]
+where $H_2(p) := -p\log_2 p - (1-p)\log_2(1-p)$.
+\end{theorem}
+
+\begin{proof}
+Checking $x_i \oplus y_j \oplus z_k$ ($z_j = x_j \oplus y_j$): $i = j = k$ vanishes identically; two equal indices yield the three $4$-cycle sums $x_i \oplus x_j, y_i \oplus y_j, z_i \oplus z_k$; distinct $(i, j, k)$ gives the $6$-cycle sum $x_i \oplus y_j \oplus x_k \oplus y_k$. Combining Blasiak et al.'s upper bound $t(d) \le 3 \cdot 2^{H_2(1/3)d}$~\cite{BCCGNU2017} with the matching lower bound $t(d) \ge 2^{(H_2(1/3) - o(1))d}$ of Kleinberg--Sawin--Speyer~\cite{KSS2018}, Pebody~\cite{Pebody2018}, and Norin~\cite{Norin2019} fixes the exact exponent.
+\end{proof}
+
+\begin{proposition}[Additive-Energy Upper Bound on $t(d)$]
+\label{prop:energy}
+For every $d \ge 2$ with $Q := 2^d$, $t(d) \le \lfloor(Q + \sqrt{Q^2 + 48 Q})/8\rfloor$. In particular, $t(4) \le 6$, $t(7) \le 34$, and $t(8) \le 66$.
+\end{proposition}
+
+\begin{proof}
+Let $\{(x_i, y_i, z_i)\}_{i=1}^N$ be a $\TCSF$ in $\F_2^d$ with $N \ge 2$. Necessarily $N < Q$, since $Z = \F_2^d$ would force $x_1 \oplus y_2 \in Z$ and an off-diagonal zero sum. For each nonzero $v \in \F_2^d$, let $r_X(v), r_Y(v), r_Z(v)$ count unordered pairs with difference $v$ in $X, Y, Z$. These three index matchings are pairwise vertex-disjoint (if $x_i \oplus x_j = y_i \oplus y_k = v$ with $i \neq j, k$, then $x_j \oplus y_k \oplus z_i = 0$), so $R_v := r_X(v) + r_Y(v) + r_Z(v) \le N/2$. By Cauchy--Schwarz, the additive energy $E(X, Y) = N^2 + 4\sum_{v\neq 0} r_X(v) r_Y(v)$ satisfies $E(X, Y) \ge N + N^2(N - 1)^2 / (Q - N)$. Summing over the three color pairs and applying $\sum_{\mathrm{cyc}} r_X(v) r_Y(v) \le R_v^2 / 3 \le (N/6) R_v$ with $\sum_{v\neq 0} R_v = 3\binom{N}{2}$ gives $3N + \frac{3N^2(N-1)^2}{Q-N} \le 3N^2 + N^2(N-1)$, i.e., $4N^2 \le Q(N+3)$.
+\end{proof}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/fig03_mr_grid_exponent_and_norm_one.pdf}
+\caption{(a)~Exponents $D(3, h)$ for $T_{3\times n}(1, 1, h)$ in characteristic~$2$: quaternary $D_4(h) = h + 1 - \lfloor(h+1)/4\rfloor$ (Thm.~\ref{thm:quat}) and binary-Frobenius Moore-tower LB (Thm.~\ref{thm:moore-lb}: $h/2+1$ even, $c_t$ odd) fix the asymptotic Moore slope window at $[0.50\,h, 0.75\,h]$ (with binary-BCH $D=5$ at $h=6$ and Moore tightness at $h=2$). (b)~$h = 1$ $\TCSF$ frontier with $t(7) \in [28, 34]$ ($20{,}790$ cycles, certifying $T_{3\times 24} = 128^*$) and the $\AG(4, 4)$ $40$-cap. (c)~$h = 2$ gap comparing unconditional $2^{-1/3} n^{4/3}$~\cite{Kurz2026CharGap} and $4n - 6$ against Moore tightness ($n^2 \le q \le N^2$), discrete norm-one points at $n = 4^a + 1$ (Thm.~\ref{thm:normone}, $q = 16^a$, $256^4$ non-extendable), and exact $T_{3\times 6}/\GF(32)^*$.}
+\label{fig:hero}
+\end{figure*}
+
+\paragraph{Exact Finite Frontier and Constructive Record $t(7) \ge 28$.}
+Translation invariance yields $t(2) = t(3) = 2$: normalizing the first two triples to $(0, 0, 0)$ and $(x_1, y_1, z_1)$ spans a $2$-plane $V = \{0, x_1, y_1, z_1\}$, forcing any third triple in $\F_2^3$ to have $x_2, y_2 \in \F_2^3 \setminus V$ and hence $z_2 = x_2 \oplus y_2 \in V$, which contradicts the $\TCSF$ property whether $z_2 = 0$ or $z_2 \in V \setminus \{0\}$. Identifying $\F_2^{2k} \cong \F_4^k$ ($\omega^2 + \omega + 1 = 0$) maps $n$-caps $P \subset \AG(k, 4)$ bijectively to $\TCSF$s via $(p_j, \omega p_j, \omega^2 p_j)$, yielding $t(4) \ge 6$ ($\AG(2, 4)$ hyperoval; exact $t(4) = 6$ analytically by Proposition~\ref{prop:energy}), $t(6) \ge 16$ ($\AG(3, 4)$ cap), and $t(8) \ge 40$ via Edel--Bierbrauer's $40$-cap~\cite{EdelBierbrauer2003} ($T_{3\times 40}/\GF(256)$, $61{,}620$ cycles).
+
+For $d = 5$, since $t(3) = 2$ and $t(4) = 6$, any size-$8$ $\TCSF$ in $\F_2^5$ has three triples mapping under $\mathrm{GL}(5, 2)$ to $(0,0,0), (1,2,3), (4,8,12)$ (spanning $W_4 = \{0,\dots,15\}$) plus an escaping triple partitioned across $21$ stabilizer orbits; CaDiCaL + \texttt{drat-trim} certifies \texttt{UNSAT} on all $21$ shards ($1{,}080{,}225$ DRAT lines), proving $t(5) = 7$. For $d = 6$, any size-$17$ $\TCSF$ is partitioned by each of the $63$ nonzero linear functionals $f : \F_2^6 \to \F_2$ into four classes $(f(x), f(y), f(z)) \in \{000, 011, 101, 110\}$ of size $\le t(5) = 7$; averaging $\sum_{f\neq 0}\sum_{r=1}^4 \binom{n_r(f)}{2} = 15\binom{17}{2} = 2040$ guarantees a functional $f^*$ with $\ge 33$ same-class pairs and largest class of size $6$ or $7$ ($14$ valid partitions). Normalizing the largest class to class $000$ in $\ker(f^*) \cong \F_2^5$ fixes one of $192{,}098$ normalized bases ($148{,}418$ size-$6$, $43{,}680$ size-$7$) with coordinate sets $P_0, P_1, P_2$; the remaining kernel coordinates $A_0, A_1, A_2$ must satisfy $A_i \subseteq F_i := \F_2^5 \setminus (P_j \oplus P_k)$ and $(A_i \oplus A_j) \cap P_k = \emptyset$. Exhaustive C search across all $192{,}098$ bases, $14$ partitions, and $6$ color permutations returns $0$ size-$17$ survivors (while finding size-$16$ solutions), establishing $t(6) = 16$. Finally, we exhibit a size-$28$ $\TCSF$ in $\F_2^7$ verified across all $20{,}790$ simple cycles by full-$H_E$ Gaussian elimination over $\GF(128)$, yielding $28 \le t(7) \le 34$ and certifying exact $q^{(2)}(3, n, 1, 1, 1) = 128$ for all $17 \le n \le 28$.
+
+\section{Cycle-Bisection Tensor Constructions for \texorpdfstring{$h = 1$}{h = 1}}
+\label{sec:cb}
+
+Let $N = 2^r \ge n$, identify $\F_{N^k} \cong \F_2^k \otimes \F_2^r$, pick distinct row vectors $U = \{u_0, \dots, u_{m-1}\} \subset \F_2^k$ and distinct $x_j \in \F_2^r$, and set $\Lambda_{a, j} := u_a \otimes x_j$.
+
+\begin{theorem}[Cycle-Bisection Tensor Codes]
+\label{thm:cb}
+Let $m \ge 4$ and $N = 2^r$.
+\begin{enumerate}\itemsep1pt
+\item $\Lambda_{a, j} = u_a \otimes x_j$ is MR for $T_{m\times n}(1, 1, 1)/\F_{N^k}$ for all $r \ge 1$ and all distinct $x_j \in \F_2^r$ iff $U$ satisfies the \emph{cycle-bisection property}: every simple cyclic order $(u_{a_0}, \dots, u_{a_{L-1}})$ ($2 \le L \le \min(m, n)$) admits $\phi \in (\F_2^k)^*$ with $\phi(u_{a_t}) + \phi(u_{a_{t+1}}) = 1$ for exactly two indices~$t$ (sufficient for any fixed~$r$). Letting $C \subset \F_2^m$ be the even-weight affine dependency code of $U$ and $C_S := \{c \in C : \supp(c) \subseteq S\}$ its shortening, bisection fails on a cyclic order of $S$ iff its $L$ prefix-parity labels against a basis of $C_S$ are distinct in $\F_2^{\dim C_S}$.
+\item Explicitly: $U_4 = \{0, 1, 2, 3\} \subset \F_2^2$ gives $q^{(2)}(4, n, 1, 1, 1) \le N^2$ (and $\{0, e_1, e_2, e_1+e_2\}$ gives $Q^2$ over any $\F_Q$, $Q \ge n$); $U_6 = \{0,\dots,5\} \subset \F_2^3$ gives $N^3$; $U_8 = \{0, 1, 2, 3, 4, 5, 8, 9\} \subset \F_2^4$ gives $N^4$ (its $7$-row prefix is optimal for the universal all-$x$ framework at $m = 7$).
+\item For all $m \ge 9$, taking the $[2^\rho - 1, \rho]$ simplex code ($\rho = \lfloor \log_2(m - 1) \rfloor \ge 3$) with one column repeated twice more and padding with coloops yields generalized Hamming weights $d_a(C) > 2^a$ ($1 \le a \le \rho$), giving $q^{(2)}(m, n, 1, 1, 1) \le N^{m - 1 - \lfloor\log_2(m - 1)\rfloor}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1)~A cycle on $(u_{a_t})$ with $v_t = u_{a_t} + u_{a_{t+1}}$ (matrix $V$) has zero syndrome iff every bit-coordinate column lies in $K = \ker(V^\top)$. Since $K^\perp = \operatorname{rowspace}(V^\top)$, two indices $s \neq t$ agree on $K$ iff $e_s + e_t \in K^\perp$, i.e., some $\phi$ crosses the cycle at $\{s, t\}$. If bisection fails, $K$ separates all $L$ indices and $r \ge \dim K$ yields a zero cycle; conversely bisection forces $x_{j_s} = x_{j_t}$, impossible. Tracking prefix parities against $C_S$ maps cut points to $\F_2^{\dim C_S}$ ($\dim(K/\langle\mathbf{1}\rangle) = \dim C_S$).
+
+(2)~$U_4$ ($C = [4,1,4]$) and $U_6$ ($C = [6,2,4]$) satisfy $L > 2^{\dim C_S}$. At $m = 7, k = 3$, up to translation $U$ is the $7$ nonzero vectors of $\F_2^3$; in the cyclic order $(1, 2, 4, 3, 6, 7, 5)$, the $7$ consecutive differences are precisely all $7$ nonzero vectors of $\F_2^3$, so every nonzero $\phi \in (\F_2^3)^*$ crosses $4$ times (never $2$). For $U_8$ ($[8,3,4]$), every $L \le 7$ has $L > 2^{\dim C_S}$; at $L = 8$, the four twin pairs $A=\{0,1\}, B=\{2,3\}, C=\{4,5\}, D=\{8,9\}$ force any failing $8$-cycle to be a length-$8$ cyclic word on $\{A, B, C, D\}$ (each letter twice) with no adjacent equals and every $4$-window containing exactly~$3$ letters (avoiding $2$-crossing transversals and two-pair unions). Checking the three normalized first windows $x y x z$ (forces $x y x z y z w w$), $x y z x$ (forces $x y z x y z w w$, $x y z x z y w w$, or $x y z x z w y w$ with $4$-letter window $xzwy$), and $y x z x$ (reverse of $xyxz$) kills every branch.
+
+(3)~The $[2^\rho + 1, \rho]$ code $C_0$ satisfies $d_1 = 2^{\rho-1} \ge 4$, $d_2 \ge 3\cdot 2^{\rho-2} \ge 6$, $d_a \ge 2^\rho - 2^{\rho-a} > 2^a$ ($3 \le a < \rho$), and $d_\rho = 2^\rho + 1 > 2^\rho$, so every $S$ has $|S| > 2^{\dim C_S}$ and pigeonhole forces a label collision. Note that $\rho < \log_2 m$ is a sufficient pigeonhole criterion, not a necessary barrier of the tensor framework (as $U_8$ succeeds at equality $2^3 = 8$).
+\end{proof}
+
+Theorem~\ref{thm:cb} strictly improves upon BDG's characteristic-$2$ binary-encoding $N^{m-1}$ construction~\cite{BDG2025} (v2, Thm.~13) for every fixed $m \ge 4$.
+
+\section{Quaternary \texorpdfstring{$(3/4)h$}{(3/4)h} Codes, Moore Tightness, and the Norm-One Family}
+\label{sec:h2}
+
+\begin{theorem}[Quaternary Column Encoding for $T_{3\times n}(1, 1, h)$]
+\label{thm:quat}
+For $h \ge 1$ and $n \ge 2$ ($h \le 2(n - 1)$), set $Q := 4^{\lceil\log_4 n\rceil}$, $D_4(h) := h + 1 - \lfloor(h+1)/4\rfloor$, fix distinct $x_1, \dots, x_n \in \F_Q$, let $\omega \in \F_4^\times \subseteq \F_Q^\times$ satisfy $\omega^2 + \omega + 1 = 0$, and set $t_0 := 0, t_1 := 1, t_2 := \omega$. Pairing $\gamma(i, j) := (t_i x_j^d)_{1 \le d \le h+1,\, 4 \nmid d} \in \F_Q^{D_4(h)}$ with the $h$-layer binary-Frobenius Moore tower constructs $T_{3\times n}(1, 1, h)$ over $\F_{Q^{D_4(h)}}$, so
+\[
+q^{(2)}(3, n, 1, 1, h) \le Q^{h + 1 - \lfloor (h+1)/4 \rfloor} \le (2N)^{\frac{3}{4} h + O(1)}.
+\]
+\end{theorem}
+
+\begin{proof}
+Every active column $j \in C$ of a nonempty binary Eulerian $W \subseteq K_{3,n}$ with $\beta_1(W) \le h$ has degree~$2$, so $c := |C| \le h + 2$ and $a_j := \sum_{i:(i,j)\in W} t_i \in \{1, \omega, \omega^2\} = \F_4^\times$ satisfies $a_j^4 = a_j$. Row evenness gives $M_0 = \sum a_j = 0$. If $g(W) = 0$, then $M_d = \sum a_j x_j^d = 0$ for all $1 \le d \le h + 1$ with $4 \nmid d$; strong induction via $M_{4u} = \sum a_j^4 (x_j^u)^4 = M_u^4 = 0$ fills all $0 \le d \le h + 1$. Since $c \le h + 2$, Vandermonde invertibility forces $a_j = 0$, contradicting $a_j \in \F_4^\times$; Lemma~\ref{lem:moore-bridge} concludes.
+\end{proof}
+
+\begin{table}[t]
+\centering
+\caption{Exponents $D$ for $T_{3\times n}(1, 1, h)$ ($Q = 4^{\lceil\log_4 n\rceil}$, $N = 2^{\lceil\log_2 n\rceil}$).}
+\label{tab:exp}
+\normalsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Global parities $h$ & $2$ & $3$ & $4$ & $6$ & $16$ & $32$ \\
+\midrule
+BDG~\cite{BDG2025} UB $h+1$ & $3$ & $4$ & $5$ & $7$ & $17$ & $33$ \\
+BCH UB $D_3(h)$~\cite{Kurz2026Ext} & $2$ & $3$ & $4$ & $5$ & $14$ & $27$ \\
+Quaternary $D_4(h)$ & $3$ & $3$ & $4$ & $6$ & $13$ & $25$ \\
+Moore LB (Thm.~\ref{thm:moore-lb}) & $2.0$ & $2.02$ & $3.0$ & $4.0$ & $9.0$ & $17.0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Conversely, within the \emph{binary-Frobenius Moore-tower} class ($\Lambda^{(p)} = \gamma^{2^p}$), we strengthen the binary-Frobenius specialization of BDG's Gabidulin lower bound~\cite{BDG2025} (v2, Thm.~19, $\binom{n}{\lceil h/2\rceil}$) for every $h \ge 1$ (explicitly at even $h$, asymptotically at odd $h$). For odd $h$, we use the following weighted block-rank lemma.
+
+\begin{lemma}[Weighted Block-Rank Lemma]
+\label{lem:weighted-block}
+Let $T : ([N_1] \times [N_2]) \times ([N_1] \times [N_2]) \times [N_2] \to \F$ be the block-diagonal $3$-tensor $T((s, i), (t, j), k) = \mathbf{1}[s = t \land i = j = k]$. If $T$ is a sum of $w_x, w_y, w_z$ slices in the first, second, and third coordinates respectively, then $N_1 N_2 \le N_1 w_z + w_x + w_y$.
+\end{lemma}
+
+\begin{proof}
+If $w_z \ge N_2$, the bound is trivial. Otherwise, the annihilator $A \subseteq \F^{N_2}$ of the $w_z$ third-coordinate slice factors has dimension $m_A \ge N_2 - w_z$. Pick a reduced row-echelon basis $\{b_p : p \in P\}$ of $A$ with pivot set $P \subseteq [N_2]$ ($|P| = m_A$, $b_{p'}(p) = \delta_{p, p'}$) and set $v := \sum_{p \in P} b_p \in A$. Then $v_p = 1$ for every $p \in P$, so $|\supp(v)| \ge m_A \ge N_2 - w_z$ over every field $\F$ (including $\F_2$). Contracting the third leg of $T$ with $v$ annihilates all $w_z$ third-coordinate slices, leaving an $(N_1 N_2) \times (N_1 N_2)$ diagonal matrix $M_v$ of rank at most $w_x + w_y$, yet $\operatorname{rank}(M_v) = N_1 |\supp(v)| \ge N_1(N_2 - w_z)$, giving $N_1 N_2 \le N_1 w_z + w_x + w_y$.
+\end{proof}
+
+\begin{theorem}[All-$h$ Binary-Frobenius Moore-Tower Lower Bounds]
+\label{thm:moore-lb}
+Suppose $\Lambda^{(p)} = \gamma^{2^p}$ ($0 \le p < h$) is MR for $T_{3\times n}(1, 1, h)$ over $\F_q$ ($q = 2^d$).
+(1)~For even $h = 2t \ge 2$: $4q \ge (3^{t+1} - 3)\binom{n}{t+1} = \Omega_h(n^{h/2+1})$ (and $q \ge n^2$ at $h = 2$).
+(2)~For odd $h = 2t + 1 \ge 1$, asymptotically $q \ge n^{c_t - o(1)}$, where $c_t = 1/H_2(r_t) > (h+1)/2$ and $(t+1)H_2(r_t) = H_2((1-r_t)/2)$ ($c_1 \approx 2.0172$ at $h = 3$, $c_2 \approx 3.0081$ at $h = 5$).
+\end{theorem}
+
+\begin{proof}
+Normalize $\gamma = (0;\, a;\, b)$ with $c_j := a_j \oplus b_j$. Encode column-degree-$2$ subgraphs as $u \in (\F_2^2)^n$ via per-column linear maps $L_j : \F_2^2 \to \F_2^d$ sending $(1,0) \mapsto a_j, (0,1) \mapsto b_j, (1,1) \mapsto c_j$. A row-even word ($\sum_j u_j = 0$) of weight $w$ has $\beta_1 = w - 1$ if monochromatic and $w - 2$ if mixed (at least two nonzero symbols). By Lemma~\ref{lem:moore-bridge}, $\Phi(u) := (\sum_j u_j,\, \sum_j L_j(u_j)) \in \F_2^2 \times \F_2^d$ vanishes on no nonzero word of weight $\le h + 1$ and no mixed word of weight $h + 2$ (for odd $h$, minimum weight $\ge h + 3$).
+
+(1)~For even $h = 2t$, $\Phi$ is injective on all $(3^{t+1}-3)\binom{n}{t+1}$ mixed words of weight $t + 1$ (their sum has weight $\le 2t + 2$ and remains mixed at weight $2t + 2$), giving $4q \ge (3^{t+1}-3)\binom{n}{t+1}$. At $h = 2$, any collision $a_{i_1} \oplus b_{j_1} = a_{i_2} \oplus b_{j_2}$ yields a zero binary Eulerian subgraph with $\beta_1 \le 2$; injectivity on $[n]^2 \to \F_q$ forces $q \ge n^2$.
+
+(2)~For odd $h = 2t + 1$, partition $[n] = I \sqcup J$ into disjoint halves ($|I| = \lfloor n/2\rfloor$, $|J| = \lceil n/2\rceil$), put $u_S := \sum_{s \in S} a_s$ ($S \in \binom{J}{t}$), and set $X_{S,i} := u_S \oplus a_i$, $Y_{T,j} := u_T \oplus b_j$, $Z_k := c_k$ ($i, j, k \in I$). The underlying word places $(1, 0)$ on $S \triangle T \subseteq J$ and $(1,0), (0,1), (1,1)$ at $i, j, k \in I$, so its weight is at most $2t + 3 = h + 2$. Since $\ker \Phi$ has minimum weight $\ge h + 3$, disjointness of $I$ and $J$ forces $X_{S,i} \oplus Y_{T,j} \oplus Z_k = 0 \iff S = T \land i = j = k$, so $\prod_{\nu=1}^d (1+x_\nu+y_\nu+z_\nu)$ realizes the block-diagonal tensor of Lemma~\ref{lem:weighted-block} with $N_1 = \binom{|J|}{t}$ and $N_2 = |I|$. For $r \in (0, 1/3]$ and $p = (1 - r)/2$ ($2p + r = 1$), every monomial of total degree $\le d$ meets at least one of the three coordinate-block degree thresholds $pd, pd, rd$, yielding $w_x, w_y \le M(d, p)$ and $w_z \le M(d, r)$, where $M(d, u) := \sum_{j \le ud} \binom{d}{j}$. Lemma~\ref{lem:weighted-block} gives $N_1 N_2 \le N_1 M(d, r) + 2M(d, p)$; balancing at $r = r_t$ yields $q = 2^d \ge n^{1/H_2(r_t) - o(1)}$.
+\end{proof}
+
+At $h = 2$, combining Theorem~\ref{thm:moore-lb}(1) with the binary-BCH upper bound $q \le N^2$~\cite{Kurz2026Ext} establishes Moore-tower tightness $n^2 \le q \le N^2$. Leaving the Moore-tower class gains one column ($n = \sqrt{q} + 1$) at every $q = 16^a$ (while at non-$16^a$ fields such as $\GF(1024)$, the Moore $N^2$ code achieves $n = 32$ and is stronger).
+
+\begin{lemma}[$2$-Core Classification of $K_{3,n}$ at $\beta_1 \le 2$]
+\label{lem:2core}
+Every nonempty $2$-core $E \subseteq E(K_{3,n})$ with $\beta_1(E) \le 2$ is connected, satisfies $\beta_1(E) = c_2 + 2c_3 - r + 1$ ($r \in \{2, 3\}$ active rows; $c_2, c_3$ degree-$2, 3$ columns), and is either a $4$-/$6$-cycle ($\beta_1 = 1$) or one of five rank-$2$ classes: $B_1$ ($K_{2,3}$), $C_1$ ($K_{3,2}$), $C_2$ ($c_3=1, c_2=2$ on distinct row pairs), $C_{3a}$ (row-pair counts $(2,2,0)$), and $C_{3b}$ (counts $(2,1,1)$, $4$-column theta graph).
+\end{lemma}
+
+\begin{proof}
+Every component uses $\ge 2$ of the $3$ rows, so $\kappa(E) = 1$ and $\beta_1 = (2c_2 + 3c_3) - (r + c_2 + c_3) + 1$. For $r = 2$, $c_3 = 0$ gives $4$-cycles and $B_1$. For $r = 3$, row degree $\ge 2$ forces $|E| \ge 6$: $\beta_1 = 1$ leaves $(c_3, c_2) = (0, 3)$ ($6$-cycle), and $\beta_1 = 2$ gives $(2, 0)$ ($C_1$), $(1, 2)$ ($C_2$), and $(0, 4)$, where each row-pair count $n_{ab} \le 2$ (else the third row has degree $\le 1$), leaving $(2, 2, 0)$ ($C_{3a}$) and $(2, 1, 1)$ ($C_{3b}$).
+\end{proof}
+
+\begin{theorem}[Non-Moore Norm-One Infinite Family]
+\label{thm:normone}
+Let $a \ge 1$, $s := 4^a$, $q := s^2 = 16^a$, $\omega \in \F_4^\times \subset \F_s^\times \subset \F_q^\times$ ($\omega^2 + \omega + 1 = 0$), and $U := \{x \in \F_q^\times : x^{s+1} = 1\}$ ($|U| = \sqrt{q} + 1$). Indexing columns by $x \in U$, the parity pairs $\vec{\Lambda}_i(x) := (\Lambda^{(0)}_{i, x}, \Lambda^{(1)}_{i, x})$ given by
+\[
+\vec{\Lambda}_0(x) = (x, x^{-1}),\quad \vec{\Lambda}_1(x) = (\omega x, \omega^2 x^{-1}),\quad \vec{\Lambda}_2(x) = (0, 0)
+\]
+define an explicit MR grid code for $T_{3\times(\sqrt{q}+1)}(1, 1, 2)/\F_q$, gaining one column over the Moore-tower ceiling $n \le \sqrt{q}$ of Theorem~\ref{thm:moore-lb}.
+\end{theorem}
+
+\begin{proof}
+The $s$-power Frobenius $\sigma(z) = z^s$ satisfies $\sigma(x) = x^{-1}$ on $U$ and $\sigma(\omega) = \omega$ ($4^a \equiv 1 \pmod 3$); since $3 \nmid (s + 1)$, the cosets $U, \omega U, \omega^2 U$ are pairwise disjoint. Each $4$-cycle on row-pair $p \in \{0, 1, 2\}$ and distinct $x, y \in U$ has sum $v_p(x, y) = (x + y)(\omega^p, \omega^{2p}(xy)^{-1}) \neq (0, 0)$ with slope $\omega^p(xy)^{-1} \in \omega^p U$. Hence $B_1$ ($y \neq z$) and $C_1, C_2, C_{3a}$ (disjoint cosets) all have full rank. For a $6$-cycle, applying $\sigma$ to $x + \omega y + \omega^2 z = 0$ and adding $x^{-1} + \omega^2 y^{-1} + \omega z^{-1} = 0$ yields $y = z$. For $C_{3b}$ (theta graph on distinct $i, j, k, l \in U$), determinant vanishing gives $i + j = (\omega k + \omega^2 l) + ij(\omega^2 k^{-1} + \omega l^{-1})$; applying $\sigma$, multiplying by $ij$, and adding cancels $i + j$ to yield $(k + l)(kl + ij) = 0 \implies ij = kl$, whose back-substitution forces $i = j$, a contradiction.
+\end{proof}
+
+At $a = 1, 2$, Theorem~\ref{thm:normone} gives $T_{3\times 5}(1, 1, 2)/\GF(16)$ ($490$ rank-$2$ / $580$ total GE cores) and $T_{3\times 17}(1, 1, 2)/\GF(256)$ ($142{,}936$ rank-$2$ / $147{,}424$ total GE cores). Exhaustive search over all $256^4$ arbitrary candidate $18$-th columns (filtering single-row chords against $4$-cycles, $B_1, C_2, C_{3a}$ down to $3{,}571$ candidates per row, then checking all $3{,}571^2$ pairs against cross-row disjointness, $6$-cycles, and $C_{3b}$) returns $0$ valid extensions of this norm-one code. To certify finite minima at small widths, we also record the finite direction bound.
+
+\begin{proposition}[Finite Linear Lower Bound for $T_{3\times n}(1, 1, 2)$]
+\label{prop:dir-bound}
+Every MR grid code for $T_{3\times n}(1, 1, 2)$ over any finite field $\F_q$ ($n \ge 2$) satisfies $q \ge 4n - 6$.
+\end{proposition}
+
+\begin{proof}
+Gauge-normalize row~$2$ to $(0, 0)$ and set $A_j := \vec{\Lambda}_0(j)$, $B_j := \vec{\Lambda}_1(j)$, $C_j := A_j - B_j \in \F_q^2$. By Lemma~\ref{lem:2core} ($B_1, C_1, C_2, C_{3a}$), each projective direction $\ell \in \PG(1, q)$ carries $r_\ell \ge 0$ unordered chords ($A_i - A_j$, $B_i - B_j$, or $C_i - C_j$) of at most one color, forming a vertex-disjoint matching covering $2r_\ell$ endpoints. By $C_{3b}$, an ordered $6$-cycle $A_i - B_j - C_k$ avoids $\ell$ whenever its matched-color vertex is one of those $2r_\ell$ endpoints, and for each remaining $(i, j)$ at most one $k$ lands in $\ell$. Thus the count $h_\ell$ of ordered $6$-cycles in direction $\ell$ satisfies $h_\ell + 2r_\ell(n - 1) \le n(n - 1)$. Summing over all $q + 1$ directions with $\sum_\ell h_\ell = n(n - 1)(n - 2)$ and $\sum_\ell 2r_\ell = 3n(n - 1)$ yields $4n - 6 \le q$.
+\end{proof}
+
+In particular, Proposition~\ref{prop:dir-bound} rules out $n = 6$ over $\GF(16)$ ($4 \cdot 6 - 6 = 18 > 16$), while a verified non-Moore companion $T_{3\times 6}(1, 1, 2)/\GF(32)$ passes all $1{,}245$ rank-$2$ ($1{,}410$ total) cores, certifying exact $q^{(2)}(3, 6, 1, 1, 2) = 32$.
+
+\begin{remark}[Parallel-Chord Bridge and Small-Field $h = 2$ Census]
+Projecting one endpoint of each of $r_\ell$ parallel chords in direction $\ell \in \PG(1, q)$ by a nonzero $\F_{2^d}$-linear functional $\pi$ with $\ker\pi = \ell$ yields a size-$r_\ell$ $\TCSF$ in $\F_2^d$ (since $\pi(A_i) \oplus \pi(B_j) \oplus \pi(C_k) = 0$ puts the $6$-cycle in $\ell$, forming a singular theta core $C_{3b}$), giving $3\binom{n}{2} \le (q + 1) t(d)$ in characteristic~$2$. Combining Proposition~\ref{prop:dir-bound} with lossless normalized search and a replayable $\GF(32)$ $7$-column DRAT exclusion ($7.74\text{M}$ clauses; $20.66\text{M}$-vertex four-clique census~\cite{Kurz2026Ext}) settles exact characteristic-$2$ column maxima $n_{\max} = 3, 5, 6$ over $\GF(8), \GF(16), \GF(32)$ and certifies exact $q^{(2)}(3, 8, 1, 1, 2) = 64$ (with $8 \le n_{\max}(\GF(64)) \le 17$).
+\end{remark}
+
+\section{Extended Results, Verification, and Open Problems}
+\label{sec:conc}
+
+The extended version~\cite{Kurz2026Ext} develops degree-sensitive binary-BCH bounds ($N^2$ at $h = 2$, $N^5$ at $h = 6$), an $m$-row $\F_{2^{m-1}}$ extension with slope $1 - 2^{1-m}$, the Denniston low-rank obstruction, and a $94$-cell GE-verified characteristic-$2$ operator atlas ($45/94$ certified exact minima, including $T_{3\times 24}(1, 1, 1) = 128^*$ and $T_{3\times 8}(1, 1, 2) = 64^*$ via a replayable $\GF(32)$ $7$-column DRAT exclusion; $66/94$ GE-verified in $\le \GF(256)$). It also provides a module-by-module Lean~4.37.1 summary table separating pure-kernel formalizations ($0$ \texttt{sorry}, $0$ \texttt{native\_decide}: Moore rank bridge, cycle-bisection $U_4/U_6/U_8$, Frobenius-$4$ closure, even-$h$ packing, energy algebra, and norm-one theta step) from analytic proofs (Theorem~\ref{thm:tcsf} asymptotics, odd-$h$ Moore bounds, general-$m$ GHW) and compiled C/DRAT verifiers, while companion work~\cite{Kurz2026Trace} applies zero-migration trace repair to $T_{3\times 17}(1, 1, 2)/\GF(256)$. Three problems remain open: determining exact $t(7) \in [28, 34]$ and whether $t(8) = 40$; lowering the characteristic-$2$ $h$-slope below $3/4$ for $m = 3$; and whether any characteristic-$2$ $T_{3\times n}(1, 1, 2)$ code achieves $q = o(n^2)$.
+
+\clearpage
+\section*{Acknowledgments}
+In accordance with IEEE PSPB and ISIT~2027 AI-use disclosure rules, four AI systems (Anthropic Claude Fable~5.2, Google Gemini Neon, OpenAI GPT-6.3-Astra, and xAI Grok~4.7) assisted with combinatorial search and SAT/DRAT sharding (Sections~\ref{sec:tcsf} and~\ref{sec:h2}), C/Python verifier scripts (Sections~\ref{sec:tcsf}--\ref{sec:conc}), Lean~4 proof formalization (Sections~\ref{sec:prelim}--\ref{sec:conc}), prior-art checks and adversarial auditing (Section~\ref{sec:intro} and References), and LaTeX editing throughout. All mathematical proofs, formalizations, verifiers, and references were independently audited by the author, who takes full responsibility for the manuscript.
+
+\begin{thebibliography}{99}
+
+\bibitem{BDG2025}
+J.~Brakensiek, M.~Dhar, and S.~Gopi, ``Improved constructions and lower bounds for maximally recoverable grid codes,'' \texttt{arXiv:2509.15013v2}, Feb.\ 2026; also \emph{IEEE Trans.\ Inf.\ Theory}, vol.\ 72, no.\ 6, pp.\ 3820--3829, 2026, doi:10.1109/TIT.2026.3685533.
+
+\bibitem{BG2026}
+J.~Brakensiek and V.~Guruswami, ``Maximal recoverability: A nexus of coding theory,'' \texttt{arXiv:2602.22042}, Feb.\ 2026.
+
+\bibitem{BCCGNU2017}
+J.~Blasiak, T.~Church, H.~Cohn, J.~A.~Grochow, E.~Naslund, W.~F.~Sawin, and C.~Umans, ``On cap sets and the group-theoretic approach to matrix multiplication,'' \emph{Discrete Analysis}, 2017:3, 27 pp.
+
+\bibitem{EdelBierbrauer2003}
+Y.~Edel and J.~Bierbrauer, ``The largest cap in $\mathrm{AG}(4, 4)$ and its uniqueness,'' \emph{Designs, Codes and Cryptography}, vol.\ 29, pp.\ 99--104, 2003.
+
+\bibitem{Gopalan2017}
+P.~Gopalan, G.~Hu, S.~Kopparty, S.~Saraf, C.~Wang, and S.~Yekhanin, ``Maximally recoverable codes for grid-like topologies,'' in \emph{Proc.\ ACM--SIAM Symp.\ Discrete Algorithms (SODA)}, 2017, pp.\ 2092--2108.
+
+\bibitem{KLR2017}
+D.~M.~Kane, S.~Lovett, and S.~Rao, ``The independence number of the Birkhoff polytope graph, and applications to maximally recoverable codes,'' in \emph{Proc.\ IEEE Symp.\ Foundations of Computer Science (FOCS)}, 2017, pp.\ 252--259.
+
+\bibitem{KSS2018}
+R.~Kleinberg, W.~Sawin, and D.~E.~Speyer, ``The growth rate of tri-colored sum-free sets,'' \emph{Discrete Analysis}, 2018:12, 10 pp.
+
+\bibitem{Norin2019}
+S.~Norin, ``A distribution on triples with maximum entropy marginal,'' \texttt{arXiv:1908.08190}, Aug.\ 2019.
+
+\bibitem{Pebody2018}
+L.~Pebody, ``Proof of a conjecture of Kleinberg--Sawin--Speyer,'' \emph{Discrete Analysis}, 2018:13, 7 pp.
+
+\bibitem{Kurz2026Ext}
+J.~Kurz, ``Characteristic-two maximally recoverable grid codes over small fields (extended version),'' Zenodo \texttt{doi:10.5281/zenodo.25501121} (v2; v1 \texttt{doi:10.5281/zenodo.25495425}), Dec.\ 2026.
+
+\bibitem{Kurz2026CharGap}
+J.~Kurz, ``An unbounded characteristic gap for maximally recoverable grid codes,'' Filecoin Foundation Preprint, Dec.\ 2026, \texttt{doi:10.5281/zenodo.25500824}.
+
+\bibitem{Kurz2026Trace}
+J.~Kurz, ``Zero-migration trace repair for multi-site maximally recoverable grid codes and wide-stripe Reed--Solomon arrays,'' Filecoin Foundation Preprint, Dec.\ 2026, \texttt{doi:10.5281/zenodo.25495473}.
+
+\end{thebibliography}
+
+\end{document}

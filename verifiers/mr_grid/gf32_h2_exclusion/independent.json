@@ -1,0 +1,3 @@
+[{"q":8,"ordered":36,"roots":1,"vertices":36,"edges":0,"triangles":0,"four_cliques":0},
+{"q":16,"ordered":10560,"roots":1,"vertices":10560,"edges":1704,"triangles":4,"four_cliques":0},
+{"q":32,"ordered":470340,"roots":2670,"vertices":20655461,"edges":527436,"triangles":151,"four_cliques":0}]

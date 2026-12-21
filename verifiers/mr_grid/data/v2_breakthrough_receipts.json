@@ -1,0 +1,81 @@
+{
+  "verifier": "verifiers/mr_grid/verify_v2_breakthroughs.c",
+  "witness_source": "verifiers/mr_grid/data/v2_witnesses.json",
+  "all_passed": true,
+  "wall_s": 0.748,
+  "part_a_t7_ge_28_record": {
+    "topology": "T_{3x28}(1,1,1)",
+    "field": "GF(128)",
+    "poly": "0x89",
+    "cycles_checked": 20790,
+    "xor_fails": 0,
+    "full_he_ge_fails": 0,
+    "prefix_n24_cycles_checked": 12972,
+    "prefix_n24_full_he_ge_fails": 0,
+    "certifies_atlas_cell": "T_{3x24}(1,1,1) = GF(128)* exact (with t(6)=16)",
+    "negative_control_perturbation_xor_fails": 7,
+    "negative_control_perturbation_ge_fails": 7
+  },
+  "part_b_cycle_bisection_tensor_h1": {
+    "T_4x16_GF256_q_eq_N2": {
+      "U4": [0, 1, 2, 3], "k": 2, "poly": "0x11d",
+      "row_cycles_checked": 13, "unbisected_row_cycles": 0,
+      "simple_cycles_canonical": 145200, "full_he_ge_checked": 145200, "full_he_ge_fails": 0,
+      "negative_control_perturbation_ge_fails": 29
+    },
+    "T_6x8_GF512_and_T_6x4_GF64_q_eq_N3": {
+      "U6": [0, 1, 2, 3, 4, 5], "k": 3,
+      "row_cycles_checked": 212, "unbisected_row_cycles": 0,
+      "T_6x4_GF64_poly": "0x43",
+      "T_6x4_simple_cycles_canonical": 1650, "T_6x4_four_cycles_canonical": 90,
+      "T_6x4_full_he_ge_checked": 1650, "T_6x4_full_he_ge_fails": 0,
+      "T_6x8_GF512_poly": "0x211",
+      "T_6x8_simple_cycles_canonical": 1776180, "T_6x8_xor_fails": 0,
+      "T_6x8_sampled_full_he_ge_checked": 12001, "T_6x8_sampled_full_he_ge_fails": 0
+    },
+    "T_8x4_GF256_q_eq_N4": {
+      "U8": [0, 1, 2, 3, 4, 5, 8, 9], "k": 4, "poly": "0x11d",
+      "row_cycles_checked": 8046, "unbisected_row_cycles": 0,
+      "proves_all_N_eq_2_pow_r": true,
+      "simple_cycles_canonical": 6552, "four_cycles_canonical": 168,
+      "full_he_ge_checked": 6552, "full_he_ge_fails": 0,
+      "negative_control_U8_bad_unbisected": 1032,
+      "negative_control_perturbation_ge_fails": 13
+    }
+  },
+  "part_c_norm_one_T3x17_GF256_exhaustive_completeness": {
+    "topology": "T_{3x17}(1,1,2) -> T_{3x18}(1,1,2)",
+    "field": "GF(256)", "poly": "0x11d",
+    "total_candidate_18th_columns": 4294967296,
+    "stage1_cand0_survivors": 3571,
+    "stage2_cand1_survivors": 3571,
+    "stage3_pairs_tested": 12752041,
+    "valid_18th_column_extensions": 0,
+    "scan_wall_s": 0.285,
+    "positive_control_T3x4_GF16_found": 1,
+    "positive_control_T3x16_GF256_found": 1
+  },
+  "part_d_odd_characteristic_witnesses": {
+    "T_4x6_h1_F257_rank1": {
+      "p": 257, "R": [0, 4, 8, 9], "X": [0, 1, 3, 10, 24, 73],
+      "simple_cycles_canonical": 1650, "full_he_ge_fails": 0,
+      "negative_control_perturbation_ge_fails": 1
+    },
+    "T_3x5_h2_F29": {
+      "p": 29,
+      "gauge": "row0 = B, row1 = -C mod 29, row2 = 0 (pair diffs B, C, A = B + C mod 29)",
+      "cycles_1_checked": 90, "cycles_1_fails": 0,
+      "cores_2_checked": 490, "cores_2_fails": 0,
+      "total_cores_checked": 580, "total_fails": 0,
+      "negative_control_sign_flip_2core_fails": 16
+    }
+  },
+  "part_e_non_moore_companion_T3x6_GF32": {
+    "topology": "T_{3x6}(1,1,2)", "field": "GF(32)", "poly": "0x25",
+    "cycles_1_checked": 165, "cycles_1_fails": 0,
+    "cores_2_checked": 1245, "cores_2_fails": 0,
+    "total_cores_checked": 1410, "total_fails": 0,
+    "negative_control_perturbation_2core_fails": 11,
+    "certifies_atlas_cell": "T_{3x6}(1,1,2) = GF(32)* exact (with 4n-6=18>16)"
+  }
+}

@@ -1,0 +1,12 @@
+Lean (version 4.20.0, arm64-apple-darwin23.6.0, commit 77cfc4d1a4f6, Release)
+'TraceRepair.dual_basis_exact_recovery' depends on axioms: [propext, Quot.sound]
+'TraceRepair.trace_repair_exact_recovery' depends on axioms: [propext, Quot.sound]
+'TraceRepair.subspace_compressed_helper_exactness' depends on axioms: [propext, Quot.sound]
+'TraceRepair.compressed_trace_repair_end_to_end' depends on axioms: [propext, Quot.sound]
+'TraceRepair.mr_grid_remote_pair_rank_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TraceRepair.rs_r4_bandwidth_savings' depends on axioms: [propext, Quot.sound]
+'TraceRepair.mr_lrc_h2_wan_savings' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TraceRepair.gf256_0x11d_trace_on_basis' depends on axioms: [propext]
+'TraceRepair.gf256_0x11d_std_dual_basis_biorth' depends on axioms: [propext]
+'TraceRepair.gf256_0x11d_pairing_nondegenerate' depends on axioms: [propext]
+EXIT=0

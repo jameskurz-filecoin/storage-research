@@ -1,0 +1,739 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{corollary}{Corollary}[section]
+\newtheorem{proposition}{Proposition}[section]
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}[section]
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\TCSF}{\mathrm{TCSF}}
+\newcommand{\AG}{\mathrm{AG}}
+\newcommand{\PG}{\mathrm{PG}}
+\newcommand{\srank}{\operatorname{srank}}
+\newcommand{\aff}{\operatorname{aff}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes}
+\author{James Kurz\\Filecoin Foundation\\\texttt{james@fil.org}}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+A Maximally Recoverable (MR) grid code for the topology $T_{m\times n}(1, 1, h)$ protects an $m \times n$ array using one local parity per row, one local parity per column, and $h$ global parities, recovering every erasure pattern recoverable by a generic code over a large field. Determining the minimum field size $q(m, n, 1, 1, 1)$ for fixed $m \ge 4$ and growing $n$ was left open by Brakensiek, Dhar, and Gopi (2026) between $\Omega(n)$ and $O(n^{m-1})$. We resolve this exponent over growing prime fields and prove that it separates from every fixed characteristic by an arbitrarily large polynomial factor as $m$ grows. First, for every fixed $m \ge 3$ and all $n \ge 2$, we prove $n \le q(m, n, 1, 1, 1) \le n \exp\bigl(O_m((\log n)^{(m-2)/(m-1)})\bigr) = n^{1+o(1)}$, realized over growing prime fields by a rank-one global parity via a reduction to integer $R$-solution-free sets and a self-contained iterated digit-lifting proof. Second, for every fixed prime $p$ and every fixed $m \ge 3$, lifting the grid cycle constraints to the prime-power group algebra $(\Z / p^s \Z)[\F_p^d]$ and extracting a degree drop between directed-path and directed-cycle linear-forest polynomials yields an explicit finite upper bound on $n$, implying $q_p(m, n, 1, 1, 1) = \Omega_{p,m}(n^{1 / \log_p \Gamma_{p, K_m}}) = \Omega_{p,m}(n^{\Omega_p(m / \log m)})$ with $K_m := \lfloor (m + 3)/2 \rfloor$ and Lov\'asz--Sauermann constant $\Gamma_{p, K}$ (strengthening to $\Omega_m((n\sqrt{\log n})^{1/H_2(1/K_m)})$ for $p = 2$). At $m = 5$ and $m = 6$, an explicit degree-$4$ rational solution shows that the symmetrized path/cycle linear system alone cannot reach $K = 5$ (and we conjecture $K_m$ is the ceiling of this symmetrized relaxation for all $m$), so this establishes an unbounded separation without determining the exact fixed-characteristic exponent. Third, at $m = 4$, where the four-row cycle tensor can have partition rank~$1$, a coupled-support slice-rank lemma improves $K_4 = 3$ to $4$, giving $q_2(4, n, 1, 1, 1) = \Omega((n\sqrt{\log n})^{1/H_2(1/4)}) = \Omega(n^{1.2326\dots})$ and $q_p(4, n, 1, 1, 1) = \Omega_p(n^{1/\log_p \Gamma_{p, 4}})$. Appendix~\ref{app:hge2} establishes complementary characteristic-free super-linear lower bounds for $h \ge 2$, including $q(3, n, 1, 1, 2) \ge 2^{-1/3} n^{4/3} + \frac{2}{3} n - o(n)$, general bounds $\Omega_{m,h}(n^{2 - 2/\min(m, h+1)})$, a row-saving reduction giving $q(5, n, 1, 1, h) = \Omega_h(n^2)$ for all $h \ge 3$, and a characteristic-$2$ conditional $q \ge n^{3/2}(1 - o(1))$ obstruction for $(0, d)$-type maximal-arc hosts missed by all $A$-secants.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Maximally Recoverable (MR) grid codes, introduced in the general framework of grid-like topologies by Gopalan et al.~\cite{Gopalan2017}, encode an $m \times n$ array over a finite field $\F_q$ subject to one local parity check per row, one local parity check per column, and $h$ global linear parity checks. A code for the topology $T_{m\times n}(1, 1, h)$ is \emph{Maximally Recoverable} if it recovers every erasure pattern $E \subseteq [m] \times [n]$ that is recoverable by a generic code of the same topology over a sufficiently large field. Let $q(m, n, 1, 1, h)$ denote the minimum field size $q$ over which an MR grid code for $T_{m\times n}(1, 1, h)$ exists, and for a prime $p$, let $q_p(m, n, 1, 1, h)$ denote the minimum size of a characteristic-$p$ field $\F_{p^d}$ admitting such a code.
+
+In the square regime $m = n$ at $h = 1$, Gopalan et al.~\cite{Gopalan2017} established super-polynomial lower bounds $q(n, n, 1, 1, 1) \ge e^{\Omega(\log^2 n)}$, Kane, Lovett, and Rao~\cite{KLR2017} proved an exponential characteristic-free lower bound $q(n, n, 1, 1, 1) \ge 2^{n/2 - 2}$ via the independence number of the Birkhoff polytope graph, and Coregliano and Jeronimo~\cite{CJ2022} sharpened this to $\Omega(1.97^n)$. More recently, Brakensiek, Dhar, and Gopi~\cite{BDG2025}\footnote{All theorem, remark, and corollary numbers cited from Brakensiek, Dhar, and Gopi~\cite{BDG2025} refer to \texttt{arXiv:2509.15013v2}. For readers consulting \texttt{arXiv:2509.15013v1}, the numbering shifts by two: v1 Theorems~11, 14, 15, 17, 18, 20, 24, Remark~25, Corollary~26, and Appendix Theorem~27 correspond to v2 Theorems~13, 16, 17, 19, 20, 22, 26, Remark~27, Corollary~28, and Appendix Theorem~29, respectively.} studied the unbalanced regime where $m$ is fixed and $n \to \infty$. At $h = 1$, they proved $q(3, n, 1, 1, 1) = n^{1+o(1)}$ over growing odd prime fields using Behrend $3$-AP-free sets (Theorem~17), and $q(m, n, 1, 1, 1) \le N^{m-1}$ ($N = 2^{\lceil \log_2 n \rceil}$) in general via a binary-encoding construction (Theorem~13). Section~V of~\cite{BDG2025} left open whether the fixed-$m$ field size can be improved below $n^{m-1}$ for $m \ge 4$; here we resolve that question over growing primes and strengthen the comparison by proving that the exponent separates sharply between growing and fixed characteristic.
+
+\subsection{Main Results}
+
+We settle the fixed-$m$, growing-$n$ field-size exponent of $T_{m\times n}(1, 1, 1)$ over unrestricted characteristic and show that every fixed characteristic incurs a strictly larger polynomial exponent that diverges as $m \to \infty$. Specifically:
+\begin{itemize}\itemsep2pt
+\item \textbf{Growing characteristic (Theorem~\ref{thm:near-linear}):} For \emph{every fixed} $m \ge 3$, there exist prime fields $\F_p$ (with $p$ growing with $n$) realizing $T_{m\times n}(1, 1, 1)$ at field size
+\[
+n \le q(m, n, 1, 1, 1) \le n \exp\!\Bigl(O_m\bigl((\log n)^{\frac{m-2}{m-1}}\bigr)\Bigr) = n^{1+o(1)}.
+\]
+\item \textbf{Fixed characteristic (Theorem~\ref{thm:unbounded-sep}):} For \emph{every fixed prime} $p$ and \emph{every fixed} $m \ge 3$, every characteristic-$p$ field $\F_{p^d}$ admitting an MR code for $T_{m\times n}(1, 1, 1)$ satisfies
+\[
+q_p(m, n, 1, 1, 1) = \Omega_{p,m}\!\left(n^{1 / \log_p \Gamma_{p, K_m}}\right) = \Omega_{p,m}\!\left(n^{\Omega_p(m / \log m)}\right),
+\qquad K_m := \left\lfloor \frac{m + 3}{2} \right\rfloor,
+\]
+where $\Gamma_{p, K} := \min_{0 < x < 1} (1 + x + \dots + x^{p-1}) / x^{(p-1)/K} < p$ is the Lov\'asz--Sauermann constant~\cite{LS2019}. In characteristic~$2$, this strengthens to $q_2(m, n, 1, 1, 1) = \Omega_m((n\sqrt{\log n})^{1/H_2(1/K_m)})$.
+\end{itemize}
+In particular, no absolute exponent $C$ independent of $m$ satisfies $q_p(m, n, 1, 1, 1) = O_{p,m}(n^C)$ in any fixed characteristic $p$, whereas over growing primes the exponent is $1 + o(1)$ for every fixed $m$ (see Remark~\ref{rem:km-barrier} regarding the scope of $K_m$ in the symmetrized relaxation).
+
+At $m = 3$, the characteristic-$2$ MR condition for $T_{3\times n}(1, 1, 1)$ is equivalent to a tricolored sum-free ($\TCSF$) set in $\F_2^d$ (developed in detail together with explicit small-field characteristic-$2$ constructions in our companion paper~\cite{Kurz2026Char2}), which fixes $q_2(3, n, 1, 1, 1) = n^{1/H_2(1/3) + o(1)}$ ($1/H_2(1/3) \approx 1.08897$) via Blasiak et al.~\cite{BCCGNU2017} and Kleinberg--Sawin--Speyer/Pebody~\cite{KSS2018,Pebody2018}. At $m = 4$, Theorem~\ref{thm:unbounded-sep} gives only $K_4 = 3$ (the same exponent as $m = 3$). Theorem~\ref{thm:four-row} overcomes this by proving a coupled-support slice-rank lemma that sharpens $K_4$ from $3$ to $4$, yielding $q_2(4, n, 1, 1, 1) = \Omega((n\sqrt{\log n})^{1/H_2(1/4)}) = \Omega(n^{1.23262\dots})$ and $q_p(4, n, 1, 1, 1) = \Omega_p(n^{1/\log_p \Gamma_{p, 4}})$.
+
+Finally, Appendix~\ref{app:hge2} establishes unconditional, characteristic-free super-linear lower bounds for $h \ge 2$:
+\begin{itemize}\itemsep1pt
+\item $q(3, n, 1, 1, 2) \ge 2^{-1/3} n^{4/3} + \frac{2}{3} n - o(n)$ over every finite field (Theorem~\ref{thm:h2-3n}), polynomially separating $h = 2$ MR grid codes from $h = 2$ MR-LRCs (which admit $O(n)$ constructions~\cite{GGY2020});
+\item $q(m, n, 1, 1, h) = \Omega_{m,h}(n^{2 - 2/\min(m, h+1)})$ for all $m \ge 3$, $h \ge 2$ (Theorem~\ref{thm:hge2-general});
+\item a row-saving reduction $q(m, n, 1, 1, h) \ge q(m-1, n-h+h'-1, 1, 1, h')$ improving the monotonicity reduction of~\cite{BDG2025} (Theorem~26) by one row and implying $q(5, n, 1, 1, h) = \Omega_h(n^2)$ for every fixed $h \ge 3$ (Lemma~\ref{lem:row-saving}); and
+\item in characteristic~$2$, a conditional $q \ge n^{3/2}(1 - o(1))$ obstruction whenever the off-diagonal sum set sits inside a $(0, d)$-type maximal-arc host missed by every $A$-secant (Proposition~\ref{prop:max-arc}).
+\end{itemize}
+
+\subsection{Prior Art and Proof Techniques}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig1_unbounded_characteristic_gap.pdf}
+\caption{Unbounded characteristic gap at $h = 1$. (a)~Comparison of the growing-prime near-linear exponent $1 + o(1)$ (Theorem~\ref{thm:near-linear}) against our fixed-characteristic lower bounds for $p = 2$ and $p = 3$ (Theorem~\ref{thm:unbounded-sep} with $K_m = \lfloor (m + 3)/2 \rfloor$, upgraded at $m = 4$ to $\tilde{K}_4 = 4$ by Theorem~\ref{thm:four-row}, giving $1/H_2(1/4) \approx 1.2326$ in characteristic~$2$ and $1/\log_3 \Gamma_{3,4} \approx 1.158$ in characteristic~$3$). (b)~Small-$m$ exponent landscape ($3 \le m \le 12$), contrasting the binary-encoding $N^{m-1}$ upper bound of~\cite{BDG2025} (Theorem~13) and the cycle-bisection characteristic-$2$ upper bounds of companion work~\cite{Kurz2026Char2} against Theorem~\ref{thm:near-linear}'s near-linear $1 + o(1)$ exponent over growing primes and our fixed-characteristic-$2$ lower bounds (Theorems~\ref{thm:unbounded-sep} and~\ref{thm:four-row}).}
+\label{fig:char-gap}
+\end{figure}
+
+\paragraph{Growing-prime upper bound (Section~\ref{sec:near-linear}).}
+Using a rank-one parity $\Lambda_{r, j} = b_r x_j \pmod p$, the MR simple-cycle condition reduces to choosing distinct integers $R = \{b_1, \dots, b_m\}$ and a set $X \subset \Z$ of size $n$ in which every cyclic alternating equation $\sum_{\ell=1}^k (b_{r_\ell} - b_{r_{\ell-1}}) x_\ell = 0$ has only constant solutions. This is precisely the integer $R$-solution-free condition from separating hash families: Shangguan and Ge~\cite[Lemmas~2.4, 6.3]{ShangguanGe2016} and Wei, Zhang, and Ge~\cite{WeiZhangGe2023} proved the qualitative existence of $R$-solution-free sets of size $q^{1-o(1)}$ for separating hash families (with recent extensions by Wei and Ge~\cite{WeiGe2026}). Our contributions in Section~\ref{sec:near-linear} are: (i)~the reduction from $T_{m\times n}(1, 1, 1)$ MR grid codes to $R$-solution-free sets, resolving the constant-row $h = 1$ exponent question of~\cite{BDG2025} (see also~\cite{BG2026}), and (ii)~a self-contained alternating-cycle proof via iterated digit lifting yielding the explicit quantitative bound $n \exp\bigl(O_m((\log n)^{(m-2)/(m-1)})\bigr)$.
+
+\paragraph{Unbounded fixed-characteristic lower bound (Section~\ref{sec:unbounded-sep}).}
+Characteristic-free Birkhoff-graph bounds~\cite{KLR2017,CJ2022} restrict an $m \times n$ grid to an $m \times m$ square and therefore yield only constant bounds in $n$ when $m$ is fixed. To capture the dependence on fixed characteristic $p$, we build on the group-ring augmentation-ideal lineage of Olson~\cite{Olson1969} (augmentation-ideal nilpotence in $\F_p[G]$) and Petrov~\cite{Petrov2016} (field group algebras $\F_p[G]$), lifting the additive group $G = \F_p^d$ to the modular prime-power group algebra $R[G]$ over $R = \Z / p^s \Z$ with $s = 1 + v_p(m!\,D!)$. Working modulo $p^s$ retains an augmentation nilpotence threshold $I^{(p-1)(d + s - 1) + 1} = 0$ whose shift $s - 1$ is constant for fixed $p, m$, while allowing us to symmetrize the MR path and cycle identities over all of $S_m$ without annihilating the constant term $m!$ when $p \mid m!$. Counting linear-forest shapes in directed paths $P_k$ and directed cycles $C_k$ produces two integer polynomials $P(k), C(k)$ of degree at most $D - 1$ whose difference $Q(k) = C(k) - P(k - 1)$ drops degree to $D - 2$, forcing $D!\,m! = C(0) \equiv 0 \pmod{p^s}$, a contradiction.
+
+\paragraph{Four-row support-sensitive slice rank (Section~\ref{sec:four-row}).}
+For $m = 4$, an MR labeling need not yield a diagonal $4$-tensor: the explicit characteristic-$2$ construction with rows $0, (x,0), (0,x), (x,x)$ (giving $q < 4n^2$~\cite{Kurz2026Char2}) produces the four-row cycle indicator tensor $T_4(i, j, k, l) = \delta_{i, k} \delta_{j, l}$, which has $n^2$ nonzero entries $(i, j, i, j)$ and partition rank~$1$. Consequently, neither diagonal slice rank~\cite{SawinTao2016} nor Naslund's partition-rank distinctness method~\cite{Naslund2020} applies directly, and Sauermann's distinct-variables theorem~\cite{Sauermann2023} requires a single common set rather than four column-coupled row-difference images. Even at $m = 6$, an explicit MR code has a six-row cycle tensor whose slice rank is $O(n^{H_2(1/3)}/\sqrt{\log n}) = o(n)$ (Remark~\ref{rem:t6-srank}). For $m = 4$, Lemma~\ref{lem:coupled-srank} proves a dedicated opposite-index partial-matching $4$-tensor bound $\srank(T) \ge n / 8$ via four coupled Bernoulli-$(1/8)$ random supports, upgrading $K_4 = 3$ to $4$ for $T_{4\times n}(1, 1, 1)$.
+
+Table~\ref{tab:bdg} compares our results against Brakensiek, Dhar, and Gopi~\cite[Table~I]{BDG2025}, and Figure~\ref{fig:char-gap} illustrates the unbounded $h = 1$ characteristic separation across rows~$m$ together with the small-$m$ exponent gap between growing primes and characteristic~$2$.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.35cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.85cm}>{\raggedright\arraybackslash}p{2.95cm}L@{}}
+\toprule
+Regime $(m, h)$ & BDG~\cite{BDG2025} Upper Bound & This Paper Upper Bound & BDG~\cite{BDG2025} Uncond.\ LB & This Paper Uncond.\ LB \\
+\midrule
+$m = 3$, $h = 1$ & $n^{1+o(1)}$ (growing odd primes); $N^2$ (char~$2$; Thm.~13) & $n^{1+o(1)}$ (prime, Thm.~\ref{thm:near-linear}) & $\Omega(n)$ & Fixed $p$: $\Omega_p(n^{1/\log_p \Gamma_{p,3}})$ (Thm.~\ref{thm:unbounded-sep}; exact char~$2$: $n^{1/H_2(1/3)+o(1)}$, $1/H_2(1/3) \approx 1.0890$) \\
+\addlinespace[2pt]
+$m = 4$, $h = 1$ & $N^3$ (binary-enc.; Thm.~13) & $n^{1+o(1)}$ (prime, Thm.~\ref{thm:near-linear}) & $\Omega(n)$ & Char~$2$: $\Omega((n\sqrt{\log n})^{1/H_2(1/4)})$ ($1/H_2(1/4) \approx 1.2326$, Thm.~\ref{thm:four-row}); fixed $p$: $\Omega_p(n^{1/\log_p \Gamma_{p,4}})$ \\
+\addlinespace[2pt]
+Fixed $m \ge 5$, $h = 1$ & $N^{m-1}$ (binary-enc.; Thm.~13) & $n^{1+o(1)}$ (prime, Thm.~\ref{thm:near-linear}) & $\Omega(n)$ & Fixed $p$: $\Omega_{p,m}(n^{1/\log_p \Gamma_{p,K_m}}) = \Omega_{p,m}(n^{\Omega_p(m/\log m)})$ (Thm.~\ref{thm:unbounded-sep}) \\
+\addlinespace[2pt]
+$m \ge 3$, $h = 2$ & $O((mn)^m)$ (general $h$; Thm.~16) & -- & $\Omega(n)$ (monot.; Cor.~28) & $q \ge 2^{-1/3} n^{4/3} + \frac{2}{3}n - o(n)$, all chars (Thm.~\ref{thm:h2-3n} + row-shortening $q(m,n,1,1,2) \ge q(3,n,1,1,2)$) \\
+\addlinespace[2pt]
+$m = 3$, $h \ge 3$ & $O((3n)^{h+1})$ (Thm.~16) & -- & $\Omega(n)$ (Cor.~28) & $\Omega_h(n^{4/3})$, all chars (Thm.~\ref{thm:hge2-general}) \\
+\addlinespace[2pt]
+$m = 4$, $h = 3$ & $O((4n)^5)$ (Thm.~16) & -- & $\Omega(n^2)$ (BDG $n^{h-1}$ LB; Thm.~22) & $\Omega(n^{3/2})$ (Thm.~\ref{thm:hge2-general}; BDG Thm.~22 stronger) \\
+\addlinespace[2pt]
+$m = 4$, $h \ge 4$ & $O((4n)^{h+2})$ (Thm.~16) & -- & $\Omega(n)$ (Cor.~28) & $\Omega_h(n^{3/2})$, all chars (Thm.~\ref{thm:hge2-general}) \\
+\addlinespace[2pt]
+$m = 5$, $h \ge 3$ & $O((5n)^{h+3})$ (Thm.~16) & -- & $\Omega(n^2)$ at $h{=}3$ (Thm.~22); $\Omega(n)$ at $h{\ge}4$ (Cor.~28) & $\Omega_h(n^2)$ for all $h \ge 3$ (Lem.~\ref{lem:row-saving} + BDG Thm.~22) \\
+\addlinespace[2pt]
+$m \ge 6$, $h \ge 3$ & $O((mn)^{m+h-2})$ (Thm.~16) & -- & $\Omega(n^{h-1})$ if $m{\ge}(h{-}1)^2$ (Thm.~22); $\Omega(n^{\min(\lfloor\sqrt{m-2}\rfloor, h-1)})$ (Cor.~28) & $\Omega_{m,h}(n^{\min(\lfloor\sqrt{m-1}\rfloor, h-1)})$ (Lem.~\ref{lem:row-saving} + Thm.~22; improves Cor.~28 when $m{-}1$ is a square and $h{-}1 \ge \sqrt{m{-}1}$; Thm.~22 remains $\Omega(n^{h-1})$ for $m \ge (h{-}1)^2$) \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison with Brakensiek, Dhar, and Gopi~\cite{BDG2025} ($N = 2^{\lceil \log_2 n \rceil}$; all theorem and corollary numbers follow \texttt{arXiv:2509.15013v2}). The Gabidulin lower bound of~\cite{BDG2025} (Theorem~19, $\binom{n}{\lceil h/2 \rceil}$) applies only to Gabidulin constructions and is omitted from the unconditional lower-bound column. Companion work~\cite{Kurz2026Char2} develops explicit characteristic-$2$ upper bounds for both $h = 1$ and $h \ge 2$.}
+\label{tab:bdg}
+\end{table}
+
+\section{Preliminaries and Tensor-Product Grid Normalization}
+\label{sec:prelim}
+
+Let $\F_q$ be a finite field of characteristic $p$ ($q = p^d$). Under the standard \emph{tensor-product $(1, 1)$ grid topology} $T_{m\times n}(1, 1, h)$ of Gopalan et al.~\cite{Gopalan2017} and Brakensiek, Dhar, and Gopi~\cite{BDG2025}, codewords are arrays $Y = (y_{i,j}) \in \F_q^{m\times n}$ satisfying $m$ row parity checks $\sum_{j=0}^{n-1} \beta_j y_{i,j} = 0$ ($0 \le i < m$), $n$ column parity checks $\sum_{i=0}^{m-1} \alpha_i y_{i,j} = 0$ ($0 \le j < n$), and $h$ global linear parity checks $\sum_{i,j} \tilde{\Lambda}^{(r)}_{i,j} y_{i,j} = 0$ ($0 \le r < h$), where $\alpha_i, \beta_j \in \F_q^\times$ depend only on the row index $i$ and column index $j$, respectively.
+
+Because the local checks have tensor-product structure, the invertible diagonal rescaling $x_{i,j} := \alpha_i \beta_j y_{i,j}$ normalizes all local row and column checks to all-ones sums ($\sum_j x_{i,j} = 0$ and $\sum_i x_{i,j} = 0$) without altering erasure recoverability, transforming each global parity matrix into $\Lambda^{(r)}_{i,j} := \tilde{\Lambda}^{(r)}_{i,j} / (\alpha_i \beta_j)$. Moreover, adding any additive row-and-column gauge shift $u_i + v_j$ to $\Lambda^{(r)}_{i,j}$ adds a linear combination of the local row and column checks and therefore leaves the code unchanged; in particular, any single row (and column) of $\Lambda^{(r)}$ may be gauge-normalized to zero. (If one instead permitted arbitrary non-rank-one local weights $(a_{i,j}, b_{i,j})$ where $a_{i,j}/b_{i,j}$ does not have rank~$1$, local checks alone could correct some $4$-cycles, defining a different topology outside $T_{m\times n}(1, 1, h)$.)
+
+Let $H_{\mathrm{grid}} \in \F_q^{(m + n - 1) \times (mn)}$ denote the incidence matrix of the complete bipartite graph $K_{m,n}$ (dropping the redundant last column check), and let $H \in \F_q^{(m + n - 1 + h)\times(mn)}$ stack $H_{\mathrm{grid}}$ above the $h$ flattened layers $\Lambda^{(0)}, \dots, \Lambda^{(h-1)}$. Viewing an erasure pattern $E \subseteq [m] \times [n]$ as a subgraph of $K_{m,n}$ with edge set $E$, incident vertex set $V(E)$, and $\kappa(E)$ connected components, let $\beta_1(E) := |E| - |V(E)| + \kappa(E)$ be its first Betti number (cycle rank). By Gopalan et al.~\cite{Gopalan2017}, $E$ is generically recoverable iff every subgraph $E' \subseteq E$ satisfies $\beta_1(E') \le h$; by monotonicity of $\beta_1$ and leaf peeling, a code is MR for $T_{m\times n}(1, 1, h)$ iff for every $2$-core $E \subseteq K_{m,n}$ with $1 \le \beta_1(E) \le h$, the global parity map $\Lambda : \ker_{\F_q}(H_{\mathrm{grid}}|_E) \to \F_q^h$ is injective.
+
+Because $K_{m,n}$ is bipartite, $H_{\mathrm{grid}}$ is totally unimodular over every field $\F_q$: $\ker_{\F_q}(H_{\mathrm{grid}}|_E)$ has dimension $\beta_1(E)$ and is spanned by signed simple-cycle vectors in $\{-1, 0, +1\}^E$. In particular, for $h = 1$, a matrix $\Lambda \in \F_q^{m\times n}$ defines an MR code for $T_{m\times n}(1, 1, 1)$ over $\F_q$ if and only if for every integer $2 \le k \le \min(m, n)$, every sequence of $k$ distinct rows $r_1, \dots, r_k \in [m]$ ($r_{k+1} := r_1$), and every sequence of $k$ distinct columns $j_1, \dots, j_k \in [n]$,
+\begin{equation}
+\label{eq:h1-cycle}
+\sum_{\ell=1}^{k} \bigl(\Lambda_{r_\ell, j_\ell} - \Lambda_{r_{\ell+1}, j_\ell}\bigr) \neq 0 \quad \text{in } \F_q.
+\end{equation}
+
+\section{Near-Linear Field Size over Growing Primes}
+\label{sec:near-linear}
+
+\begin{theorem}[Near-Linear $h = 1$ Upper Bound over Growing Primes]
+\label{thm:near-linear}
+For every fixed integer $m \ge 3$ and all $n \ge 2$,
+\[
+n \le q(m, n, 1, 1, 1) \le n \exp\!\Bigl(O_m\bigl((\log n)^{\frac{m-2}{m-1}}\bigr)\Bigr) = n^{1+o(1)}.
+\]
+The upper bound is achieved over prime fields $\F_p$ by a rank-one global parity matrix $\Lambda_{r, j} = b_r x_j \pmod p$.
+\end{theorem}
+
+Setting $\Lambda_{r, j} = b_r x_j \pmod p$ for distinct integers $R = \{b_1, \dots, b_m\}$ and $X = \{x_1, \dots, x_n\}$, and reversing the cyclic ordering $(r_1, \dots, r_k) \mapsto (r_k, \dots, r_1)$ in~\eqref{eq:h1-cycle} (equivalently negating the syndrome and shifting indices by one around the cycle), the cycle condition becomes
+\[
+\sum_{\ell=1}^{k} (b_{r_\ell} - b_{r_{\ell-1}}) x_{j_\ell} \not\equiv 0 \pmod p \qquad (r_0 := r_k).
+\]
+We actually prove the stronger property that \emph{every} integer solution to $\sum_{\ell=1}^k (b_{r_\ell} - b_{r_{\ell-1}}) x_\ell = 0$ in $X^k$ is constant (even allowing repeated variables), which is the integer $R$-solution-free condition from perfect hash families~\cite{ShangguanGe2016,WeiZhangGe2023,WeiGe2026}. Fixed small multipliers $R$ do not work directly with a single Behrend sphere for $m \ge 4$: for $R = \{0, 1, 2, 3\}$, the non-monotone cyclic order $(0, 2, 1, 3)$ yields the balanced equation $2x_1 + 2x_3 = x_2 + 3x_4$, on which standard Behrend-sphere constructions fail because the equation does not isolate a single variable as a convex combination of the others. Separating the extra multipliers along a super-exponential tower allows every cyclic order to reduce modulo a suitable base to a monotone weighted-average equation.
+
+\begin{lemma}[Digit-Lifting Lemma]
+\label{lem:digit-lift}
+Let $B \ge 2$ be an integer, and let $F(x_1, \dots, x_k) = \sum_{i=1}^k a_i x_i$ and $G(x_1, \dots, x_k) = \sum_{i=1}^k a'_i x_i$ be translation-invariant integer linear forms ($\sum_i a_i = \sum_i a'_i = 0$) satisfying $a_i \equiv a'_i \pmod B$ for every $i$. Suppose $D \subseteq \{0, 1, \dots, B - 1\}$ satisfies:
+\begin{enumerate}\itemsep1pt
+\item every solution of $G(d_1, \dots, d_k) = 0$ in $D^k$ is constant; and
+\item $|G(d)| < B$ for every $d \in D^k$.
+\end{enumerate}
+Then for every integer $L \ge 1$, every solution of $F = 0$ in $(D^{[L]}_B)^k$ is constant, where $D^{[L]}_B := \{\sum_{u=0}^{L-1} d_u B^u : d_u \in D\}$.
+\end{lemma}
+
+\begin{proof}
+We induct on $L$. Write $x_i = d_{i,0} + B y_i$ with $d_{i,0} \in D$ and $y_i \in D^{[L-1]}_B$. Reducing $F(x) = 0$ modulo $B$ yields $G(d_{1,0}, \dots, d_{k,0}) \equiv F(d_{1,0}, \dots, d_{k,0}) \equiv 0 \pmod B$. Condition~(2) forces $G(d_{1,0}, \dots, d_{k,0}) = 0$ over $\Z$, and condition~(1) forces $d_{1,0} = \dots = d_{k,0} =: c$. Subtracting $c$ from every variable preserves $F(x) = 0$ by translation invariance, giving $B \cdot F(y) = 0$, hence $F(y) = 0$. By induction $y_1 = \dots = y_k$, so $x_1 = \dots = x_k$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:near-linear}]
+The lower bound $q \ge n$ is immediate from $4$-cycles on rows $\{0, 1\}$: all $n$ differences $\Lambda_{1, j} - \Lambda_{0, j}$ must be distinct in $\F_q$.
+
+For the upper bound, fix $m \ge 3$ and put $r_0 := m - 3$. Choose an integer $t \ge t_0(m)$, where $t_0(m) \ge 4$ satisfies $2^{t_0} > 6m^2 + 3m$. Define the tower $T_j := 2^{t^{j+1}}$ for $0 \le j \le r_0 + 1$, so $T_j = T_{j-1}^t$ for $1 \le j \le r_0 + 1$. Here $T_0 = 2^t$ and $N_0 := T_{r_0+1} = 2^{t^{m-1}}$ are auxiliary scale parameters, while the $m$ row multipliers are
+\[
+R := \{0,\; m,\; 2m,\; T_1,\; T_2,\; \dots,\; T_{r_0}\}
+\]
+(if $m = 3$, $r_0 = 0$ and $R = \{0, 3, 6\}$). For $t \ge t_0(m)$, all $m$ elements of $R$ are distinct integers in $[0, \max(R)]$.
+
+\medskip\noindent\textbf{Step 1 (Monotonizing a single cyclic order).}
+Fix any cyclic sequence $(b_{r_1}, \dots, b_{r_k})$ of $k \in \{3, \dots, m\}$ distinct elements of $R$ (up to rotation and reversal). Keep any participating anchors from $\{0, m, 2m\}$ unchanged. Any cyclic order of at most three elements is strictly increasing after a rotation and possible reversal, and the gaps $(0, m)$, $(m, 2m)$, $(2m, 3m]$ contain $m - 1$, $m - 1$, and $m$ integers, respectively. Since at most $r_0 = m - 3$ large multipliers $T_j$ participate, we replace each participating $T_j$ by a distinct integer $c_j \in [0, 3m] \setminus \{0, m, 2m\}$ so that the replaced cyclic sequence is strictly increasing after a rotation and possible reversal (if no anchor participates, assign distinct increasing integers in $[0, 3m]$ directly). Because the replaced entries are pairwise distinct integers in $[0, 3m]$ in strictly increasing cyclic order, $k - 1$ consecutive differences are positive integers $a_1, \dots, a_{k-1} > 0$ and the wrap-around difference is $-S$, where $S := \sum_{i=1}^{k-1} a_i \le 3m$. Thus the replaced form $G_0 = 0$ is the weighted-average equation
+\[
+a_1 x_1 + \dots + a_{k-1} x_{k-1} = S x_k, \qquad a_i > 0,\quad S = \sum_{i=1}^{k-1} a_i \le 3m.
+\]
+
+\medskip\noindent\textbf{Step 2 (Base Behrend sphere).}
+Set $B_0 := T_0 = 2^t$ and $W := \lfloor B_0 / (6m) \rfloor \ge 1$. The squared Euclidean norms of vectors in $\{0, \dots, W - 1\}^{t-2}$ take at most $1 + (t - 2)(W - 1)^2$ values, so some sphere contains at least $W^{t-2} / (1 + (t - 2)(W - 1)^2) = 2^{t^2 - O_m(t)}$ vectors. Interpreting these vectors as base-$B_0$ integers gives a set $X_0 \subset [0, T_0^{t-2})$ with $|X_0| \ge 2^{t^2 - O_m(t)}$. Since both $\sum_{i=1}^{k-1} a_i d_i$ and $S d_k$ lie in $[0, B_0/2)$ for $d_i < W$, no carries occur in base~$B_0$, so any solution of $G_0 = 0$ in $X_0^k$ satisfies $\sum_{i=1}^{k-1} (a_i/S) v^{(i)} = v^{(k)}$ on the sphere. Strict convexity of $\|\cdot\|_2^2$ forces $v^{(1)} = \dots = v^{(k)}$, so every solution of $G_0 = 0$ in $X_0^k$ is constant.
+
+\medskip\noindent\textbf{Step 3 (Iterated digit lifting).}
+For $j = 1, \dots, r_0$ successively, restore $T_j$ from $c_j$ (if $T_j$ is absent from this cyclic order, set $c_j := 0$ and keep the form unchanged while still expanding in base $T_j$ so every order finishes in $[0, N_0)$). Let $G_{j-1}$ and $G_j$ be the forms before and after step~$j$, and put
+\[
+B_j := T_j - c_j, \qquad X_j := (X_{j-1})^{[t-2]}_{B_j}.
+\]
+The coefficients of $G_j$ and $G_{j-1}$ agree modulo $B_j$. Inductively, $\max X_{j-1} < B_{j-1}^{t-2} \le T_{j-1}^{t-2}$. Before step~$j$, every active multiplier lies in $[0, \max(3m, T_{j-1})]$, so for all $d \in X_{j-1}^k$,
+\[
+|G_{j-1}(d)| \le m \cdot \max(3m, T_{j-1}) \cdot T_{j-1}^{t-2} < T_{j-1}^t - 3m \le T_j - c_j = B_j
+\]
+for $t \ge t_0(m)$, and $X_{j-1} \subset [0, B_j - 1]$. Lemma~\ref{lem:digit-lift} applies at each step, so every solution of $G_{r_0} = 0$ in $X_{r_0}^k$ is constant. Moreover, $\max X_{r_0} < T_{r_0}^{t-2} < T_{r_0}^t = N_0$ and
+\[
+|X_{r_0}| = |X_0|^{(t-2)^{r_0}} \ge 2^{(t-2)^{m-3}(t^2 - O_m(t))} = 2^{t^{m-1} - O_m(t^{m-2})}.
+\]
+
+\medskip\noindent\textbf{Step 4 (Translation intersection).}
+Let $X'_1, \dots, X'_{M_m} \subseteq [0, N_0)$ be the sets constructed for all $M_m = O_m(1)$ cyclic orders of length $3 \le k \le m$ on $R$. Choosing independent uniform random shifts $\sigma_2, \dots, \sigma_{M_m} \in [-N_0, N_0]$, each $x \in X'_1$ satisfies $\Pr[x \in X'_i + \sigma_i] = |X'_i|/(2N_0 + 1)$, so
+\[
+\mathbb{E}\Bigl[\Bigl|X'_1 \cap \bigcap_{i=2}^{M_m} (X'_i + \sigma_i)\Bigr|\Bigr]
+= |X'_1| \prod_{i=2}^{M_m} \frac{|X'_i|}{2N_0 + 1}
+\ge 2^{t^{m-1} - O_m(t^{m-2})}.
+\]
+Fixing shifts achieving at least the expectation yields $X \subseteq [0, N_0)$ of size $|X| \ge 2^{t^{m-1} - O_m(t^{m-2})}$ that inherits the ``all solutions constant'' property for every cyclic order of length $3 \le k \le m$ by translation invariance.
+
+\medskip\noindent\textbf{Step 5 (Prime field and interpolation to all $n$).}
+By Bertrand's postulate, choose a prime $p$ with $2m N_0 \max(R) < p < 4m N_0 \max(R)$. Because $R \subset [0, \max(R)]$ and $X \subset [0, N_0)$ with $p > 2m N_0 \max(R)$, all elements of $R$ are distinct modulo~$p$ and all elements of $X$ are distinct modulo~$p$, ensuring that every $4$-cycle ($k = 2$) has syndrome $(b_{r_1} - b_{r_2})(x_{j_1} - x_{j_2}) \not\equiv 0 \pmod p$. For $3 \le k \le m$, every alternating integer sum has magnitude $< m \max(R) N_0 < p$, so vanishing modulo~$p$ forces vanishing in $\Z$, contradicting distinctness of columns by Step~4. Thus $\Lambda_{r, j} = b_r x_j \pmod p$ is MR for $T_{m \times |X|}(1, 1, 1)$.
+
+Since $\max(R) = T_{r_0} = 2^{t^{m-2}}$ (for $m \ge 4$; and $6$ for $m = 3$), $\log_2 p \le t^{m-1} + O_m(t^{m-2})$ while $\log_2 |X| \ge t^{m-1} - O_m(t^{m-2})$. For any sufficiently large $n$, select the least $t \ge t_0(m)$ with $|X| \ge n$ and discard excess columns. Since $(t + 1)^{m-1} - t^{m-1} = O_m(t^{m-2})$, this interpolation is absorbed into the error term, yielding $\log_2 p \le \log_2 n + O_m((\log n)^{(m-2)/(m-1)})$.
+\end{proof}
+
+\section{Unbounded Fixed-Characteristic Lower Bound via Prime-Power Group Algebras}
+\label{sec:unbounded-sep}
+
+For any prime $p$ and integer $K \ge 3$, let
+\[
+\Gamma_{p, K} := \min_{0 < x < 1} \frac{1 + x + \dots + x^{p-1}}{x^{(p-1)/K}} < p
+\]
+be the Lov\'asz--Sauermann constant~\cite{LS2019} (note $\Gamma_{2, K} = 2^{H_2(1/K)}$, where $H_2(u) := -u\log_2 u - (1-u)\log_2(1-u)$).
+
+\begin{theorem}[Unbounded Fixed-Characteristic Lower Bound]
+\label{thm:unbounded-sep}
+Let $p$ be a fixed prime and $m \ge 3$ be an odd integer. Set $D := (m + 1)/2$, $K_m := D + 1 = (m + 3)/2$, $s := 1 + v_p(m!\,D!)$, and $t := \lfloor (p - 1)(d + s - 1)/(D + 1) \rfloor + 1$. Then every MR grid code for $T_{m\times n}(1, 1, 1)$ over $\F_{p^d}$ satisfies the explicit finite bound
+\begin{equation}
+\label{eq:finite-gp}
+n \le m(m - 1)\, s\, M, \qquad M := \#\bigl\{\alpha \in \{0, \dots, p-1\}^d : |\alpha| < t\bigr\}.
+\end{equation}
+For general $m \ge 3$ (discarding one row when $m$ is even, so $K_m = \lfloor (m + 3)/2 \rfloor$), this implies
+\[
+q_p(m, n, 1, 1, 1) = \Omega_{p,m}\!\left(n^{1 / \log_p \Gamma_{p, K_m}}\right) = \Omega_{p,m}\!\left(n^{\Omega_p(m / \log m)}\right),
+\]
+with $1 / \log_p \Gamma_{p, K_m} = (1 + o(1)) \frac{m}{2(p-1)\log_p m} \to \infty$ as $m \to \infty$. In characteristic~$2$,
+\[
+q_2(m, n, 1, 1, 1) = \Omega_m\!\left((n\sqrt{\log n})^{1 / H_2(1 / K_m)}\right).
+\]
+\end{theorem}
+
+\begin{proof}
+Write $m = 2D - 1 \ge 3$ ($K_m = D + 1$). Identify the additive group of $\F_{p^d}$ with $G := \F_p^d$ with standard basis $e_1, \dots, e_d$. Let $\lambda_{a, j} \in G$ ($a \in [m], j \in [n]$) be an MR labeling, and for each ordered pair of distinct rows $e = (a, b)$ put $u_e(j) := \lambda_{a, j} - \lambda_{b, j} \in G$. By~\eqref{eq:h1-cycle}, for distinct rows $a_1, \dots, a_k$ and distinct columns $j_1, \dots, j_k$ ($2 \le k \le m$, $a_{k+1} = a_1$), $\sum_{\ell=1}^k u_{(a_\ell, a_{\ell+1})}(j_\ell) \neq 0$ in $G$.
+
+\medskip\noindent\textbf{Step 1 (Prime-power group algebra and augmentation nilpotence).}
+Set $R := \Z / p^s \Z$ with $s = 1 + v_p(m!\,D!)$, and form the commutative group algebra $R[G]$ with basis $\{[g] : g \in G\}$ and multiplication $[g][h] = [g + h]$. Let $I \subset R[G]$ be the augmentation ideal and set $X_r := [e_r] - 1 \in I$ ($1 \le r \le d$). Since every $g = (g_1, \dots, g_d) \in \{0, \dots, p-1\}^d$ satisfies
+\[
+[g] = \prod_{r=1}^{d} (1 + X_r)^{g_r},
+\]
+$R[G]$ is $R$-spanned by the reduced monomials $\{X^\alpha : \alpha \in \{0, \dots, p-1\}^d\}$, and $I$ is generated over $R[G]$ by $X_1, \dots, X_d$. Moreover, $(1 + X_r)^p = [p e_r] = [0] = 1$ gives
+\[
+X_r^p = -\sum_{j=1}^{p-1} \binom{p}{j} X_r^j \in p\, I.
+\]
+We prove by induction on $u \in \{1, \dots, s\}$ that for every integer $a \ge (p - 1)(d + u - 1) + 1$,
+\[
+I^a \subseteq p^u R[G].
+\]
+First, for any integer $b \ge (p - 1)d + 1$, we claim $I^b \subseteq p \cdot I^{b - (p - 1)}$ (note $b - (p - 1) \ge (p - 1)(d - 1) + 1 \ge 1$). Indeed, $I^b$ is generated as an $R[G]$-module by monomials $X^\beta$ of total degree $|\beta| = b$. By the pigeonhole principle, every such $\beta \in \Z_{\ge 0}^d$ has some coordinate $\beta_r \ge p$. Substituting $X_r^p = -\sum_{j=1}^{p-1} \binom{p}{j} X_r^j$ (where $p \mid \binom{p}{j}$ for all $1 \le j \le p - 1$ and the total degree drops by $p - j \le p - 1$) writes $X^\beta$ as a sum of terms in $p \cdot I^{b - (p - j)} \subseteq p \cdot I^{b - (p - 1)}$. Since $p \cdot I^{b - (p - 1)}$ is an ideal of $R[G]$, $R[G]$-linearity gives $I^b \subseteq p \cdot I^{b - (p - 1)}$.
+\begin{itemize}\itemsep1pt
+\item \emph{Base case ($u = 1$):} If $a \ge (p - 1)d + 1$, taking $b = a$ gives $I^a \subseteq p \cdot I^{a - (p - 1)} \subseteq p R[G]$.
+\item \emph{Inductive step ($u \to u + 1$):} If $a \ge (p - 1)(d + u) + 1$, then $a \ge (p - 1)d + 1$ and $a - (p - 1) \ge (p - 1)(d + u - 1) + 1$, so the degree-drop inclusion and the induction hypothesis give
+\[
+I^a \subseteq p \cdot I^{a - (p - 1)} \subseteq p \cdot (p^u R[G]) = p^{u+1} R[G].
+\]
+\end{itemize}
+Setting $u = s$ yields $I^{(p-1)(d + s - 1) + 1} \subseteq p^s R[G] = 0$ in $R[G]$.
+
+With $t = \lfloor (p - 1)(d + s - 1)/(D + 1) \rfloor + 1$, we have $(D + 1) t \ge (p - 1)(d + s - 1) + 1$, so $I^{(D+1)t} = 0$. Furthermore, because $R[G]$ is already $R$-spanned by the reduced monomials $\{X^\alpha : \alpha \in \{0, \dots, p-1\}^d\}$ and every such monomial with $|\alpha| \ge t$ lies in $I^t$, the quotient $R[G] / I^t$ is generated as an $R$-module by the $M$ reduced monomials with $|\alpha| < t$, so $|R[G] / I^t| \le p^{sM}$.
+
+\medskip\noindent\textbf{Step 2 (Disjoint interpolation sets).}
+Order the $L := m(m - 1)$ ordered pairs of distinct rows as $e_1, \dots, e_L$ and set $U_0 := [n]$. For $\ell = 1, \dots, L$, greedily choose $P_{e_\ell} \subseteq U_{\ell-1}$ by adding an index $j \in U_{\ell-1}$ whose image $[u_{e_\ell}(j)] \bmod I^t$ lies outside the $R$-submodule of $R[G]/I^t$ generated by the previously selected elements. Since $R[G]/I^t$ is a finite abelian $p$-group of order at most $p^{sM}$, each addition increases the submodule order by at least a factor of $p$ by Lagrange's theorem, so $|P_{e_\ell}| \le sM$. Put $U_\ell := U_{\ell-1} \setminus P_{e_\ell}$.
+
+Suppose toward a contradiction that $n > m(m - 1) s M$. Then $U_L \neq \emptyset$; fix a column $i \in U_L$. The sets $P_{e_1}, \dots, P_{e_L}, \{i\}$ are pairwise disjoint, and for every ordered pair $e$ there exist $c_{e, j} \in R$ such that
+\[
+[u_e(i)] \equiv \sum_{j \in P_e} c_{e, j} [u_e(j)] \pmod{I^t}.
+\]
+Multiplying by $[-u_e(i)] \in R[G]$ (preserving the ideal $I^t$) gives
+\[
+W_e := \sum_{j \in P_e} c_{e, j} [u_e(j) - u_e(i)] \equiv 1 \pmod{I^t}, \qquad B_e := W_e - 1 \in I^t.
+\]
+Hence every product of $D + 1$ elements $B_e$ lies in $I^{(D+1)t} = 0$.
+
+\medskip\noindent\textbf{Step 3 (Path and cycle identities).}
+Let $\tau : R[G] \to R$ extract the coefficient of $[0]$. For any nonempty simple directed row path $P = (a_0 \to a_1 \to \dots \to a_k)$ ($1 \le k \le m - 1$, distinct rows), expanding $\prod_{e \in P} W_e$ chooses one column $j_\ell \in P_{(a_{\ell-1}, a_\ell)}$ per edge; these $k$ columns are pairwise distinct and distinct from~$i$. The baseline terms telescope:
+\[
+\sum_{\ell=1}^{k} \bigl(u_{(a_{\ell-1}, a_\ell)}(j_\ell) - u_{(a_{\ell-1}, a_\ell)}(i)\bigr)
+= \sum_{\ell=1}^{k} u_{(a_{\ell-1}, a_\ell)}(j_\ell) + u_{(a_k, a_0)}(i),
+\]
+which is the syndrome of a simple $(k + 1)$-column grid cycle on distinct rows $a_0, \dots, a_k$ and distinct columns $j_1, \dots, j_k, i$, hence nonzero in $G$ by MR. Thus $\tau(\prod_{e \in P} W_e) = 0$. Likewise, for any simple directed row cycle $C = (a_1 \to \dots \to a_k \to a_1)$ ($2 \le k \le m$, distinct rows; note $P_{(a,b)} \cap P_{(b,a)} = \emptyset$ at $k = 2$ since ordered pairs were processed separately), the baseline terms telescope to~$0$, leaving a simple $k$-column cycle, so $\tau(\prod_{e \in C} W_e) = 0$.
+
+For any edge set $S$, put $b(S) := \tau(\prod_{e \in S} B_e) \in R$. Then $b(\emptyset) = 1$, $b(S) = 0$ whenever $|S| > D$, and every nonempty simple directed path or cycle $F$ satisfies
+\begin{equation}
+\label{eq:b-id}
+\sum_{S \subseteq F} b(S) = \tau\!\Bigl(\prod_{e \in F} (1 + B_e)\Bigr) = \tau\!\Bigl(\prod_{e \in F} W_e\Bigr) = 0 \quad \text{in } R.
+\end{equation}
+
+\medskip\noindent\textbf{Step 4 (Symmetrization and linear-forest polynomials).}
+For \emph{every} directed edge subset $S$, define $\bar{b}(S) := \sum_{\pi \in S_m} b(\pi S) \in R$. Then $\bar{b}(\emptyset) = m!$, $\bar{b}(S) = 0$ whenever $|S| > D$, and $\sum_{S \subseteq F} \bar{b}(S) = 0$ in $R$ for every nonempty simple directed path or cycle $F$ (by summing~\eqref{eq:b-id} over $\pi \in S_m$). Whenever $F$ is a simple directed path $P_k$ ($1 \le k \le m - 1$) or a simple directed cycle $C_k$ with $k > D$, every subset $S \subseteq F$ with $|S| \le D$ is a proper subgraph of $F$ and hence a directed linear forest; on such subsets, $S_m$-invariance implies that $\bar{b}(S)$ depends only on the unordered multiset of component edge-lengths of $S$ (its \emph{shape} $\sigma$).
+
+For a nonempty shape $\sigma$ consisting of $c_\sigma \ge 1$ components whose positive edge-lengths sum to $j_\sigma \ge 1$ with multiplicities $(m_r)$, let $a_\sigma := c_\sigma! / \prod_r m_r!$ be the number of distinct ordered $c_\sigma$-tuples $(\ell_1, \dots, \ell_{c_\sigma})$ having multiset $\sigma$. Every contributing shape has $j_\sigma \le D$ (since $b(S) = 0$ for $|S| > D$) and $j_\sigma + c_\sigma \le m = 2D - 1$ (vertex count), hence $1 \le c_\sigma \le D - 1$. Even when $\sigma$ contains repeated component lengths (such as $\sigma = \{1, 1\}$ with $a_{\{1,1\}} = 1$), the counts $N_\sigma(P_k)$ and $N_\sigma(C_k)$ of subgraphs $S$ of shape $\sigma$ obey exact bijections:
+\begin{itemize}\itemsep1pt
+\item \emph{Directed path $P_k$ ($k$ edges, $k + 1$ vertices):} An occurrence $S \subseteq P_k$ of shape $\sigma$ is uniquely specified by (i)~the left-to-right ordered tuple $(\ell_1, \dots, \ell_{c_\sigma})$ of maximal contiguous edge-run lengths ($a_\sigma$ choices) and (ii)~the $c_\sigma + 1$ counts $(g_0, g_1, \dots, g_{c_\sigma})$ of unused edges before, between, and after the runs, satisfying $g_0, g_{c_\sigma} \ge 0$, $g_1, \dots, g_{c_\sigma - 1} \ge 1$ (consecutive components are vertex-disjoint and must be separated by at least one unused edge), and $\sum_{r=0}^{c_\sigma} g_r = k - j_\sigma$. Substituting $g'_0 := g_0 + 1 \ge 1$ and $g'_{c_\sigma} := g_{c_\sigma} + 1 \ge 1$ bijects the gap tuples with compositions of $k - j_\sigma + 2$ into $c_\sigma + 1$ positive parts, yielding
+\[
+N_\sigma(P_k) = a_\sigma \binom{k - j_\sigma + 1}{c_\sigma}
+\]
+for every integer $k \ge j_\sigma - 1$ (evaluating to~$0$ automatically whenever $j_\sigma + c_\sigma > k + 1$).
+\item \emph{Directed cycle $C_k$ ($k > j_\sigma$ edges):} Because $k > j_\sigma$, every $j_\sigma$-edge subset $S \subseteq C_k$ is a proper linear forest whose $c_\sigma$ components are pairwise vertex-disjoint and therefore distinct as edge subsets even when their lengths coincide. Consequently, there are exactly $c_\sigma N_\sigma(C_k)$ pairs $(S, C^*)$ consisting of an occurrence $S \subseteq C_k$ of shape $\sigma$ and a distinguished component $C^*$ of $S$. Reading clockwise around $C_k$ from the first edge of $C^*$ bijects $(S, C^*)$ with triples consisting of (i)~the starting edge of $C^*$ ($k$ choices), (ii)~any linear ordering $(\ell_1, \dots, \ell_{c_\sigma})$ of $\sigma$, whose first entry is $|C^*|$ and whose remaining entries give the clockwise component lengths following $C^*$ ($a_\sigma$ choices), and (iii)~the $c_\sigma$ positive gap lengths $g_1, \dots, g_{c_\sigma} \ge 1$ of unused edges following each component, summing to $k - j_\sigma$ ($\binom{k - j_\sigma - 1}{c_\sigma - 1}$ compositions). Conversely, every such triple uniquely reconstructs $(S, C^*)$ because all gaps are at least $1$ and $k > j_\sigma$. Dividing by $c_\sigma$ gives
+\[
+N_\sigma(C_k) = a_\sigma \frac{k}{c_\sigma} \binom{k - j_\sigma - 1}{c_\sigma - 1}
+\]
+whenever $k - j_\sigma - 1 \ge 0$.
+\end{itemize}
+Lift each $\bar{b}(\sigma) \in R$ to an integer representative $\tilde{b}_\sigma \in \Z$ and clear denominators by $D!$ (valid since $c_\sigma! \mid D!$ for $c_\sigma \le D - 1$):
+\[
+P(k) := D!\Bigl[m! + \sum_{\sigma} a_\sigma \tilde{b}_\sigma \binom{k - j_\sigma + 1}{c_\sigma}\Bigr],
+\qquad
+C(k) := D!\Bigl[m! + \sum_{\sigma} a_\sigma \tilde{b}_\sigma \frac{k}{c_\sigma}\binom{k - j_\sigma - 1}{c_\sigma - 1}\Bigr].
+\]
+Both $P(k)$ and $C(k)$ belong to $\Z[k]$ and have degree at most $D - 1$. For every $k \in \{D - 1, D, \dots, 2D - 2\}$ ($D$ consecutive integers), we have $k - j_\sigma + 1 \ge 0$ for all shapes $\sigma$ and $k \le m - 1$, so~\eqref{eq:b-id} gives $P(k) \equiv 0 \pmod{p^s}$. By the Newton forward-difference identity $P(k) = \sum_{r=0}^{D-1} (\Delta^r P)(D - 1) \binom{k - (D - 1)}{r}$ (each $(\Delta^r P)(D - 1)$ is an integer linear combination of those $D$ vanishing values, and $\binom{k - (D - 1)}{r} \in \Z$), we conclude $P(k) \equiv 0 \pmod{p^s}$ for \emph{all} $k \in \Z$.
+
+\medskip\noindent\textbf{Step 5 (Degree drop and contradiction).}
+Set $Q(k) := C(k) - P(k - 1) \in \Z[k]$. The constant terms $D!\,m!$ cancel, and for every shape $\sigma$,
+\[
+\frac{k}{c}\binom{k - j - 1}{c - 1} - \binom{k - j}{c}
+= \frac{j}{c}\binom{k - j - 1}{c - 1},
+\]
+which has degree $c - 1 \le D - 2$. Thus $\deg Q \le D - 2$. For the $D - 1$ consecutive integers $k \in \{D + 1, \dots, 2D - 1\}$, we have $k - j_\sigma - 1 \ge 0$ and $k \le m$, so $C(k) \equiv 0 \pmod{p^s}$ by~\eqref{eq:b-id} while $P(k - 1) \equiv 0 \pmod{p^s}$ everywhere, giving $Q(k) \equiv 0 \pmod{p^s}$. Applying Newton forward differences again yields $Q(k) \equiv 0 \pmod{p^s}$ for every $k \in \Z$, and hence
+\[
+C(0) = Q(0) + P(-1) \equiv 0 \pmod{p^s}.
+\]
+Yet every shape term in $C(k)$ carries an explicit factor $k$, so $C(0) = D!\,m!$, contradicting $s = 1 + v_p(m!\,D!)$. This proves~\eqref{eq:finite-gp}.
+
+\medskip\noindent\textbf{Step 6 (Asymptotic exponent).}
+For any $x \in (0, 1)$,
+\[
+M \le x^{-(t-1)}(1 + x + \dots + x^{p-1})^d \le x^{-(p-1)(s-1)/(D+1)} \Bigl(\frac{1 + x + \dots + x^{p-1}}{x^{(p-1)/(D+1)}}\Bigr)^d.
+\]
+Minimizing over $x \in (0, 1)$ gives $M = O_{p,m}(\Gamma_{p, K_m}^d)$ (strictly achieved in $(0, 1)$ since $K_m \ge 3$). At $p = 2$, Stirling's formula refines this to $M = \sum_{j=0}^{t-1} \binom{d}{j} = O_m(2^{d H_2(1/K_m)} / \sqrt{d})$. Inverting~\eqref{eq:finite-gp} for $q = p^d$ gives both asymptotic lower bounds, and optimizing $x = \Theta_p(1/K)$ yields $\log_p \Gamma_{p, K} = \frac{p-1}{K}\log_p K + O_p(1/K)$, proving $1 / \log_p \Gamma_{p, K_m} = (1 + o(1)) \frac{m}{2(p-1)\log_p m} \to \infty$.
+\end{proof}
+
+\begin{remark}[Worked Verification for $m = 3$ and $m = 5$]
+\label{rem:worked-m3-m5}
+To illustrate Steps~4--5 concretely (including repeated-length shapes), we write out both polynomials explicitly for $m = 3$ and $m = 5$:
+\begin{itemize}\itemsep1pt
+\item \textbf{$m = 3$ ($D = 2$, $K_3 = 3$, $D!\,m! = 12$):} The only contributing shapes ($j \le 2$, $j + c \le 3$) are $\{1\}$ ($j=1, c=1, a=1$) and $\{2\}$ ($j=2, c=1, a=1$), giving $P(k) = 2[6 + \tilde{b}_{\{1\}} k + \tilde{b}_{\{2\}}(k - 1)]$ and $C(k) = 2[6 + \tilde{b}_{\{1\}} k + \tilde{b}_{\{2\}} k]$. Here $P(1) = 2(6 + \tilde{b}_{\{1\}})$ and $P(2) = 2(6 + 2\tilde{b}_{\{1\}} + \tilde{b}_{\{2\}})$ vanish modulo $p^s$ ($s = 1 + v_p(12)$), forcing $P(k) \equiv 0 \pmod{p^s}$ for all $k \in \Z$. Meanwhile $Q(k) = C(k) - P(k - 1) = 2(\tilde{b}_{\{1\}} + 2\tilde{b}_{\{2\}})$ has degree $0 = D - 2$ and vanishes at $k = 3$ (from $C(3) = 2(6 + 3\tilde{b}_{\{1\}} + 3\tilde{b}_{\{2\}}) \equiv 0$), so $C(0) = Q(0) + P(-1) = 12 \equiv 0 \pmod{p^s}$, contradiction. Equation~\eqref{eq:finite-gp} yields $n \le 6 s M$, recovering the $\TCSF$ constant $\Gamma_{p, 3}$~\cite{BCCGNU2017,LS2019}.
+\item \textbf{$m = 5$ ($D = 3$, $K_5 = 4$, $D!\,m! = 720$):} The five contributing shapes ($j \le 3$, $j + c \le 5$) and their exact counts in $P_2, P_3, P_4$ and $C_4, C_5$ are:
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Shape $\sigma$ & $(j_\sigma, c_\sigma, a_\sigma)$ & $N_\sigma(P_2)$ & $N_\sigma(P_3)$ & $N_\sigma(P_4)$ & $N_\sigma(C_4)$ & $N_\sigma(C_5)$ & Term in $Q(k) = C(k) - P(k-1)$ \\
+\midrule
+$\{1\}$ & $(1, 1, 1)$ & $2$ & $3$ & $4$ & $4$ & $5$ & $6\tilde{b}_{\{1\}}$ \\
+$\{2\}$ & $(2, 1, 1)$ & $1$ & $2$ & $3$ & $4$ & $5$ & $12\tilde{b}_{\{2\}}$ \\
+$\{1, 1\}$ & $(2, 2, 1)$ & $0$ & $1$ & $3$ & $2$ & $5$ & $6\tilde{b}_{\{1,1\}}(k - 3)$ \\
+$\{3\}$ & $(3, 1, 1)$ & $0$ & $1$ & $2$ & $4$ & $5$ & $18\tilde{b}_{\{3\}}$ \\
+$\{2, 1\}$ & $(3, 2, 2)$ & $0$ & $0$ & $2$ & $0$ & $5$ & $18\tilde{b}_{\{2,1\}}(k - 4)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Note in particular the repeated-length shape $\sigma = \{1, 1\}$ ($a_{\{1,1\}} = 1$), which appears $1$ time in $P_3$ ($\{e_1, e_3\}$), $3$ times in $P_4$, $2$ times in $C_4$ ($\{e_1, e_3\}$ and $\{e_2, e_4\}$), and $5$ times in $C_5$. Because $P(k)$ has degree at most $2$ and vanishes modulo $p^s$ ($s = 1 + v_p(720)$) at $k = 2, 3, 4$, it vanishes modulo $p^s$ for all $k \in \Z$; $Q(k)$ has degree at most $1 = D - 2$ and vanishes at $k = 4, 5$, hence everywhere in $\Z$, forcing $C(0) = Q(0) + P(-1) = 720 \equiv 0 \pmod{p^s}$, contradiction.
+\end{itemize}
+\end{remark}
+
+\begin{remark}[Obstruction to Improving $K_m$ in the Symmetrized System]
+\label{rem:km-barrier}
+At $m = 5$ and $m = 6$, the symmetrized path/cycle linear system~\eqref{eq:b-id} alone cannot reach $K = 5$ (degree cutoff $D = 4$). Explicitly, assigning $\bar{b}(\emptyset) = 1$, linear-forest shapes with $(j, c) = (1, 1) \mapsto -1$, $(2, 1),(2, 2) \mapsto 1$, $(3, 1) \mapsto -1$, $(3, 2) \mapsto -4/5$, $(3, 3) \mapsto -1/5$, $(4, 1) \mapsto 3/5$, $(4, 2) \mapsto 4/15$, full $j$-cycles for $2 \le j \le 4$ to $(-1)^j$, and all subsets of size $5$ or $6$ (including full $5$- and $6$-cycles) to~$0$ satisfies~\eqref{eq:b-id} identically on every simple directed path $P_k$ ($1 \le k \le m - 1$) and cycle $C_k$ ($2 \le k \le m$) for $m \in \{5, 6\}$. Multiplying every entry by $m!$ clears the denominators $5$ and $15$ (since $15 \mid 5! = 120$), producing an integral solution with $\bar{b}(\emptyset) = m!$ that satisfies~\eqref{eq:b-id} modulo $p^s$ for every prime $p$ (including $p = 3, 5$) and every $s \ge 1$. We conjecture that the symmetrized system~\eqref{eq:b-id} similarly admits a degree-$K_m$ rational solution blocking $K = K_m + 1$ for all $m \ge 3$, so that $K_m = \lfloor (m + 3)/2 \rfloor$ is the ceiling of this symmetrized relaxation; whether the true fixed-characteristic exponent of $q_p(m, n, 1, 1, 1)$ scales with $K = m$ rather than $K_m$ remains open.
+\end{remark}
+
+\section{Sharper Four-Row Bound via Support-Sensitive Slice Rank}
+\label{sec:four-row}
+
+Theorem~\ref{thm:unbounded-sep} gives $K_4 = 3$ at $m = 4$ (exponent $1.08897\dots$ in characteristic~$2$), matching $m = 3$. We now sharpen $K_4$ from $3$ to $4$.
+
+\begin{theorem}[Four-Row Fixed-Characteristic Lower Bound]
+\label{thm:four-row}
+Every MR grid code for $T_{4\times n}(1, 1, 1)$ over $\F_{2^d}$ satisfies
+\[
+n \le 32 \sum_{j=0}^{\lfloor d/4 \rfloor} \binom{d}{j},
+\]
+and consequently
+\[
+q_2(4, n, 1, 1, 1) = \Omega\!\left((n\sqrt{\log n})^{1/H_2(1/4)}\right) = \Omega\bigl(n^{1.2326229\dots}\bigr).
+\]
+More generally, over every fixed prime $p$, $q_p(4, n, 1, 1, 1) = \Omega_p(n^{1/\log_p \Gamma_{p, 4}})$ with $1/\log_p \Gamma_{p, 4} > 1$.
+\end{theorem}
+
+As noted in Section~\ref{sec:intro}, the four-row cycle tensor $T(i, j, k, l) := \mathbf{1}[u_i + v_j + w_k - z_l = 0]$ need not be diagonal: the explicit characteristic-$2$ code with rows $0, (x,0), (0,x), (x,x)$ over $\F_2^r \oplus \F_2^r$ ($q < 4n^2$~\cite{Kurz2026Char2}) has $T(i, j, k, l) = \delta_{i, k} \delta_{j, l}$, which has partition rank~$1$ (ruling out direct partition-rank distinctness bounds~\cite{Naslund2020}) and $n^2$ opposite-index repetitions $(i, j, i, j)$. The following lemma shows that avoiding all-distinct and adjacent-equal nonconstant entries still forces linear slice rank.
+
+\begin{lemma}[Coupled-Support Slice-Rank Lemma]
+\label{lem:coupled-srank}
+Let $\F$ be any field, and let $T : [n]^4 \to \F$ satisfy:
+\begin{enumerate}\itemsep1pt
+\item $T(i, i, i, i) \neq 0$ for every $i \in [n]$;
+\item every nonconstant nonzero entry $(i_1, i_2, i_3, i_4)$ satisfies $i_1 = i_3$ or $i_2 = i_4$, and has no adjacent equalities ($i_1 \neq i_2$, $i_2 \neq i_3$, $i_3 \neq i_4$, $i_4 \neq i_1$); and
+\item fixing any three coordinates leaves at most one value of the fourth coordinate with $T \neq 0$.
+\end{enumerate}
+Then $\srank(T) \ge n / 8$.
+\end{lemma}
+
+\begin{proof}
+Suppose $T$ is a sum of $r_h$ slices in coordinate $h \in \{1, 2, 3, 4\}$, with $r := r_1 + r_2 + r_3 + r_4$. Write the one-variable factors of the slices in coordinate $h$ as vectors $f_h(j) \in \F^{r_h}$ ($j \in [n]$). Whenever $e_1, e_2, e_3, e_4 \in \F^n$ satisfy $\sum_{j=1}^n e_h(j) f_h(j) = 0$ for every $h$, each $e_h$ annihilates every slice in coordinate $h$, so the multilinear contraction vanishes:
+\begin{equation}
+\label{eq:srank-zero}
+T(e_1, e_2, e_3, e_4) := \sum_{i_1, i_2, i_3, i_4} e_1(i_1) e_2(i_2) e_3(i_3) e_4(i_4)\, T(i_1, i_2, i_3, i_4) = 0.
+\end{equation}
+
+First observe a general sampling bound: for vectors $v_1, \dots, v_n \in \F^a$, let $S \subseteq [n]$ include each index independently with probability $\rho \in (0, 1)$, and let $E_i$ be the event $v_i \notin \operatorname{span}\{v_j : j \in S \setminus \{i\}\}$. Then $I(S) := \{i \in S : v_i \notin \operatorname{span}\{v_j : j \in S \setminus \{i\}\}\}$ is linearly independent, so $|I(S)| \le a$ always; since $\{i \in S\}$ is independent of $E_i$, $a \ge \mathbb{E}[|I(S)|] = \rho \sum_{i=1}^n \Pr(E_i)$, giving $\sum_{i=1}^n \Pr(E_i) \le a / \rho$.
+
+Fix a central index $i \in [n]$ and put $U := [n] \setminus \{i\}$. By Property~(3), the pairs $(j, k) \in U^2$ with $T(j, i, k, i) \neq 0$ form a partial matching on $U$; extend it to a bijection $\pi_{13} : U \to U$. Similarly extend $\{(j, k) \in U^2 : T(i, j, i, k) \neq 0\}$ to a bijection $\pi_{24} : U \to U$. Draw independent unbiased bits $(s_j, a_j, b_j) \in \{0, 1\}^3$ for each $j \in U$, and define
+\begin{align*}
+P_1 &:= \{j \in U : s_j = 0,\, a_j = 0,\, b_j = 0\}, &
+P_3 &:= \{j \in U : s_j = 0,\, a_j = 1,\, b_{\pi_{13}^{-1}(j)} = 1\}, \\
+P_2 &:= \{j \in U : s_j = 1,\, a_j = 0,\, b_j = 0\}, &
+P_4 &:= \{j \in U : s_j = 1,\, a_j = 1,\, b_{\pi_{24}^{-1}(j)} = 1\}.
+\end{align*}
+Then: (i)~$P_1, P_2, P_3, P_4$ are pairwise disjoint by $(s_j, a_j)$; (ii)~each marginal $P_h$ is an exact i.i.d.\ $\mathrm{Bernoulli}(1/8)$ subset of $U$ (for $P_3$ and $P_4$, distinct indices read distinct $s$-, $a$-, and $b$-bits because $\pi_{13}, \pi_{24}$ are bijections); and (iii)~no matched pair runs from $P_1$ to $P_3$ (as $j \in P_1 \implies b_j = 0$, whereas $\pi_{13}(j) \in P_3 \implies b_j = 1$) or from $P_2$ to $P_4$.
+
+On the box $B_i := (\{i\} \cup P_1) \times (\{i\} \cup P_2) \times (\{i\} \cup P_3) \times (\{i\} \cup P_4)$, the unique nonzero entry of $T$ is $(i, i, i, i)$. Indeed, any nonconstant nonzero entry $(x_1, x_2, x_3, x_4) \in B_i$ has no adjacent equalities and satisfies $x_1 = x_3$ or $x_2 = x_4$. Because $P_1 \cap P_3 = \emptyset$ and $P_2 \cap P_4 = \emptyset$, $x_1 = x_3$ forces $x_1 = x_3 = i$; avoiding adjacent equalities forces $x_2 \in P_2$ and $x_4 \in P_4$, so $T(i, x_2, i, x_4) \neq 0$ implies $x_4 = \pi_{24}(x_2)$, contradicting~(iii). The case $x_2 = x_4$ is identical via $\pi_{13}$.
+
+Let $E_{i, h}$ be the event $f_h(i) \notin \operatorname{span}\{f_h(j) : j \in P_h\}$. Although the joint coupling depends on~$i$, each marginal $P_h$ matches $S \setminus \{i\}$ for an i.i.d.\ $\mathrm{Bernoulli}(1/8)$ sample $S \subseteq [n]$. Applying the sampling bound with $\rho = 1/8$ per coordinate $h$ yields
+\[
+\sum_{i=1}^{n} \Pr\Bigl(\bigcup_{h=1}^{4} E_{i, h}\Bigr)
+\le \sum_{h=1}^{4} \sum_{i=1}^{n} \Pr(E_{i, h})
+\le \sum_{h=1}^{4} 8 r_h = 8 r.
+\]
+If $n > 8r$, then some $i \in [n]$ and some outcome of $(P_1, \dots, P_4)$ satisfy $f_h(i) \in \operatorname{span}\{f_h(j) : j \in P_h\}$ for all $h \in \{1, 2, 3, 4\}$. Writing $f_h(i) = \sum_{j \in P_h} \lambda_{h, j} f_h(j)$ and setting $e_h := \delta_i - \sum_{j \in P_h} \lambda_{h, j} \delta_j \in \F^n$, each $e_h$ is supported on $\{i\} \cup P_h$ with $e_h(i) = 1$ and satisfies $\sum_j e_h(j) f_h(j) = 0$. Contracting $T$ with $e_1 \otimes e_2 \otimes e_3 \otimes e_4$ picks up only the unique nonzero entry $(i, i, i, i)$ in $B_i$, giving
+\[
+T(e_1, e_2, e_3, e_4) = T(i, i, i, i) \neq 0,
+\]
+contradicting~\eqref{eq:srank-zero}. Therefore $\srank(T) = r \ge n / 8$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:four-row}]
+Gauge-normalize row~$3$ to $0$, writing rows $0, 1, 2$ as $a_j, b_j, c_j \in \F_{p^d}$. Put $u_j := a_j - b_j$, $v_j := b_j - c_j$, $w_j := c_j$, and $z_j := a_j$, so $u_j + v_j + w_j - z_j = 0$, and define $T(i, j, k, l) := \mathbf{1}[u_i + v_j + w_k - z_l = 0]$ over $\F_p$. We verify Properties~(1)--(3) of Lemma~\ref{lem:coupled-srank}:
+\begin{enumerate}\itemsep1pt
+\item Every diagonal entry satisfies $T(i, i, i, i) = 1 \neq 0$, establishing Property~(1).
+\item Consider any nonconstant tuple $(i, j, k, l)$ with $T(i, j, k, l) \neq 0$. It cannot be all-distinct, as that would violate an $8$-cycle on $(0, 1, 2, 3)$. Nor can it have an adjacent equality:
+\begin{itemize}\itemsep0pt
+\item $i = j$: $(a_i - c_i) + c_k - a_l = 0$; distinct $(i, k, l)$ violates a $6$-cycle on $\{0, 2, 3\}$, and pairwise coincidences violate $4$-cycles on $\{0, 2\}$, $\{0, 3\}$, or $\{2, 3\}$, forcing $i = j = k = l$.
+\item $j = k$: $(a_i - b_i) + b_j - a_l = 0$; distinct $(i, j, l)$ violates a $6$-cycle on $\{0, 1, 3\}$, and coincidences violate $4$-cycles on $\{0, 1\}$, $\{0, 3\}$, or $\{1, 3\}$, forcing constancy.
+\item $k = l$: $(a_i - b_i) + (b_j - c_j) + (c_k - a_k) = 0$; distinct $(i, j, k)$ violates a $6$-cycle on $\{0, 1, 2\}$, and coincidences violate $4$-cycles on $\{0, 1\}$, $\{1, 2\}$, or $\{0, 2\}$, forcing constancy.
+\item $l = i$: $-b_i + (b_j - c_j) + c_k = 0$; distinct $(i, j, k)$ violates a $6$-cycle on $\{1, 2, 3\}$, and coincidences violate $4$-cycles on $\{1, 2\}$, $\{1, 3\}$, or $\{2, 3\}$, forcing constancy.
+\end{itemize}
+Because a nonconstant nonzero tuple $(i, j, k, l)$ is not all-distinct yet has no adjacent equalities, it must satisfy $i = k$ or $j = l$, establishing Property~(2).
+\item Each of $u, v, w, z$ is injective by $4$-cycles on rows $\{0,1\}$, $\{1,2\}$, $\{2,3\}$, $\{0,3\}$, so fixing any three coordinates leaves at most one value of the fourth with $T \neq 0$, establishing Property~(3).
+\end{enumerate}
+Hence Lemma~\ref{lem:coupled-srank} yields $\srank(T) \ge n / 8$. Representing $T$ over $\F_p^d$ as
+\[
+T(i, j, k, l) = \prod_{\nu=1}^{d} \bigl(1 - (u_{i,\nu} + v_{j,\nu} + w_{k,\nu} - z_{l,\nu})^{p-1}\bigr),
+\]
+every monomial has total degree at most $d(p - 1)$ with individual variable degrees at most $p - 1$, so at least one of the four coordinate blocks has degree at most $\lfloor d(p - 1)/4 \rfloor$. Grouping by that block yields $\srank(T) \le 4 \Gamma_{p, 4}^d$ in general, and $\srank(T) \le 4 \sum_{j=0}^{\lfloor d/4 \rfloor} \binom{d}{j}$ at $p = 2$. Combining with $\srank(T) \ge n/8$ yields $n \le 32 \sum_{j=0}^{\lfloor d/4 \rfloor} \binom{d}{j}$ at $p = 2$ (hence $q_2 = \Omega((n\sqrt{\log n})^{1/H_2(1/4)})$ by Stirling's formula, $1/H_2(1/4) \approx 1.2326229$) and $n \le 32 \Gamma_{p, 4}^d$ for every fixed prime~$p$.
+\end{proof}
+
+\begin{remark}[Non-Tightness at $m = 4$ and Sublinear Slice Rank at $m = 6$]
+\label{rem:t6-srank}
+Because $z = u + v + w$ couples the four coordinate sets in Theorem~\ref{thm:four-row}, tightness results for independent $4$-colored sum-free sets~\cite{LS2019} do not transfer here, and the true characteristic-$2$ exponent of $q_2(4, n, 1, 1, 1)$ remains open in $[1.23262\dots, 2]$. Moreover, one cannot extend Lemma~\ref{lem:coupled-srank} to a universal $\Omega_m(n)$ slice-rank lower bound for full $m$-row cycle tensors: the explicit characteristic-$2$ $6$-row MR code with row masks $U = (0, 1, 2, 3, 4, 5) \subset \F_2^3$ ($q \le N^3$~\cite{Kurz2026Char2}) has consecutive row differences $(1, 3, 1, 7, 1, 5)$ and six-row cycle tensor
+\[
+T_6(x_1, \dots, x_6) = \delta_{x_2, x_4}\, \delta_{x_4, x_6}\, \mathbf{1}[x_1 + x_3 + x_5 = x_2] \qquad (x_i \in \F_2^r,\, n = 2^r).
+\]
+Expanding $\mathbf{1}[x_1 + x_3 + x_5 = x_2] = \prod_{\nu=1}^r (1 + x_{1,\nu} + x_{3,\nu} + x_{5,\nu} + x_{2,\nu})$ over $\F_2^r$, every monomial is multilinear and has total degree at most $r$ across the three odd-index blocks $(x_1, x_3, x_5)$, so at least one odd-index block has degree at most $\lfloor r / 3 \rfloor$. Since the two equality indicators $\delta_{x_2, x_4}\delta_{x_4, x_6}$ depend only on the even-index blocks $(x_2, x_4, x_6)$, grouping monomials by a low-degree odd-index block yields the sublinear upper bound
+\[
+\srank(T_6) \le 3 \sum_{j=0}^{\lfloor r/3 \rfloor} \binom{r}{j} = O\!\left(\frac{n^{H_2(1/3)}}{\sqrt{\log n}}\right) = o(n).
+\]
+This explains why Theorem~\ref{thm:unbounded-sep} must combine all simple path and cycle lengths simultaneously rather than bounding a single full-row cycle tensor.
+\end{remark}
+
+\section{Consequences, Open Problems, and Disclosure}
+\label{sec:open}
+
+Together, Theorems~\ref{thm:near-linear}--\ref{thm:four-row} establish a sharp separation for $h = 1$ MR grid codes: over growing prime fields, $q(m, n, 1, 1, 1) = n^{1+o(1)}$ for every fixed $m \ge 3$, whereas over any fixed prime characteristic $p$, $q_p(m, n, 1, 1, 1) = \Omega_{p,m}(n^{\Omega_p(m/\log m)})$, separating fixed and growing characteristic by an arbitrarily large polynomial factor.
+
+Several open problems remain:
+\begin{enumerate}\itemsep1pt
+\item \textbf{True fixed-characteristic exponent growth:} Can $K_m = \lfloor (m + 3)/2 \rfloor$ in Theorem~\ref{thm:unbounded-sep} be improved toward $m$ (in particular, can $q_2(5, n, 1, 1, 1)$ be pushed beyond $n^{1.2326\dots}$, or can $q_2(m, n, 1, 1, 1)$ beat $n^{\Theta(m/\log m)}$)?
+\item \textbf{Characteristic-$2$ upper bounds for $m = 4$:} Narrow the gap $\Omega((n\sqrt{\log n})^{1.2326\dots}) \le q_2(4, n, 1, 1, 1) < 4n^2$ in characteristic~$2$ (see~\cite{Kurz2026Char2} for small-field characteristic-$2$ constructions across $m \ge 4$).
+\item \textbf{Closing $T_{3\times n}(1, 1, 2)$:} In Appendix~\ref{app:hge2}, we prove $q(3, n, 1, 1, 2) = \Omega(n^{4/3})$ in every characteristic, while the best known construction achieves $q = (n - 1)^2$ ($q = 16^a$~\cite{Kurz2026Char2}). Does $q(3, n, 1, 1, 2)$ admit a subquadratic construction, or can the unconditional lower bound be raised to $\Omega(n^{3/2})$ or $\Omega(n^2)$?
+\item \textbf{Three rows with growing $h$:} Does $q(3, n, 1, 1, h)$ grow with an exponent diverging with $h$ unconditionally (beyond the $n^{4/3}$ barrier of Theorem~\ref{thm:hge2-general})?
+\end{enumerate}
+
+\paragraph{Verification and AI-Assistance Disclosure.}
+All theorems in this manuscript (including Appendix~\ref{app:hge2}) are proved analytically. Illustrative finite witnesses for Theorem~\ref{thm:near-linear} ($T_{4\times 6}(1,1,1)/\F_{257}$, $1{,}650/1{,}650$ cycles) and Appendix~\ref{app:hge2} ($T_{3\times 5}(1,1,2)/\F_{29}$, $580/580$ cores) are independently checked by full parity-check Gaussian elimination in the code repository. Selected algebraic components are also formalized in pure-kernel Lean~4.37.1 ($0$ \texttt{sorry}, $0$ custom axioms, $0$ \texttt{native\_decide}, checked by \texttt{leanchecker}): \nolinkurl{MRGrid1ACore.lean} ($34$ public theorems) formalizes the Digit-Lifting Lemma (Lemma~\ref{lem:digit-lift}), the binomial degree-drop identity and finite-difference contradiction steps of Theorem~\ref{thm:unbounded-sep} \emph{under their stated polynomial and divisibility hypotheses}, and the arithmetic implication ($n - 1 \le q/d$ and $n(n - 1) \le qd \implies n(n - 1)^2 \le q^2$) of Proposition~\ref{prop:max-arc}, while Steps~1--3 and~6 of Theorem~\ref{thm:unbounded-sep} (group-algebra nilpotence, disjoint interpolation sets, forest-counting bijections, and asymptotics) are proved analytically. \nolinkurl{MRGridV2Theorems.lean} ($42$ public theorems, shared with~\cite{Kurz2026Char2}) formalizes the Cauchy--Schwarz second-moment algebraic core of Theorem~\ref{thm:h2-3n} under its counting premises; the geometric incidence steps, Theorem~\ref{thm:four-row}, Theorem~\ref{thm:hge2-general}, and Lemma~\ref{lem:row-saving} are proved analytically. In accordance with venue AI-use disclosure policies, large language model systems (Anthropic Claude Fable~5.2, OpenAI GPT-6.3-Astra, Google Gemini Neon, and xAI Grok~4.7) assisted with proof exploration, adversarial proof auditing, prior-art checks, Lean~4 formalization, and LaTeX editing. All mathematical proofs, Lean modules, citations, and claims were independently audited and verified by the author, who takes full responsibility for the entire manuscript.
+
+\appendix
+\renewcommand{\thetheorem}{\thesection.\arabic{theorem}}
+\renewcommand{\theHtheorem}{\thesection.\arabic{theorem}}
+\setcounter{theorem}{0}
+
+\section{Unconditional Characteristic-Free Lower Bounds for \texorpdfstring{$h \ge 2$}{h >= 2}}
+\label{app:hge2}
+
+This appendix establishes unconditional lower bounds for $T_{m\times n}(1, 1, h)$ at $h \ge 2$ that hold over \emph{every} finite field $\F_q$ regardless of characteristic, together with a row-saving reduction and a conditional maximal-arc host obstruction. Figure~\ref{fig:mh-landscape} summarizes the resulting characteristic-free lower-bound exponent map across $(m, h)$ alongside the concrete $T_{3\times n}(1, 1, 2)$ field-size gap.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig2_mh_lower_bound_landscape.pdf}
+\caption{Characteristic-free lower bounds for $h \ge 2$. (a)~Best known unconditional lower-bound exponent across $(m, h)$, combining Theorems~\ref{thm:h2-3n} and~\ref{thm:hge2-general}, the row-saving reduction of Lemma~\ref{lem:row-saving}, and the unconditional $n^{h-1}$ lower bound of~\cite{BDG2025} (Theorem~22); bold crimson borders mark cells strictly improving upon the unconditional lower bounds of~\cite{BDG2025} (Theorem~22 and Corollary~28). (b)~Log--log field-size landscape for $T_{3\times n}(1, 1, 2)$, comparing the exact finite cubic-root lower bound of~\eqref{eq:h2-exact} (Theorem~\ref{thm:h2-3n}, asymptotically $2^{-1/3} n^{4/3} + \frac{2}{3} n$, shown separately as a thin reference) and the conditional characteristic-$2$ $(0, d)$-arc bound $(n - 1)\sqrt{n}$ (Proposition~\ref{prop:max-arc}) against the prior linear baseline ($4n - 6$ / MR-LRC $O(n)$), discrete norm-one constructions at admissible widths $n = 4^a + 1$ ($q = (n - 1)^2$~\cite{Kurz2026Char2}, with a thin visual guide), and verified finite characteristic-$2$ and prime-field witnesses.}
+\label{fig:mh-landscape}
+\end{figure}
+
+\begin{theorem}[Unconditional $\Omega(n^{4/3})$ Lower Bound for $T_{3\times n}(1, 1, 2)$]
+\label{thm:h2-3n}
+Over any finite field $\F_q$ (of arbitrary characteristic) and any $n \ge 3$, every MR grid code for $T_{3\times n}(1, 1, 2)$ satisfies, with $M := \binom{n}{2}$,
+\begin{equation}
+\label{eq:h2-exact}
+2 M^2 \le q^2(q - 2n + 1) + (2q + 3n - 6) M - n(q - 2n + 1),
+\end{equation}
+and consequently
+\[
+q(3, n, 1, 1, 2) \ge 2^{-1/3} n^{4/3} + \frac{2}{3} n - o(n) = \Omega(n^{4/3}).
+\]
+\end{theorem}
+
+\begin{proof}
+Gauge-normalize row~$2$ to $(0, 0) \in \F_q^2$, and set $A_i := \Lambda_{0, i}$, $B_i := \Lambda_{1, i}$, and $C_i := A_i - B_i \in \F_q^2$ ($1 \le i \le n$), so $A_i = B_i + C_i$. For every $2$-core $E \subseteq K_{3,n}$ with $\beta_1(E) \le 2$, the global parity map is injective on $\ker_{\F_q}(H_{\mathrm{grid}}|_E)$.
+
+\medskip\noindent\textbf{Step 1 (Arc property).}
+Since $n \ge 3$, for any three distinct columns $i, j, k$, $K_{2, 3}$ on rows $\{0, 2\}$ has $\beta_1 = 2$, forcing $A_i - A_j$ and $A_i - A_k$ to be linearly independent. Thus $A := \{A_1, \dots, A_n\}$ is an $n$-arc in $\AG(2, q)$ (no three collinear), and the set $\mathcal{L}_A := \{\mathrm{line}(A_i, A_j) : 1 \le i < j \le n\}$ of $A$-secants has exact size $M = \binom{n}{2}$, each containing exactly $q - 2$ points outside $A$.
+
+\medskip\noindent\textbf{Step 2 (Distinctness of all $n^2$ sums $B_k + C_l$).}
+All $n^2$ sums $B_k + C_l$ ($1 \le k, l \le n$) are pairwise distinct in $\AG(2, q)$, with diagonal $\{B_i + C_i\} = A$ and off-diagonal set $P := \{B_k + C_l : k \neq l\}$ of exact size $n(n - 1) = 2M$ disjoint from $A$. Indeed, suppose $B_k + C_l = B_{k'} + C_{l'}$ with $(k, l) \neq (k', l')$. If $k = k'$ (so $l \neq l'$), $C_l - C_{l'} = 0$ is a vanishing $4$-cycle on $\{0, 1\}$; if $l = l'$ (so $k \neq k'$), $B_k - B_{k'} = 0$ is a vanishing $4$-cycle on $\{1, 2\}$. If $k \neq k'$ and $l \neq l'$, then $(B_k - B_{k'}) + (C_l - C_{l'}) = 0$ is the syndrome of the sum of the $4$-cycle on $\{1, 2\} \times \{k, k'\}$ and the $4$-cycle on $\{0, 1\} \times \{l, l'\}$. This sum is a nonzero local codeword (nonzero on row~$2$, which belongs only to the first cycle), and its union support has $(8, 7)$, $(7, 6)$, or $(6, 5)$ edges and vertices (depending on $|\{k, k'\} \cap \{l, l'\}| \in \{0, 1, 2\}$), so $\beta_1 = 2 \le h$ in every case, contradicting MR.
+
+\medskip\noindent\textbf{Step 3 (Zero incidences $I(P, \mathcal{L}_A) = 0$).}
+Suppose $z = B_k + C_l \in \mathrm{line}(A_i, A_j)$ ($k \neq l$, $i \neq j$), so $A_i - z$ and $A_i - A_j$ are linearly dependent. Swapping $i, j$ if $k = j$ or $l = j$, three cases remain:
+\begin{itemize}\itemsep0pt
+\item $\{k, l\} \cap \{i, j\} = \emptyset$: $A_i - (B_k + C_l) = (B_i - B_k) + (C_i - C_l)$ is the syndrome of the $6$-cycle $(0,i)\text{--}(2,i)\text{--}(2,k)\text{--}(1,k)\text{--}(1,l)\text{--}(0,l)\text{--}(0,i)$ (the $(1,i)$ term cancels in every characteristic), linearly independent from the $4$-cycle $A_i - A_j$ on $\{0, 2\} \times \{i, j\}$ (column~$k$ vs.\ column~$j$), with union having $8$ edges, $7$ vertices, $1$ component ($\beta_1 = 2$), contradicting MR.
+\item $k = i$ ($l \neq i$): $A_i - z = C_i - C_l$ ($4$-cycle on $\{0, 1\} \times \{i, l\}$), independent from $A_i - A_j$ (row~$1$ vs.\ row~$2$), with union $\beta_1 = 2$ (both for $l = j$ and $l \neq j$).
+\item $l = i$ ($k \neq i$): $A_i - z = B_i - B_k$ ($4$-cycle on $\{1, 2\} \times \{i, k\}$), identically giving $\beta_1 = 2$.
+\end{itemize}
+Hence $I(P, \mathcal{L}_A) = 0$.
+
+\medskip\noindent\textbf{Step 4 (Second-moment Cauchy--Schwarz bound).}
+Let $U := \bigcup_{L \in \mathcal{L}_A} L$. Since $A \subseteq U$ and $P \cap U = \emptyset$ with $P \cap A = \emptyset$, $|U \setminus A| \le q^2 - 2M - n$. Letting $\mu(x) := |\{L \in \mathcal{L}_A : x \in L\}|$ for $x \in U \setminus A$,
+\[
+S_1 := \sum_{x \in U \setminus A} \mu(x) = (q - 2) M,
+\]
+and counting ordered pairs of distinct secants meeting at $x \in U \setminus A$ (subtracting the $2(n - 2) M$ ordered pairs meeting at a point of $A$ and the $\sum_v r_v(r_v - 1) \ge 0$ parallel pairs across directions $v$) gives
+\[
+S_2 := \sum_{x \in U \setminus A} \mu(x)^2 = (q - 2)M + M(M - 1) - 2(n - 2)M - \sum_v r_v(r_v - 1) \le M^2 + (q - 2n + 1) M.
+\]
+By Cauchy--Schwarz, $(q - 2)^2 M^2 = S_1^2 \le |U \setminus A| \cdot S_2 \le (q^2 - 2M - n)(M^2 + (q - 2n + 1)M)$. Dividing by $M > 0$ and rearranging produces~\eqref{eq:h2-exact}. To extract the two-term asymptotic bound, write~\eqref{eq:h2-exact} as $F(q) \ge 0$, where
+\[
+F(q) := q^2(q - 2n + 1) + (2q + 3n - 6)M - n(q - 2n + 1) - 2M^2.
+\]
+With $M = \frac{1}{2}n(n - 1)$, differentiating gives $F'(q) = 3q^2 - (4n - 2)q + n^2 - 2n = (q - n)(3q - n + 2) > 0$ for all $q > n \ge 3$, so $F$ is strictly increasing on $[n, \infty)$. Moreover, $q \ge n$ already holds since $|A \cup P| = n^2 \le q^2$. Evaluating $F$ at $q_0 := 2^{-1/3} n^{4/3} + \frac{2}{3} n$, the $n^4$ terms ($\frac{1}{2}n^4 - \frac{1}{2}n^4$) and $n^{11/3}$ terms ($2^{1/3}n^{11/3} - 2^{1/3}n^{11/3}$) cancel identically, leaving
+\[
+F(q_0) = \Bigl(\frac{4}{3} - \frac{8}{3} + 1\Bigr) 2^{-1/3} n^{10/3} + O(n^3) = -\frac{1}{3} 2^{-1/3} n^{10/3} + O(n^3) < 0
+\]
+for all sufficiently large $n$. By strict monotonicity of $F$ on $[n, \infty)$ and $F(q) \ge 0$, every sufficiently large $n$ satisfies $q > q_0 = 2^{-1/3} n^{4/3} + \frac{2}{3} n$, proving $q(3, n, 1, 1, 2) \ge 2^{-1/3} n^{4/3} + \frac{2}{3} n - o(n)$.
+\end{proof}
+
+\begin{remark}[Elementary Projection Form of Theorem~\ref{thm:h2-3n}]
+For each direction $v \in \PG(1, q)$, let $r_v(x) := \#\{(k, l) : \pi_v(B_k + C_l) = x\}$ and $E_v := \sum_x r_v(x)^2$. Counting differences of the $n^2$ distinct sums gives $\sum_v E_v = n^4 + q n^2$, while $E_v \ge n^4 / q$ everywhere. On each $A$-chord direction $v \in D_A$ carrying $m_v$ chords ($\sum m_v = \binom{n}{2}$), Step~3 forces $r_v = 2$ on those $m_v$ values, so Cauchy--Schwarz on the remaining $q - m_v$ values yields $E_v - n^4/q \ge m_v(n^2 - 2q)^2 / (q(q - m_v))$. Summing over $v \in D_A$ gives the inequality $(n - 1)(n^2 - 2q)^2 \le 2 q n (q^2 - n^2)$, recovering $q \ge (2^{-1/3} - o(1)) n^{4/3}$ in every characteristic.
+\end{remark}
+
+\begin{theorem}[General Characteristic-Free Lower Bound for $h \ge 2$]
+\label{thm:hge2-general}
+For all integers $m \ge 3$, $h \ge 2$, and $n \ge r(h + 1)$, setting $r := \min(m, h + 1) \ge 3$,
+\[
+q(m, n, 1, 1, h) = \Omega_{m,h}\!\left(n^{2 - 2/r}\right).
+\]
+(Note that at $h = 1$, $r = 2$ gives $2 - 2/2 = 1$, consistent with Theorem~\ref{thm:near-linear}.)
+\end{theorem}
+
+\begin{proof}
+Working directly in the given $T_{m\times n}(1, 1, h)$ code over $\F_q$, gauge-normalize row $r - 1$ to $0 \in \F_q^h$. Discarding the $n - rb$ leftover columns, choose $r$ disjoint column blocks $C_0, \dots, C_{r-1} \subset [n]$ of size $b := \lfloor n / r \rfloor \ge h + 1$. Set $A_i := \Lambda_{0, i} \in \F_q^h$ for $i \in C_0$, and for each $j = (j_1, \dots, j_{r-1}) \in C_1 \times \dots \times C_{r-1}$ set
+\[
+p(j) := \sum_{\nu=1}^{r-1} \bigl(\Lambda_{\nu-1, j_\nu} - \Lambda_{\nu, j_\nu}\bigr) \in \F_q^h,
+\]
+so $A_i - p(j)$ is the global syndrome of the alternating $2r$-cycle $Z_{i, j}$ through rows $(0, r-1, r-2, \dots, 1, 0)$ and columns $(i, j_{r-1}, \dots, j_1)$.
+
+\emph{Case 1: $h = r - 1$ ($r = h + 1 \le m$).} Set $s := 0$ and work in $\AG(r - 1, q) \subset \PG(r - 1, q)$. By $K_{2, h+1}$ on rows $\{0, r - 1\}$ ($\beta_1 = h$), the points $\{A_i : i \in C_0\}$ are in affine general position, so $\mathcal{H} := \{\aff(A_{i_1}, \dots, A_{i_{r-1}})\}$ has size $\binom{b}{r - 1} = \binom{b - s}{r - 1}$. Distinct tuples $j \neq j'$ differing in $k \in \{1, \dots, r - 1\}$ coordinates give $p(j) - p(j')$ as a sum of $k$ column-disjoint $4$-cycles ($\beta_1 = k \le h$), so $\mathcal{P} := \{p(j)\}$ has size $b^{r-1}$. An incidence $p(j) \in \aff(A_{i_1}, \dots, A_{i_{r-1}})$ creates a linear dependence among the syndromes of $Z_{i_1, j}$ and the $h - 1$ four-cycles on $\{0, r - 1\} \times \{i_1, i_u\}$ ($2 \le u \le r - 1$). These $h$ cycles are linearly independent in $\ker_{\F_q}(H_{\mathrm{grid}})$ because each four-cycle uniquely contains its private column $i_u$ while $Z_{i_1, j}$ uniquely contains $j_1, \dots, j_{r-1}$; their connected union has $2r + 2h - 2$ edges and $2r + h - 1$ vertices ($\beta_1 = h$), contradicting MR. Hence $I(\mathcal{P}, \mathcal{H}) = 0$.
+
+\emph{Case 2: $h \ge r = m$.} Set $s := h - m + 1 \ge 1$, fix $c_0, \dots, c_{s-1} \in C_0$, let $W := \operatorname{span}\{A_{c_1} - A_{c_0}, \dots, A_{c_{s-1}} - A_{c_0}\}$ ($\dim W = s - 1 = h - m$), and let $\pi : \F_q^h \to \F_q^h / W \cong \F_q^m$ be the quotient map. Projecting from the affine $(s - 1)$-flat $A_{c_0} + W$ sends each $x \in \F_q^h \setminus (A_{c_0} + W)$ to the projective point $\overline{x} := [\pi(x - A_{c_0})] \in \PG(\F_q^h / W) \cong \PG(m - 1, q)$. Every $p(j)$ avoids $A_{c_0} + W$ (otherwise $A_{c_0} - p(j) \in W$ gives a dependence among $Z_{c_0, j}$ and the $s - 1$ four-cycles for $W$, whose union has $\beta_1 = s \le h$). All $b^{m-1}$ projected points $\overline{p(j)}$ are distinct: if $\overline{p(j)} = \overline{p(j')}$ for $j \neq j'$ differing in $k \in \{1, \dots, m - 1\}$ coordinates, then $\pi(p(j) - A_{c_0})$ and $\pi(p(j') - A_{c_0})$ are proportional, so $\alpha(A_{c_0} - p(j)) + \beta(A_{c_0} - p(j')) \in W$ for some $(\alpha, \beta) \neq (0, 0)$. This gives a nontrivial syndrome dependence among $Z_{c_0, j}$, $Z_{c_0, j'}$, and the $s - 1$ four-cycles on $\{0, m - 1\} \times \{c_0, c_u\}$ ($1 \le u \le s - 1$), which are linearly independent by their private columns ($c_u$ for the four-cycles and the $k \ge 1$ differing columns of $j, j'$); their union has $\beta_1 = (k + 1) + (s - 1) = k + s \le (m - 1) + (h - m + 1) = h$, contradicting MR. Likewise, for $C'_0 := C_0 \setminus \{c_0, \dots, c_{s-1}\}$ ($|C'_0| = b - s \ge m$), the $\binom{b - s}{m - 1}$ projected hyperplanes $\overline{\aff(A_{c_0}, \dots, A_{c_{s-1}}, A_{i_1}, \dots, A_{i_{m-1}})}$ are pairwise distinct and have zero incidences with $\overline{\mathcal{P}}$ (an incidence places $\pi(p(j) - A_{c_0})$ in $\operatorname{span}\{\pi(A_{i_1} - A_{c_0}), \dots, \pi(A_{i_{m-1}} - A_{c_0})\}$, yielding a dependence among $Z_{c_0, j}$ and $h - 1$ private-column four-cycles, with union $\beta_1 = h$). Note that for $h \ge m$ this projection discards coordinates, so the resulting bound $n^{2 - 2/m}$ is likely not tight.
+
+In both cases, we have $\mathcal{P}, \mathcal{H}$ in $\PG(d, q)$ ($d := r - 1$) with $I(\mathcal{P}, \mathcal{H}) = 0$, $|\mathcal{P}| = b^{r-1} = \Omega_r(n^{r-1})$, and $|\mathcal{H}| = \binom{b - s}{r - 1} = \Omega_{m,h}(n^{r-1})$. Since the point-hyperplane incidence graph of $\PG(d, q)$ has $N_d = (q^{d+1}-1)/(q-1)$ vertices per side, degree $N_{d-1}$, and second singular value $\lambda_2 = q^{(d-1)/2}$, the expander mixing lemma gives $(N_{d-1}/N_d) |\mathcal{P}| |\mathcal{H}| \le q^{(d-1)/2} \sqrt{|\mathcal{P}| |\mathcal{H}|}$, hence $|\mathcal{P}| |\mathcal{H}| \le q^{d+1}(1 + O(1/q)) = q^r(1 + O(1/q))$. Therefore $n^{2r - 2} = O_{m,h}(q^r)$, i.e., $q = \Omega_{m,h}(n^{2 - 2/r})$.
+\end{proof}
+
+\begin{lemma}[Row-Saving Reduction]
+\label{lem:row-saving}
+For all integers $m \ge 3$, $h > h' \ge 1$, and $n$ satisfying the nontriviality condition $n - h + h' - 1 \ge 2$ (i.e., $n \ge h - h' + 3$),
+\[
+q(m, n, 1, 1, h) \ge q(m - 1, n - h + h' - 1, 1, 1, h'),
+\]
+improving the monotonicity reduction of~\cite{BDG2025} (Theorem~26, Remark~27, and Appendix Theorem~29, whose condition $(h_1 - 1)(h_2 - 1) \ge h - h'$ forces $h_1 \ge 2$ whenever $h > h'$, losing at least two rows) by one row. Together with plain row-shortening ($q(m, n, 1, 1, h) \ge q(m - 1, n, 1, 1, h)$) at $h = 3$ and the unconditional $n^{h-1}$ lower bound of~\cite{BDG2025} (Theorem~22, giving $q(4, n, 1, 1, 3) = \Omega(n^2)$), this implies
+\[
+q(5, n, 1, 1, h) = \Omega_h(n^2) \quad \text{for every fixed } h \ge 3,
+\]
+and more generally $q(m, n, 1, 1, h) = \Omega_{m,h}(n^{\min(\lfloor\sqrt{m-1}\rfloor, h-1)})$.
+\end{lemma}
+
+\begin{proof}
+Set $\Delta := h - h' \ge 1$. Reserve rows $\{0, 1\}$ and columns $\{0, \dots, \Delta\}$, forming $K_{2, \Delta + 1}$ with cycle-space dimension $\Delta$ and cycle basis $Z_1, \dots, Z_\Delta$. By MR, $\Lambda(Z_1), \dots, \Lambda(Z_\Delta) \in \F_q^h$ are linearly independent; project $\F_q^h$ onto the $h'$-dimensional quotient $V := \F_q^h / \operatorname{span}\{\Lambda(Z_1), \dots, \Lambda(Z_\Delta)\}$. Delete row~$0$ and columns $\{0, \dots, \Delta\}$, retaining the $(m - 1) \times (n - \Delta - 1)$ subgrid $G'$ on rows $\{1, \dots, m - 1\}$ and columns $\{\Delta + 1, \dots, n - 1\}$ (which has at least $2$ rows and $2$ columns) with projected global parities $\bar{\Lambda}$ into $V$.
+
+Extending any local codeword of $G'$ by zeros on row~$0$ and columns $\{0, \dots, \Delta\}$ yields a valid local codeword of the full grid (row~$1$'s check gains only zeros, columns of $G'$ gain a zero in row~$0$, and row~$0$ is zero). Because $K_{2, \Delta + 1}$ and $G'$ share only the single cut-vertex (row~$1$) and zero columns, the union of any spanning forest of $K_{2, \Delta + 1}$ and any spanning forest of $G'$ is still a forest. Hence for any erasure pattern $E' \subseteq G'$ with $\beta_1(E') \le h'$, the union $E := K_{2, \Delta + 1} \cup E'$ has cycle space equal to the direct sum of their cycle spaces and $\beta_1(E) = \Delta + \beta_1(E') \le h$. MR recoverability of $E$ in the original code forces the syndromes of $\ker(H_{\mathrm{grid}}|_{E'})$ to be independent modulo $\operatorname{span}\{\Lambda(Z_1), \dots, \Lambda(Z_\Delta)\}$, so $\bar{\Lambda}$ is MR for $T_{(m-1)\times(n-\Delta-1)}(1, 1, h')$ over $\F_q$.
+
+For $m = 5$: at $h = 3$, deleting row~$4$ (plain row-shortening) gives $q(5, n, 1, 1, 3) \ge q(4, n, 1, 1, 3) = \Omega(n^2)$ by Theorem~22 of~\cite{BDG2025}; for any fixed $h \ge 4$, setting $h' = 3$ above gives $q(5, n, 1, 1, h) \ge q(4, n - h + 2, 1, 1, 3) = \Omega_h(n^2)$. Combining Lemma~\ref{lem:row-saving} with Theorem~22 of~\cite{BDG2025} similarly sharpens Corollary~28 of~\cite{BDG2025} from $\lfloor\sqrt{m-2}\rfloor$ to $\lfloor\sqrt{m-1}\rfloor$, yielding a strict exponent improvement over Corollary~28 precisely when $m - 1$ is a perfect square and $h - 1 \ge \sqrt{m - 1}$ (e.g., $m = 5$ for $h \ge 3$, $m = 10$ for $h \ge 4$, $m = 17$ for $h \ge 5$), while Theorem~22 remains $\Omega(n^{h-1})$ whenever $m \ge (h - 1)^2$.
+\end{proof}
+
+Note that after incorporating Lemma~\ref{lem:row-saving} (which dominates Theorem~\ref{thm:hge2-general}'s $n^{8/5}$ at $(5, 4)$), the exact parameter regions where Theorems~\ref{thm:h2-3n}--\ref{thm:hge2-general} strictly improve upon~\cite{BDG2025} plus Lemma~\ref{lem:row-saving} are: all $m \ge 3$ at $h = 2$, $m = 3$ for all $h \ge 2$, and $m = 4$ for all $h \ge 4$.
+
+Finally, we record a short conditional characteristic-$2$ obstruction motivated by Denniston's maximal-arc constructions~\cite{Denniston1969}: in $\AG(2, q)$ of even order $q = 2^e$, $(0, d)$-type maximal arcs provide extremal line-avoiding point sets that could plausibly host the off-diagonal sum set $P$ of Theorem~\ref{thm:h2-3n}, and any such host forces exponent $3/2$. (By Ball, Blokhuis, and Mazzocca~\cite{BBM1997}, nontrivial maximal $(0, d)$-arcs with $1 < d < q$ exist only in even characteristic.)
+
+\begin{proposition}[Conditional Characteristic-$2$ Maximal-Arc Host Obstruction]
+\label{prop:max-arc}
+In any MR grid code for $T_{3\times n}(1, 1, 2)$ over a characteristic-$2$ field $\F_q$ ($q = 2^e$, $n \ge 3$), assume \emph{conditionally} that the off-diagonal sum set $P = \{B_k + C_l : k \neq l\} \subset \AG(2, q)$ is contained in a set $K \subset \AG(2, q)$ missed by every $A$-secant such that every affine line meets $K$ in either $0$ or $d$ points (for some integer $1 \le d \le q$). Then $n(n - 1)^2 \le q^2$, and hence $q \ge (n - 1)\sqrt{n} = n^{3/2}(1 - o(1))$.
+\end{proposition}
+
+\begin{proof}
+Pick any point $x \in K$ (nonempty since $P \subseteq K$). Every one of the $q + 1$ affine lines through $x$ meets $K$ in $d$ points, so $|K| = 1 + (q + 1)(d - 1) = (d - 1)q + d \le q d$ (as $d \le q$). For any point $A_i \notin K$, every line through $A_i$ meets $K$ in $0$ or $d$ points, so exactly $|K|/d = q + 1 - q/d$ lines through $A_i$ meet $K$, leaving exactly $q/d$ lines through $A_i$ that miss $K$. Since the $n - 1$ distinct $A$-secants through $A_i$ all miss $K$, we have $n - 1 \le q / d$. Simultaneously, $n(n - 1) = |P| \le |K| \le q d$. Multiplying the two inequalities gives $n(n - 1)^2 \le q^2$.
+\end{proof}
+
+\clearpage
+\begin{thebibliography}{21}
+
+\bibitem{BBM1997}
+S.~Ball, A.~Blokhuis, and F.~Mazzocca,
+\emph{Maximal Arcs in Desarguesian Planes of Odd Order Do Not Exist},
+\emph{Combinatorica}, vol.\ 17, no.\ 1, pp.\ 31--41, 1997.
+
+\bibitem{BDG2025}
+J.~Brakensiek, M.~Dhar, and S.~Gopi,
+\emph{Improved Constructions and Lower Bounds for Maximally Recoverable Grid Codes},
+\texttt{arXiv:2509.15013v2}, Feb.\ 2026;
+also \emph{IEEE Trans.\ Inf.\ Theory}, vol.\ 72, no.\ 6, pp.\ 3820--3829, 2026,
+\texttt{doi:10.1109/TIT.2026.3685533}.
+
+\bibitem{BG2026}
+J.~Brakensiek and V.~Guruswami,
+\emph{Maximal Recoverability: A Nexus of Coding Theory},
+\texttt{arXiv:2602.22042}, Feb.\ 2026.
+
+\bibitem{BCCGNU2017}
+J.~Blasiak, T.~Church, H.~Cohn, J.~A.~Grochow, E.~Naslund, W.~F.~Sawin, and C.~Umans,
+\emph{On Cap Sets and the Group-Theoretic Approach to Matrix Multiplication},
+\emph{Discrete Analysis}, 2017:3, 27 pp.
+
+\bibitem{CJ2022}
+L.~N.~Coregliano and F.~G.~Jeronimo,
+\emph{Tighter Bounds on the Independence Number of the Birkhoff Graph},
+\texttt{arXiv:2007.05841}, 2020; \emph{Eur.\ J.\ Combin.}, vol.\ 105, 103564, 2022.
+
+\bibitem{Denniston1969}
+R.~H.~F.~Denniston,
+\emph{Some Maximal Arcs in Finite Projective Planes},
+\emph{J.\ Combin.\ Theory}, vol.\ 6, no.\ 3, pp.\ 317--319, 1969.
+
+\bibitem{Gopalan2017}
+P.~Gopalan, G.~Hu, S.~Kopparty, S.~Saraf, C.~Wang, and S.~Yekhanin,
+\emph{Maximally Recoverable Codes for Grid-like Topologies},
+in \emph{Proc.\ ACM--SIAM Symp.\ Discrete Algorithms (SODA)}, 2017, pp.\ 2092--2108.
+
+\bibitem{GGY2020}
+S.~Gopi, V.~Guruswami, and S.~Yekhanin,
+\emph{Maximally Recoverable LRCs: A Field Size Lower Bound and Constructions for Few Heavy Parities},
+\emph{IEEE Trans.\ Inf.\ Theory}, vol.\ 66, no.\ 10, pp.\ 6066--6083, 2020 (prelim.\ SODA~2019).
+
+\bibitem{KLR2017}
+D.~M.~Kane, S.~Lovett, and S.~Rao,
+\emph{The Independence Number of the Birkhoff Polytope Graph, and Applications to Maximally Recoverable Codes},
+in \emph{Proc.\ IEEE Symp.\ Foundations of Computer Science (FOCS)}, 2017, pp.\ 252--259.
+
+\bibitem{KSS2018}
+R.~Kleinberg, W.~Sawin, and D.~E.~Speyer,
+\emph{The Growth Rate of Tri-Colored Sum-Free Sets},
+\emph{Discrete Analysis}, 2018:12, 10 pp.
+
+\bibitem{Kurz2026Char2}
+J.~Kurz,
+\emph{Characteristic-Two Maximally Recoverable Grid Codes over Small Fields},
+Filecoin Foundation Preprint, Version~2, Dec.\ 2026, \texttt{doi:10.5281/zenodo.25501121} (v1 \texttt{doi:10.5281/zenodo.25495425}).
+
+\bibitem{LS2019}
+L.~M.~Lov\'asz and L.~Sauermann,
+\emph{A Lower Bound for the $k$-Multicolored Sum-Free Problem in $\mathbb{Z}_m^n$},
+\texttt{arXiv:1804.08837}, 2018; \emph{Proc.\ London Math.\ Soc.}, vol.\ 119, no.\ 1, pp.\ 55--103, 2019.
+
+\bibitem{Naslund2020}
+E.~Naslund,
+\emph{The Partition Rank of a Tensor and $k$-Right Corners in $\mathbb{F}_q^n$},
+\texttt{arXiv:1701.04475}, 2017; \emph{J.\ Combin.\ Theory Ser.\ A}, vol.\ 174, 105190, 2020.
+
+\bibitem{Olson1969}
+J.~E.~Olson,
+\emph{A Combinatorial Problem on Finite Abelian Groups, I},
+\emph{J.\ Number Theory}, vol.\ 1, pp.\ 8--10, 1969.
+
+\bibitem{Pebody2018}
+L.~Pebody,
+\emph{Proof of a Conjecture of Kleinberg--Sawin--Speyer},
+\emph{Discrete Analysis}, 2018:13, 7 pp.
+
+\bibitem{Petrov2016}
+F.~Petrov,
+\emph{Combinatorial Results Implied by Many Zero Divisors in a Group Ring},
+\texttt{arXiv:1606.03256}, 2016; \emph{Funct.\ Anal.\ Appl.}, vol.\ 58, no.\ 1, pp.\ 104--116, 2024.
+
+\bibitem{Sauermann2023}
+L.~Sauermann,
+\emph{Finding Solutions with Distinct Variables to Systems of Linear Equations over $\mathbb{F}_p$},
+\texttt{arXiv:2105.06863}, 2021; \emph{Math.\ Ann.}, vol.\ 386, pp.\ 1--33, 2023.
+
+\bibitem{SawinTao2016}
+W.~Sawin and T.~Tao,
+\emph{Notes on the ``Slice Rank'' of Tensors},
+research exposition, Aug.\ 2016.
+
+\bibitem{ShangguanGe2016}
+C.~Shangguan and G.~Ge,
+\emph{Separating Hash Families: A Johnson-Type Bound and New Constructions},
+\texttt{arXiv:1601.04807}, 2016; \emph{SIAM J.\ Discrete Math.}, vol.\ 30, no.\ 4, pp.\ 2243--2264, 2016.
+
+\bibitem{WeiZhangGe2023}
+X.~Wei, X.~Zhang, and G.~Ge,
+\emph{Separating Hash Families with Large Universe},
+\texttt{arXiv:2310.19440}, 2023; \emph{J.\ Combin.\ Theory Ser.\ A}, vol.\ 216, 106075, 2025.
+
+\bibitem{WeiGe2026}
+X.~Wei and G.~Ge,
+\emph{Separating Hash Families with Large Universe II},
+\texttt{arXiv:2610.41353}, Oct.\ 2026.
+
+\end{thebibliography}
+
+\end{document}

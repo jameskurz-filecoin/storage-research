@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "captured_utc": "2026-12-20T21:14:00Z",
+  "codec_files": [
+    "mr_grid_gf256_codec.h",
+    "mr_grid_gf256_codec.c",
+    "test_and_bench_codec.c"
+  ],
+  "field": "GF(256) mod 0x11b (x^8 + x^4 + x^3 + x + 1, AES/GFNI native)",
+  "compiler_flags_zero_warnings": "-O3 -march=native -pthread -Wall -Wextra -Werror (plus -mgfni -mavx512f -mavx512bw -mavx512vl on x86-64)",
+  "bit_exact_verification": {
+    "operator_presets_tested": 30,
+    "operator_presets_passed": 30,
+    "total_recovery_and_neg_control_checks": 3145,
+    "total_failures": 0,
+    "chunk_size_unaligned_tail_bytes": 4117,
+    "cross_arch_anti_dse_checksum": "0x000000000000006b"
+  },
+  "benchmark_methodology": {
+    "chunk_bytes": 1048576,
+    "rotating_stripes_per_thread": 2,
+    "per_rep_byte_mutation": true,
+    "volatile_sink": true,
+    "allocation_excluded_from_timer": true
+  },
+  "hosts": [
+    {
+      "platform": "Apple M4 Pro (14-core, 10 P-cores, ARM64 NEON vqtbl1q_u8)",
+      "simd_backend": "ARM64_NEON",
+      "mt_threads": 10,
+      "anti_dse_checksum": "0x000000000000006b",
+      "results": [
+        {"topology": "T_{3x12}(1,1,1)", "k": 21, "n_total": 36, "oh": 1.714, "enc_1t_gbs": 8.36, "enc_mt_gbs": 58.26, "local_rep_1t_out_gbs": 4.85, "local_rep_1t_read_gbs": 53.31, "global_mr_1t_gbs": 2.17},
+        {"topology": "T_{3x12}(1,1,2)", "k": 20, "n_total": 36, "oh": 1.800, "enc_1t_gbs": 7.06, "enc_mt_gbs": 43.14, "local_rep_1t_out_gbs": 4.85, "local_rep_1t_read_gbs": 53.30, "global_mr_1t_gbs": 1.75},
+        {"topology": "T_{3x16}(1,1,1)", "k": 29, "n_total": 48, "oh": 1.655, "enc_1t_gbs": 8.34, "enc_mt_gbs": 51.26, "local_rep_1t_out_gbs": 3.58, "local_rep_1t_read_gbs": 53.75, "global_mr_1t_gbs": 1.65},
+        {"topology": "T_{3x32}(1,1,1)", "k": 61, "n_total": 96, "oh": 1.574, "enc_1t_gbs": 8.07, "enc_mt_gbs": 50.21, "local_rep_1t_out_gbs": 0.79, "local_rep_1t_read_gbs": 24.55, "global_mr_1t_gbs": 0.79},
+        {"topology": "T_{4x12}(1,1,1)", "k": 32, "n_total": 48, "oh": 1.500, "enc_1t_gbs": 9.19, "enc_mt_gbs": 61.23, "local_rep_1t_out_gbs": 4.87, "local_rep_1t_read_gbs": 53.62, "global_mr_1t_gbs": 1.68},
+        {"topology": "T_{4x12}(2,1,1)", "k": 21, "n_total": 48, "oh": 2.286, "enc_1t_gbs": 5.51, "enc_mt_gbs": 36.04, "local_rep_1t_out_gbs": 4.91, "local_rep_1t_read_gbs": 54.06, "global_mr_1t_gbs": 1.75},
+        {"topology": "T_{4x16}(2,1,1)", "k": 29, "n_total": 64, "oh": 2.207, "enc_1t_gbs": 5.58, "enc_mt_gbs": 36.24, "local_rep_1t_out_gbs": 3.60, "local_rep_1t_read_gbs": 54.05, "global_mr_1t_gbs": 1.33}
+      ]
+    },
+    {
+      "platform": "AMD EPYC 9355P (Zen 5, 4 vCPUs, AVX-512F/VL/BW + GFNI vgf2p8mulb)",
+      "simd_backend": "AVX512+GFNI",
+      "mt_threads": 4,
+      "anti_dse_checksum": "0x000000000000006b",
+      "results": [
+        {"topology": "T_{3x12}(1,1,1)", "k": 21, "n_total": 36, "oh": 1.714, "enc_1t_gbs": 9.06, "enc_mt_gbs": 23.16, "local_rep_1t_out_gbs": 1.68, "local_rep_1t_read_gbs": 18.48, "global_mr_1t_gbs": 1.38},
+        {"topology": "T_{3x12}(1,1,2)", "k": 20, "n_total": 36, "oh": 1.800, "enc_1t_gbs": 6.47, "enc_mt_gbs": 14.55, "local_rep_1t_out_gbs": 2.18, "local_rep_1t_read_gbs": 24.00, "global_mr_1t_gbs": 1.57},
+        {"topology": "T_{3x16}(1,1,1)", "k": 29, "n_total": 48, "oh": 1.655, "enc_1t_gbs": 7.09, "enc_mt_gbs": 23.05, "local_rep_1t_out_gbs": 1.03, "local_rep_1t_read_gbs": 15.39, "global_mr_1t_gbs": 0.71},
+        {"topology": "T_{3x32}(1,1,1)", "k": 61, "n_total": 96, "oh": 1.574, "enc_1t_gbs": 4.06, "enc_mt_gbs": 13.00, "local_rep_1t_out_gbs": 0.25, "local_rep_1t_read_gbs": 7.86,  "global_mr_1t_gbs": 0.26},
+        {"topology": "T_{4x12}(1,1,1)", "k": 32, "n_total": 48, "oh": 1.500, "enc_1t_gbs": 2.58, "enc_mt_gbs": 12.62, "local_rep_1t_out_gbs": 1.47, "local_rep_1t_read_gbs": 16.13, "global_mr_1t_gbs": 0.90},
+        {"topology": "T_{4x12}(2,1,1)", "k": 21, "n_total": 48, "oh": 2.286, "enc_1t_gbs": 3.80, "enc_mt_gbs": 17.36, "local_rep_1t_out_gbs": 1.21, "local_rep_1t_read_gbs": 13.29, "global_mr_1t_gbs": 1.33},
+        {"topology": "T_{4x16}(2,1,1)", "k": 29, "n_total": 64, "oh": 2.207, "enc_1t_gbs": 5.28, "enc_mt_gbs": 12.17, "local_rep_1t_out_gbs": 0.77, "local_rep_1t_read_gbs": 11.53, "global_mr_1t_gbs": 0.98}
+      ]
+    }
+  ]
+}

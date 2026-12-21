@@ -1,0 +1,353 @@
+\documentclass[conference,letterpaper]{IEEEtran}
+
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{xurl}
+\usepackage{microtype}
+\setlength{\emergencystretch}{2em}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\GF}{\mathrm{GF}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\GL}{\mathrm{GL}}
+
+\title{Zero-Migration Trace Repair for Multi-Site Maximally Recoverable Grid Codes and Wide-Stripe Reed--Solomon Arrays}
+
+\author{\IEEEauthorblockN{James Kurz}
+\IEEEauthorblockA{\textit{Filecoin Foundation}\\
+Email: \texttt{james@fil.org}}}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Linear trace repair cuts repair bandwidth without modifying stored shards, yet prior Intel ISA-L Cauchy tables ($n \le 16$) cover only single-site Reed--Solomon (RS) codes. We study trace repair for characteristic-$2$ multi-site Maximally Recoverable (MR) grid codes $T_{m\times n}(a, b, h)$ over $\GF(256)$ under gateway-free direct-helper WAN transfers (whereas per-site gateways achieve $16$--$24$ bits). For a $4$-cycle erasure on unmodified norm-one $T_{3\times 17}(1, 1, 2)$, we prove $120$-bit ($2$-global) and $128$-bit ($1$-global) exact full-symbol minima and cut completed $4$-cycle traffic at Site~$0$ to $86$ vs.\ $120$ bits/byte ($-28.3\%$; $102$ vs.\ $136$b, $-25.0\%$, with $16$b Site-$1$ delivery), attaining the exact $+8$-bit minimum extension from the fixed $78$-bit Phase-$1$ transcript and $15$ local symbols (rank $198 \to 206$). On $T_{3\times n}(0, 1, 2)$ MR-LRCs, we prove pair-rank and counting bounds and reach $110$ vs.\ $168$b on $T_{3\times 12}(0, 1, 2)$ ($-34.5\%$; $110.12$b mean across $66$ pairs). We also tabulate ISA-L $\mathrm{RS}(20, 16)$ ($85$b pos-$0$, $87.15$b avg), implement a split-slice SIMD codec, and mechanize core linear recovery in Lean~4.20.0. Helpers still read full local shards from disk.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Distributed storage clusters deploy systematic $\GF(256)$ Reed--Solomon (RS) codes and locally repairable codes (LRCs)~\cite{Huang2012,GHJY2014}, while multi-site Maximally Recoverable (MR) grid topologies $T_{m\times n}(a, b, h)$~\cite{Gopalan2017,GGY2020,BDG2025} generalize locality across geographic zones. Following Gopalan et al.~\cite{Gopalan2017} and our companion paper~\cite{Kurz2026Grid}, $T_{m\times n}(a, b, h)$ denotes an $m$-site by $n$-node grid with $a$ cross-site column parities, $b$ local row parities per site, and $h$ global parities; thus single-local-parity MR-LRC grids are written $T_{3\times n}(0, 1, 2)$. Unlike Minimum Storage Regenerating (MSR) codes~\cite{Dimakis2010}, linear trace repair~\cite{SPDC2014,GW2017} cuts repair network bandwidth without re-encoding stored shards: surviving helpers transmit only $b_j \le 8$ $\F_2$-linear trace bits per byte.
+
+\textbf{Prior-art grounding and scope.}
+The scalar-MDS and RS trace-repair lineage spans Shanmugam et al.~\cite{SPDC2014}, Guruswami--Wootters~\cite{GW2017}, centralized multi-failure repair~\cite{DDKM2018,MBW2019}, subspace-polynomial constructions~\cite{DM2017,TYB2018,LWJ2019,DDKLM2021,BBDST2022} (including Li et al.'s~\cite{LWJ2019} $52$b scheme on $\GF(256)$ $\mathrm{RS}(14,10)$ with subspace-selected evaluation points), and recent analyses~\cite{LXZ2024,KKK2025}. Cauchy-to-GRS equivalence dates to Roth--Seroussi~\cite{RS1985}, and Dinh et al.~\cite{Dinh2022} established that Intel ISA-L's \texttt{gf\_gen\_cauchy1\_matrix} is GRS on $\{0, \dots, n-1\}$, shipped C LUT repair (\texttt{dausonhoang/tracerepair}), and tabulated worst-node ISA-L Cauchy bandwidths across $4 \le n \le 16$, $r \in \{2, 3, 4\}$ ($36, 52, 62, 80, 60$b for $\mathrm{RS}(10,6)$, $\mathrm{RS}(12,9)$, $\mathrm{RS}(14,10)$, $\mathrm{RS}(14,12)$, and $\mathrm{RS}(16,12)$). An unrefereed repository, \texttt{vignesh07/rs-repair}~\cite{Vignesh2026}, ships tables for $n \le 16$ with worst-node (and average) costs $31$ ($30.8$), $50$ ($49.3$), $50$ ($49.4$), $73$ ($72.3$), and $57$ ($57.0$)b. For MR-LRCs, Gopalan et al.~\cite{GHJY2014} and Gopi et al.~\cite{GGY2020} established explicit constructions and field-size bounds, while Holzbaur et al.~\cite{HPYW2021} designed partial MDS codes with built-in MSR regeneration (requiring code redesign). Our single-basis $\GL(8,2)$ search trails \texttt{vignesh07/rs-repair} on all five overlapping $n \le 16$ codes (and Dinh et al.\ by $2$b worst-node on $\mathrm{RS}(12,9)$) and is shown directly beside~\cite{Dinh2022,Vignesh2026}.
+
+Our new contributions are: (1) trace-repair constructions, dual-difference and counting lower bounds, and optimizations for characteristic-$2$ multi-site MR-LRCs $T_{3\times n}(0, 1, 2)$ and unmodified $2\text{D}$ MR grids $T_{3\times n}(1, 1, 2)$ (including norm-one $T_{3\times 17}(1, 1, 2)$~\cite{Kurz2026Grid}: exact $120$b/$128$b full-symbol minima proved, buffer-isolated SHA-256-verified $86$b joint and $89$b independent completed $4$-cycle WAN, $94$b stateless, $78$b single-target); (2) a tabulated drop-in ISA-L Cauchy baseline for wide-stripe $\mathrm{RS}(20, 16)$ ($85$b pos-$0$, $94$b worst, $87.15$b average; we did not re-run \texttt{rs-repair} at $n=20$); (3) a zero-waste $512$-byte split-slice SIMD codec for AVX-512 GFNI and ARM64 NEON; and (4) pure-kernel Lean~4.20.0 mechanization of the core linear recovery theorem and $\GF(256)$ pairing.
+
+\textbf{Communication and I/O boundaries.}
+Trace repair cuts \emph{network wire bandwidth}; helper nodes still read full local shards from disk to compute trace projections. Multi-site WAN gains apply under \emph{gateway-free direct-helper transfers}, which arise in decentralized peer-to-peer storage (e.g., Filecoin) where independent providers share no trusted in-site proxy, in gateway-less object stores, and in single-tier clusters avoiding stateful aggregator hops. When per-site aggregation gateways are available, they dominate direct-helper repair ($16$b star minimum for $2$-erasure MR-LRC; $8$b single-target / $24$b completed $4$-cycle on norm-one $T_{3\times 17}(1,1,2)$; Table~\ref{tab:comm}). On $4$-cycle erasures, we report completed traffic at Site~$0$ ($86$b joint / $89$b indep.\ / $94$b stateless; $+16$b for Site-$1$ delivery) alongside single-target reconstruction ($78$b, Remark~\ref{rem:c22}). All SIMD timings are in-memory CPU microbenchmarks; no NIC was tested.
+
+\section{Erasure-Eliminated Trace Repair and Lean~4 Core}
+\label{sec:prelims}
+
+Let $\F = \F_{2^m}$ (concretely $m = 8$, $\GF(256)$ with polynomial \texttt{0x11d}) and let $\Tr(x) = \sum_{i=0}^{m-1} x^{2^i}$. Any $\F_2$-basis $B = (\zeta_0, \dots, \zeta_{m-1})$ has a unique biorthogonal trace-dual basis $D = (\delta_0, \dots, \delta_{m-1})$ with $\Tr(\zeta_t \delta_u) = \mathbf{1}_{t=u}$, so $x = \sum_{t=0}^{m-1} \Tr(\zeta_t x)\,\delta_t$.
+
+Given $C = \ker_{\F}(H) \subseteq \F^N$ with full-row-rank $H \in \F^{r \times N}$ and a recoverable erasure set $E$ containing target $i^*$, eliminating $E \setminus \{i^*\}$ isolates $H_{\text{red}} \in \F^{(r - |E| + 1) \times N}$ vanishing on $E \setminus \{i^*\}$ with column $i^*$ equal to $[1, 0, \dots, 0]^T$. Setting $g^{(t)}_j = 2^t (H_{\text{red}})_{0,j} + \sum_{u=1}^{r_{\text{red}}-1} C_{t,u} (H_{\text{red}})_{u,j}$ ($2^t$ denoting $\alpha^t$) parametrizes all dual repair schemes with standard basis at $i^*$ via $m(r_{\text{red}}-1)$ unconstrained coefficients $C_{t,u} \in \F$. Letting $S_j = \operatorname{span}_{\F_2}\{g^{(t)}_j\}_{t=0}^{m-1}$ have $\F_2$-basis $\{\beta_{j,s}\}_{s=0}^{b_j-1}$ with $b_j = \dim_{\F_2}(S_j)$ and $g^{(t)}_j = \sum_{s=0}^{b_j-1} A_{j,t,s}\beta_{j,s}$:
+
+\begin{theorem}[End-to-End Compressed Trace Recovery]
+\label{thm:rec}
+If each surviving helper $j \notin E$ sends $b_j$ trace bits $y_{j,s} = \Tr(\beta_{j,s} c_j)$, then with pre-fused weights $W_{j,s} = \sum_{t=0}^{m-1} A_{j,t,s}\delta_t \in \F_{2^m}$,
+\begin{equation}
+\label{eq:rec}
+c_{i^*} = \sum_{j \notin E} \sum_{s=0}^{b_j - 1} y_{j,s}\,W_{j,s}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Since $\sum_{j=0}^{N-1} g^{(t)}_j c_j = 0$ and $g^{(t)}_j = 0$ on $E \setminus \{i^*\}$, $\F_2$-linearity of $\Tr$ gives $\Tr(g^{(t)}_{i^*} c_{i^*}) = \sum_{j \notin E} \sum_{s} A_{j,t,s} y_{j,s}$. Substituting into $c_{i^*} = \sum_t \Tr(g^{(t)}_{i^*} c_{i^*})\delta_t$ yields~\eqref{eq:rec}.
+\end{proof}
+
+\textbf{Lean~4.20.0 formalization boundary.}
+The standalone module \texttt{TraceRepair.lean} mechanizes \emph{only} Theorem~\ref{thm:rec} over an abstract characteristic-$2$ binary vector-space model (\texttt{Vec m := Fin m -> Bool}, \texttt{DualBasisPair m}; $4$ theorems, axioms \texttt{[propext, Quot.sound]}) and the concrete $\GF(256)$ (\texttt{0x11d}) \texttt{BitVec 8} identities $\Tr(2^i) = \mathbf{1}_{i=5}$, biorthogonality with $D = (173, 216, 193, 67, 2, 1, 142, 71)$, and pairing non-degeneracy ($3$ theorems, \texttt{[propext]} only; $32$ auxiliary lemmas, $39$ declarations total, $0$ \texttt{sorry}, $0$ \texttt{native\_decide}; separate from~\cite{Kurz2026Grid}'s Lean~4.37.1 package). It does \emph{not} formalize the MR-grid lower bounds, norm-one minima, rank $198 \to 206$ calculation, or C SIMD codec; those are proved analytically (Section~\ref{sec:mrgrid}) and checked via Python algebraic verifiers and C11 SHA-256.
+
+\section{Multi-Site MR-Grid Trace Repair}
+\label{sec:mrgrid}
+
+\subsection{Subfield-Coset Frobenius $T_{3\times n}(0, 1, 2)$ and Lower Bounds}
+
+Consider $3$ geographic sites of $n \le 16$ nodes ($N = 3n$), $a = 0$ column parities, $b = 1$ local XOR row parity per site ($R_i : \sum_j c_{i,j} = 0$), and $h = 2$ global parities ($k = 3n - 5$; e.g., $[36, 31]$ at $n = 12$).
+
+\begin{proposition}[Subfield-Coset Frobenius MR-LRC]
+\label{prop:mrlrc}
+Let $z_0, \dots, z_{n-1} \in \GF(16) \subset \GF(256)$ be distinct and let $d_0, d_1, d_2 \in \GF(256)^\times$ lie in pairwise distinct cosets of $\GF(16)^\times$ (e.g., $d_i = i + 1$ under \texttt{0x11d}). Setting global parities $\gamma^{(1)}_{i,j} = z_j$ and $\gamma^{(2)}_{i,j} = d_i z_j^2$ yields an MR code for $T_{3\times n}(0, 1, 2)$.
+\end{proposition}
+
+\begin{proof}
+A triple failure in site $i$ reduces via local parities in the other two sites to the $3 \times 3$ Vandermonde determinant $d_i(z_{j_1}+z_{j_2})(z_{j_1}+z_{j_3})(z_{j_2}+z_{j_3}) \neq 0$. A cross-site $2+2$ failure in sites $i_1, i_2$ reduces to $\delta_1\delta_2(d_{i_2}\delta_2 + d_{i_1}\delta_1) \neq 0$, where $\delta_1, \delta_2 \in \GF(16)^\times$, because $d_{i_1}/d_{i_2} \notin \GF(16)^\times$.
+\end{proof}
+
+Because peeling a single erasure in an untouched site via $R_i$ gives an equivalent rank check regardless of the peeled index, \texttt{mr\_grid\_trace\_repair.py} verified $0$ singular cases across all normalized representatives: $735$ ($3\times 6$, covering $6{,}210$ maximal patterns), $2{,}520$ ($3\times 8$, $29{,}568$), $13{,}728$ ($3\times 12$, $251{,}856$), and $44{,}880$ ($3\times 16$, $1{,}121{,}280$).
+
+When Site~$0$ suffers a double failure $E = \{(0, j_1), (0, j_2)\}$, recovering $c_{0, j_1}$ via trace repair recovers $c_{0, j_2}$ locally via Site~$0$ XOR with $0$ extra WAN bits. Let $V \subset C^\perp$ be the $m$-dimensional dual repair space for \emph{any} $T_{3\times n}(0, 1, 2)$ MR-LRC over $\F_{2^m}$ (every nonzero $g \in V$ has $g_{0, j_2} = 0$, $g_{0, j_1} \neq 0$; the same applies to joint two-symbol linear repair).
+
+\begin{theorem}[MR-Grid Dual-Difference Pair Rank Bound]
+\label{thm:pair}
+For any $T_{3\times n}(0, 1, 2)$ MR-LRC over $\F_{2^m}$ with normalized all-ones local parity rows $R_1, R_2$ (w.l.o.g.\ by diagonal rescaling) and any $j_a \neq j_b$ in Site~$1$, $k_a \neq k_b$ in Site~$2$, the map $g \mapsto (g_{1,j_a}+g_{1,j_b}, g_{2,k_a}+g_{2,k_b})$ is injective on $V$. Thus $b_{1,j_a}+b_{1,j_b}+b_{2,k_a}+b_{2,k_b} \ge m$. Under $1$-node-per-site zeroing ($S_{1,j_0}=S_{2,k_0}=\{0\}$), every surviving remote pair satisfies $b_{1,j} + b_{2,k} \ge m$, forcing total WAN $\ge m(n-1)$ bits.
+\end{theorem}
+
+\begin{proof}
+If $g \in V$ has $g_{1,j_a} = g_{1,j_b}$ and $g_{2,k_a} = g_{2,k_b}$, then $\tilde{g} = g + g_{1,j_a} R_1 + g_{2,k_a} R_2 \in C^\perp$ vanishes on the $(1, 2, 2)$ MR pattern $\{(0,j_2),(1,j_a),(1,j_b),(2,k_a),(2,k_b)\}$, where $H$ has full rank $5$. Hence $\tilde{g} = 0$, contradicting $g_{0,j_1} \neq 0$ unless $g = 0$. Cardinality gives $2^m \le |S_{1,j_a}+S_{1,j_b}|\cdot|S_{2,k_a}+S_{2,k_b}|$, proving both inequalities.
+\end{proof}
+
+\begin{theorem}[Universal MR-LRC Counting Lower Bound]
+\label{thm:count}
+Any linear trace-repair scheme for a double failure in Site~$0$ on any $T_{3\times n}(0, 1, 2)$ MR-LRC over $\F_{2^m}$ satisfies
+\begin{equation}
+\label{eq:mrlb}
+\sum_{i\in\{1,2\}}\sum_{j=0}^{n-1}\bigl(2^{m - b_{i,j}} - 1\bigr) \le 3\,(2^m - 1).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+No nonzero $g \in V$ can vanish on $3$ nodes in Site~$1$ (adjoining any $(2,k)$ yields an invertible $(1,3,1)$ pattern, so $g$ would be a multiple of $R_2$ and vanish at $(0,j_1)$) nor on $2$ nodes in Site~$1$ and $2$ in Site~$2$ (invertible $(1,2,2)$ pattern). Hence every nonzero $g \in V$ has at most $3$ remote zeros; double counting pairs $(g, (i,j))$ with $g_{i,j} = 0$ yields~\eqref{eq:mrlb}.
+\end{proof}
+
+In a star topology with independent per-site gateways (each seeing only its own site, no inter-gateway relay), although $H(E \mid S_0) = m$, the $(1, 3, 1)$ MR property makes the $3 \times 3$ block of $[R_1; G_1; G_2]$ on any three Site-$1$ nodes invertible, yielding valid codewords with $S_0 = 0$, Site~$2 = 0$, and arbitrary $c_{0,j_1} = c_{0,j_2} = x \in \F_{2^m}$; thus $H(c_{0,j_1} \mid S_0, \text{Site } 2) = m$ forces Site~$1$'s gateway to send $\ge m$ bits, and symmetrically Site~$2$'s gateway sends $\ge m$ bits ($2m = 16$ bits total over $\GF(256)$, tight).
+
+\textbf{Analytical scheme and separable $3$-tuple coordinate descent (Joint-$3$).}
+For Proposition~\ref{prop:mrlrc} over $\GF(256)$, choosing $4$ duals with $(u_t, v_t) = (e_t, 0)$ and $4$ with $(0, d_1^{-1} e_{t-4})$ (for an $\F_2$-basis $\{e_t\}$ of $\GF(16)$) while killing $(0, j_2)$, $(1, 0)$, and $(2, 0)$ via local parities gives full rank $8$ at $(0, j_1)$ (since $d_1^{-1} d_0 \notin \GF(16)^\times$) and collapses all $n-1$ surviving Site~$1$ nodes into $\GF(16)$ ($4$ bits/node), cutting WAN from $16(n-1)$ (drop-$1$) to $12(n-1)$ bits ($-25.0\%$, verified across all $3\binom{n}{2}$ pairs). Conditioning on each global shift $\delta_{\text{glob}} \in \GF(256)$ decouples Site~$1$ and Site~$2$ local shifts $(\delta_{s_1}, \delta_{s_2})$, enabling exact single-row coordinate minimization over all $256^3$ triples (\emph{Joint-$3$}) via $256$-byte span LUTs in C.
+
+Table~\ref{tab:mrlrc} reports both $\{(0,0),(0,1)\}$ and all-$\binom{n}{2}$-pair Site-$0$ Joint-$3$ WAN results. On $T_{3\times 12}(0, 1, 2)$, Joint-$3$ reaches \textbf{$110$ WAN bits} ($40$ Site~$1$ + $70$ Site~$2$; $80$ local; $-37.50\%$ vs.\ $176$b drop-$1$, $-34.52\%$ vs.\ exact $168$b $2$-global full-symbol min $8(2n-3)$, $-42.71\%$ vs.\ $192$b raw), leaving a gap against the $72$b counting LB (closing $8(n-1)$ vs.\ $12(n-1)$ under $1$-node zeroing also remains open). At $n = 16$, $2$-transitive $\mathrm{AGL}(1,\GF(16))$ certifies pair-invariance at $154$b ($120/120$ pairs bit-exact, without claiming global trace optimality); for $n \in \{6,8,12\}$, sweeping all $15/28/66$ Site-$0$ pairs shows $1$-bit spread ($49$--$50$b mean $49.27$b; $70$--$71$b mean $70.25$b; $110$--$111$b mean $110.12$b). The best Site~$1$ profile, $[3,3,4,3,3,4,4,3,3,4,3,3]$ (sum $40$), keeps all $12$ helpers active outside Theorem~\ref{thm:pair}'s zeroing regime. Naive cubic extensions ($z_j^2, d_i z_j^3$) for $T_{3\times n}(0, 2, 2)$ fail MR (erasing $\{1,2,3\}$ at Sites~$0,1$ yields tags $\{1,10,11\}$ with XOR~$0$ and rank $5 < 6$); $b \ge 2$ MR-LRCs remain future work.
+
+\begin{table}[t]
+\centering
+\caption{Site-$0$ double-failure WAN wire bits/byte on $T_{3\times n}(0,1,2)$ over $\GF(256)[\texttt{0x11d}]$. ``2g/D1'': exact $2$-global full-symbol min $8(2n-3)$ and drop-$1$ $16(n-1)$. $^*$Pair-invariant via $\mathrm{AGL}(1,\GF(16))$ ($120/120$).}
+\label{tab:mrlrc}
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Grid & 2g/D1 & LB & An. & \textbf{J-3 (0,1)} & All-Pair (Mean) & Cut (D1/2g) \\
+\midrule
+$n{=}6$ & $72/80$ & $24$ & $60$ & $\mathbf{49}$ ($19{+}30$) & $49$--$50$ ($49.27$) & $\mathbf{38.8/31.9\%}$ \\
+$n{=}8$ & $104/112$ & $40$ & $84$ & $\mathbf{70}$ ($26{+}44$) & $70$--$71$ ($70.25$) & $\mathbf{37.5/32.7\%}$ \\
+$n{=}12$ & $168/176$ & $72$ & $132$ & $\mathbf{110}$ ($40{+}70$) & $110$--$111$ ($110.12$) & $\mathbf{37.5/34.5\%}$ \\
+$n{=}16$ & $232/240$ & $111$ & $180$ & $\mathbf{154}$ ($56{+}98$) & $154$ ($154.00^*$) & $\mathbf{35.8/33.6\%}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Unmodified $2\text{D}$ MR Grids $T_{3\times n}(1, 1, 2)$ Under $4$-Cycle Failures}
+
+We apply weighted $\GL(8, 2)$-rotated descent directly to unmodified $\GF(256)[\texttt{0x11d}]$ $2\text{D}$ MR grid matrices from~\cite{Kurz2026Grid}. The norm-one $T_{3\times 17}(1,1,2)$ code uses global layers $\Lambda_0(x)=(x,x^{-1})$, $\Lambda_1(x)=(\omega x,\omega^2 x^{-1})$, $\Lambda_2(x)=(0,0)$ over the $17$-element norm-one subgroup $U\subset\GF(256)^\times$ ($\omega^2+\omega+1=0$, $\omega=214$ under \texttt{0x11d}). By cyclic action of $U$, our results for $E = \{(0,0),(0,1),(1,0),(1,1)\}$ extend identically to all $17$ adjacent column pairs; the remaining $7$ column-pair orbits are left to future work.
+
+\begin{proposition}[Exact Full-Symbol Minima on Norm-One $T_{3\times 17}(1,1,2)$]
+\label{prop:c22min}
+Under the $4$-cycle erasure $E = \{(0,0),(0,1),(1,0),(1,1)\}$ with all $15$ surviving Site-$0$ symbols available locally, the exact minimum remote full-symbol support required to recover $c_{0,0}$ (and all of $E$) is $16$ symbols ($128$b) under $1$-global recovery and $15$ symbols ($120$b) under $2$-global recovery.
+\end{proposition}
+
+\begin{proof}
+Any dual $v \in C^\perp$ has $v_{0,j}=r_0+c_j+\alpha x_j+\beta x_j^{-1}$, $v_{1,j}=r_1+c_j+\alpha\omega x_j+\beta\omega^2 x_j^{-1}$, and $v_{2,j}=r_2+c_j$. Enforcing $v_{0,0}=1$ and $v_{0,1}=v_{1,0}=v_{1,1}=0$ gives $\alpha\omega^2(x_0+x_1)+\beta\omega(x_0^{-1}+x_1^{-1})=1$ (so $(\alpha,\beta)\neq(0,0)$) while leaving $s:=r_1+r_2$ and $c_2\dots c_{16}$ free. Because $d_j:=v_{1,j}+v_{2,j}=s+\alpha\omega x_j+\beta\omega^2 x_j^{-1}$ is invariant under $c_j$ (and $v_{2,0}=d_0, v_{2,1}=d_1$), minimizing over $c_2\dots c_{16}$ yields exact remote support $17 - |\{x \in U : \alpha\omega x^2 + sx + \beta\omega^2 = 0\}|$, which is at least $16$ for $\beta=0$ (degree $1$) and $15$ for $(\alpha,\beta)\neq(0,0)$ (degree $\le 2$). Tightness for completed $4$-cycle recovery holds via all $15$ surviving Site-$1$ shards (rank $21/21$) and $16$ Site-$2$ shards omitting col~$2$ (rank $20/20$).
+\end{proof}
+
+Exhaustive enumeration over all $256$ / $65{,}536$ remote-difference duals certifies these $128$b / $120$b minima ($17$ / $136$ optima). Completed $4$-cycle WAN at Site~$0$ drops to \textbf{$86$ vs.\ $120$b} ($-28.33\%$; $-32.81\%$ vs.\ $128$b; $102$ vs.\ $136$b, $-25.00\%$, including $16$b Site-$1$ delivery) via buffer-isolated joint completion, \textbf{$89$ vs.\ $120$b} ($-25.83\%$) via independent basis-extension, or \textbf{$94$ vs.\ $120$b} ($-21.67\%$) stateless (Remark~\ref{rem:c22}, Table~\ref{tab:comm}), driven by \textbf{$78$ vs.\ $120$b single-target reconstruction} of $(0,0)$ ($32$ Site~$1$ + $46$ Site~$2$; $83$ local; $161$ total; Table~\ref{tab:2d}). On Frobenius--Moore grids, Table~\ref{tab:2d} compares against greedy-elimination heuristic baselines rather than certified full-symbol minima.
+
+\begin{table}[t]
+\centering
+\caption{Single-target $4$-cycle-breaking WAN wire bits/byte on unmodified $\GF(256)[\texttt{0x11d}]$ $T_{3\times n}(1, 1, 2)$~\cite{Kurz2026Grid} vs.\ $1$-global (1g) and $2$-global (2g) full-symbol baselines (exact minima on norm-one $T_{3\times 17}$; greedy baselines on Frobenius--Moore). $^*$WAN-opt ($41$/$80$b; tot-opt gives $43$/$78$b). $^{\dagger}$Tot-weighted run ($73$b WAN-only). Completed $4$-cycle WAN at Site~$0$ on $T_{3\times 17}$: $86$b joint / $89$b indep.\ / $94$b stateless.}
+\label{tab:2d}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Grid (\texttt{0x11d}) & 1g/2g & WAN & Cut (1g/2g) & Tot (2g) \\
+\midrule
+Frob.--M.\ $T_{3\times 8}$ & $56/48$ & $41$ & $26.8/14.6\%$ & $80^*$ ($96$) \\
+Frob.--M.\ $T_{3\times 12}$ & $88/80$ & $69^{\dagger}$ & $21.6/13.8\%$ & $131$ ($160$) \\
+Frob.--M.\ $T_{3\times 16}$ & $120/112$ & $101$ & $15.8/9.8\%$ & $190$ ($224$) \\
+\textbf{Norm-One $T_{3\times 17}$} & $128/120$ & $\mathbf{78}$ & $\mathbf{39.1/35.0\%}$ & $\mathbf{161}$ ($240$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Completed-repair WAN wire bits/byte across communication models (Site-$0$ reconstructor; $+16$b Site-$1$ delivery shown separately).}
+\label{tab:comm}
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Completed Task & Full & Statel. & Indep. & Joint & GW \\
+\midrule
+$T_{3\times 12}(0,1,2)$ $2$-eras. & $176/168$ & $\mathbf{110}$ & $110$ & $110$ & $16$ \\
+$T_{3\times 17}(1,1,2)$ (Site~$0$) & $120$ & $\mathbf{94}$ & $\mathbf{89}$ & $\mathbf{86}$ & $24$ \\
+\;\emph{Incl.\ $16$b Site-$1$ deliv.} & \emph{$136$} & \emph{$110$} & \emph{$105$} & \emph{$\mathbf{102}$} & \emph{$40$} \\
+\;\emph{Single-target ($c_{0,0}$)} & \emph{$120$} & \emph{$\mathbf{78}$} & \emph{$78$} & \emph{$78$} & \emph{$8$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remark}[Buffer-Isolated $86$b Joint \& $89$b Indep.\ $4$-Cycle Completion]
+\label{rem:c22}
+On $T_{3\times 17}(1, 1, 2)$, $78$b is strictly single-target WAN for $c_{0,0}$ at Site~$0$. Recovering $c_{0,1}$ locally costs $0$ WAN bits, while $c_{1,0}, c_{1,1}$ need $c_{2,0}$ (shard~$34$, $3$b sent in Phase~$1$) and $c_{2,1}$ (shard~$35$, $2$b sent). Stateless fresh fetches cost \textbf{$94$b} ($-21.7\%$). Our buffer-isolated C11/NEON verifier (\texttt{bench\_c22\_stateful\_89b.c}) nullifies all $36$ non-local-surviving shard pointers ($34$ remote plus $2$ erased Site-$0$) and SHA-256 verifies two stateful modes ($6/6$ shards, 1T and post-MT on $16~\mathrm{MiB}$):
+\begin{itemize}
+\item \textbf{$86$b joint completion ($78+8$, $-28.33\%$ vs.\ $120$b):} Site-$0$ ($120$b) plus Phase-$1$ WAN ($78$b) has $\F_2$-rank $198$ vs.\ $206$ with $E$, proving $+8$b is the exact minimum extension from the fixed $78$b transcript and $15$ local Site-$0$ symbols (global trace optimality remains open). Three implicit traces ($\Tr(2c_{2,0}),\Tr(2c_{2,1}),\Tr(20c_{2,1})$) plus $\{1,4,8,64\}$ on shards~$34,35$ reach rank $206$.
+\item \textbf{$89$b independent extension ($78+11$, $-25.83\%$):} Retaining only \texttt{wires[34,35]} and fetching $+5$/$+6$ complementary bits avoids full Phase-$1$ state coupling.
+\end{itemize}
+With per-site gateways ($\Lambda_2=0$), $[R_0,R_1,G_1,G_2]$ achieves $8$b single-target (Site~$1$ alone) and $24$b completed $4$-cycle ($H(E\mid S_0)=24$b). Subsequent Site-$0 \to$ Site-$1$ delivery adds $16$b across every column ($102$ vs.\ $136$b, $-25.0\%$).
+\end{remark}
+
+\section{Wide-Stripe $\mathrm{RS}(20, 16)$ and ISA-L Cauchy Tables}
+\label{sec:rs}
+
+Over $\GF(16)$, exhaustive search over all $65{,}536$ normalized $r = 2$ duals certifies optima for $\mathrm{RS}(6,4)$ ($12$b), $\mathrm{RS}(8,6)$ ($18$b), and full-length $\mathrm{RS}(16,14)$ ($45$b, matching the GW bound). For $r \in \{3, 4\}$, Berman-seeded coordinate descent reaches $18$b on $\mathrm{RS}(9,6)$ ($6$b below subspace polynomials) and certifies optimality for full-length $\mathrm{RS}(16,12)$ ($30$b, matching GW).
+
+On unmodified Intel ISA-L Cauchy (\texttt{gf\_gen\_cauchy1\_matrix}, $\GF(256)[\texttt{0x11d}]$, evaluation set $\{0, \dots, n-1\}$~\cite{RS1985,Dinh2022}), wide-stripe $\mathrm{RS}(20, 16)$ ($r = 4$) crosses $U_4 = \{0, \dots, 15\}$. For $a^* = i^* \in U_4$, constraining $2$-linearized polynomials $Q_t(y) = c_{t,0}y + c_{t,1}y^2 + c_{t,2}y^4$ ($24$ bits) to map $U_4$ into a $4$-dim target ($16$ equations), checking $\F_2$-rank $8$ of $\{c_{t,0}\}$, and dividing by $y = x \oplus a^*$ yields degree-$3$ check polynomials $p_t(x) = Q_t(x \oplus a^*)/(x \oplus a^*)$ compressing all $15$ helpers in $U_4$ to $3$--$4$ bits. Subsequent $\GL(8, 2)$ basis-rotated coordinate descent (using $256$-byte span LUTs in C) cuts position~$0$ from $95$ to \textbf{$85$ bits} ($-33.59\%$ vs.\ $128$b naive; profile $[0, 4^{7}, 3, 4^{7}, 6, 6, 7, 7]$) and full-stripe average to \textbf{$87.15$ bits} ($-31.91\%$; all $16$ data shards in $84$--$87$b, avg $85.44$b; $4$ parity shards at $94$b). Table~\ref{tab:rs} lists all six codes beside Dinh et al.~\cite{Dinh2022}, \texttt{vignesh07/rs-repair}~\cite{Vignesh2026}, and a systematicized Vandermonde RS baseline ($G = V V_k^{-1}$ on $\{0, 1, 2, \dots, 2^{n-2}\}$, distinct from ISA-L \texttt{gf\_gen\_rs\_matrix}); Fig.~\ref{fig:bw} visualizes MR-grid and $\mathrm{RS}(20,16)$ gains.
+
+\begin{table}[t]
+\centering
+\caption{Intel ISA-L Cauchy (\texttt{gf\_gen\_cauchy1\_matrix}) all-position trace-repair bits/byte ($\GF(256)[\texttt{0x11d}]$) vs.\ Dinh et al.~\cite{Dinh2022} (worst-node), \texttt{vignesh07/rs-repair}~\cite{Vignesh2026} (\texttt{rs-r}, max/avg), and systematicized Vandermonde RS (SV, pos~$0$). Our single-basis search trails \texttt{rs-r} on $n \le 16$ while tabulating $\mathrm{RS}(20,16)$. $^{\dagger}$Min of Initial CD ($35$b p0) and $\GL(8,2)$ ($36$b p0 / $34.70$b avg).}
+\label{tab:rs}
+\footnotesize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Code & Nv & GW & Dinh & \texttt{rs-r} & \textbf{p0/avg} & Range & SV \\
+\midrule
+$\mathrm{RS}(10,6)$ & $48$ & $15$ & $36$ & $31/30.8$ & $35^{\dagger}/\mathbf{34.60}$ & $33$--$36$ & $38$ \\
+$\mathrm{RS}(12,9)$ & $72$ & $28$ & $52$ & $50/49.3$ & $54/\mathbf{52.75}$ & $51$--$54$ & $58$ \\
+$\mathrm{RS}(14,10)$ & $80$ & $28$ & $62$ & $50/49.4$ & $51/\mathbf{51.57}$ & $51$--$52$ & $74$ \\
+$\mathrm{RS}(14,12)$ & $96$ & $49$ & $80$ & $73/72.3$ & $73/\mathbf{73.50}$ & $73$--$74$ & $79$ \\
+$\mathrm{RS}(16,12)$ & $96$ & $36$ & $60$ & $57/57.0$ & $59/\mathbf{59.44}$ & $58$--$60$ & $87$ \\
+\textbf{$\mathrm{RS}(20,16)$} & $128$ & $52$ & -- & -- & $\mathbf{85/87.15}$ & $84$--$94$ & $114$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.80\textwidth]{figures/fig1_mr_grid_and_rs_bandwidth.pdf}
+\caption{(a) Direct-helper MR-grid WAN wire bits/byte vs.\ drop-$1$ / exact $120$b $2$-global baselines and universal MR-LRC counting lower bound (norm-one $T_{3\times 17}$ $78$b is single-target; completed $4$-cycle WAN at Site~$0$ is $86$b joint / $89$b indep.\ / $94$b stateless, Table~\ref{tab:comm}). (b) All-$20$-position repair profile of wide-stripe $\mathrm{RS}(20,16)$ ISA-L Cauchy showing $U_4 = \{0, \dots, 15\}$ data-shard compression ($84$--$87$b, avg $85.44$b) vs.\ parity shards $16$--$19$ ($94$b; overall avg $87.15$b).}
+\label{fig:bw}
+\end{figure*}
+
+\section{Zero-Waste Split-Slice SIMD Codec}
+\label{sec:simd}
+
+To eliminate scalar bit-packing for arbitrary $b_j \in \{1, \dots, 7\}$, \texttt{bench\_trace\_repair\_simd.c} partitions shards into $512$-byte super-blocks of eight $64$-byte stripes $S[0\dots 7]$ and splits each $b_j$ into power-of-$2$ sub-streams: a $4$-bit slice ($256$B, two stripes/byte), a $2$-bit slice ($128$B, four stripes/byte), and a $1$-bit slice ($64$B, eight stripes/byte). Total wire size is exactly $64 b_j$ bytes ($0$ wasted bits), bit-identical across x86-64 and ARM64. On Zen~5 (\texttt{AVX-512 + GFNI}), pre-shifted $8 \times 8$ \texttt{VGF2P8AFFINEQB} matrices pack and reconstruct directly with zero shifts, masks, or $\GF(256)$ multiplications; on Apple M4~Pro, ARM64 NEON executes the identical layout via \texttt{vqtbl1q\_u8} nibble LUTs with L1D/L2 output tiling ($512~\mathrm{KiB}$ on Zen~5; $16~\mathrm{KiB}$ for $n \le 16$ and $512~\mathrm{KiB}$ for $n \ge 20$ on M4~Pro).
+
+Table~\ref{tab:simd} and Fig.~\ref{fig:simd} report in-memory CPU microbenchmarks on $16~\mathrm{MiB}$ shards (wall-clock mean of $20$ iterations, \texttt{-Wall -Wextra -Werror}, FIPS~180-4 SHA-256 verified on all five SIMD schemes; no NIC tested). We lead with recovered-output $\mathrm{GB/s}$ because packed-input rates scale with wire width. On our $4$-vCPU Zen~5 VM, single-core GFNI recovers $0.68$--$2.31~\mathrm{GB/s}$ output ($13.63$--$18.88~\mathrm{GB/s}$ packed input), reaching $2.54$--$8.02~\mathrm{GB/s}$ output ($51.05$--$67.23~\mathrm{GB/s}$ packed input; $38.92$ / $24.73~\mathrm{GB/s}$ WAN-eq on the two grids) at $4\text{T}$; moving from our initial $95$b scalar prototype ($0.10~\mathrm{GB/s}$ out) to the $85$b GFNI codec ($1.33~\mathrm{GB/s}$ out) gives a $>13\times$ combined codec-and-profile gain. On Apple M4~Pro ($273~\mathrm{GB/s}$ unified memory bandwidth), $10\text{T}$ NEON recovers $5.99$--$24.32~\mathrm{GB/s}$ output ($120.48$--$155.06~\mathrm{GB/s}$ packed input, well within the $273~\mathrm{GB/s}$ subsystem with L2/SLC reuse; $82.34$ / $58.37~\mathrm{GB/s}$ WAN-eq). On identical profiles ($51/59/85/110/78$b), the portable scalar fallback on M4~Pro runs at $0.20, 0.18, 0.09, 0.03, 0.02~\mathrm{GB/s}$ 1T output ($23\times$--$60\times$ slower than 1T NEON). Comparison with conventional full-symbol ISA-L decode and networked cluster evaluation under full local helper disk reads remain future work.
+
+\begin{table*}[t]
+\centering
+\caption{In-memory SIMD reconstruction throughput ($\mathrm{GB/s}$, $16~\mathrm{MiB}$ shards, mean of $20$ iters, CPU microbenchmark, no NIC; helpers read full local shards from disk). Brackets: WAN-eq ($\text{Tot}\times b_{\text{WAN}}/b_{\text{tot}}$). Extraction: $63.14$--$78.43$ ($4\text{T}$ Zen~5 VM), $72.07$--$106.92~\mathrm{GB/s}$ ($10\text{T}$ M4~Pro, $273~\mathrm{GB/s}$ unified RAM). $^*$Times only the $156~\mathrm{MiB}$ single-target wire phase (excluding local in-memory reads of shards $34, 35$ in the post-warmup check); buffer-isolated $4$-cycle completion (\texttt{bench\_c22\_stateful\_89b.c}, $6/6$ SHA-256 1T+post-MT) achieves $8.71~\mathrm{GB/s}$ $4$-shard out / $46.01\;[23.42]$ wire ($86$b joint) and $13.52$ / $72.68\;[37.61]~\mathrm{GB/s}$ ($89$b indep.) on $10\text{T}$ M4~Pro.}
+\label{tab:simd}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Scheme ($16~\mathrm{MiB}$, SHA-256 PASS) & WAN/Tot (MiB) & Zen~5 1T Out/Tot & Zen~5 4T Out/Tot [WAN] & M4 1T Out/Tot & M4 10T Out/Tot [WAN] \\
+\midrule
+$\mathrm{RS}(14,10)$ ($51$b, $-36.25\%$) & $102 / 102$ & $2.31 / 14.72$ & $8.02 / 51.12$ & $5.06 / 32.28$ & $24.32 / 155.06$ \\
+$\mathrm{RS}(16,12)$ ($59$b, $-38.54\%$) & $118 / 118$ & $2.18 / 16.04$ & $7.80 / 57.50$ & $4.29 / 31.64$ & $18.70 / 137.92$ \\
+$\mathrm{RS}(20,16)$ ($85$b, $-33.59\%$) & $170 / 170$ & $1.33 / 14.16$ & $5.82 / 61.80$ & $2.32 / 24.64$ & $12.19 / 129.48$ \\
+$T_{3\times 12}(0,1,2)$ ($110$b, $-37.50\%$) & $220 / 380$ & $0.79 / 18.88$ & $2.83 / 67.23\;[38.92]$ & $1.22 / 29.05$ & $5.99 / 142.22\;[82.34]$ \\
+Norm-One $T_{3\times 17}(1,1,2)$ ($78$b$^*$) & $156 / 322$ & $0.68 / 13.63$ & $2.54 / 51.05\;[24.73]$ & $1.01 / 20.34$ & $5.99 / 120.48\;[58.37]$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig2_simd_split_slice_throughput.pdf}
+\caption{In-memory SIMD total packed decoder input throughput on $16~\mathrm{MiB}$ shards (CPU memory microbenchmark, no NIC tested; helpers read full local shards from disk), with orange diamonds showing WAN-equivalent throughput on the two multi-site grids; recovered-output rates are listed in Table~\ref{tab:simd}.}
+\label{fig:simd}
+\end{figure*}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Zero-migration trace repair extends to characteristic-$2$ multi-site MR grid codes under gateway-free direct-helper transfers and to wide-stripe ISA-L Cauchy arrays. On unmodified norm-one $T_{3\times 17}(1, 1, 2)$, we proved exact $120$b ($2$-global) and $128$b ($1$-global) full-symbol minima and reduced completed $4$-cycle WAN traffic at Site~$0$ to $86$ vs.\ $120$ bits/byte ($-28.3\%$; $102$ vs.\ $136$b, $-25.0\%$, including $16$b Site-$1$ delivery), attaining the exact minimum $+8$b extension of the fixed $78$b Phase-$1$ transcript and $15$ local symbols (rank $198\to 206$), with $89$b independent and $94$b stateless alternatives. On $T_{3\times n}(0, 1, 2)$ MR-LRC grids, we proved pair-rank, counting, and star-gateway bounds and reached $110$ vs.\ $168$ bits on $T_{3\times 12}(0, 1, 2)$ ($-34.5\%$; $110.12$b mean over $66$ pairs). We also tabulated drop-in ISA-L Cauchy $\mathrm{RS}(20, 16)$ ($85$b pos-$0$, $87.15$b average), implemented a zero-waste split-slice SIMD codec, and mechanized Theorem~\ref{thm:rec} and the $\GF(256)$ pairing in pure-kernel Lean~4.20.0.
+
+\clearpage
+\section*{Acknowledgment and AI-Use Disclosure}
+{\sloppy
+Per IEEE ISIT~2027 AI-use policies, Anthropic Claude Fable~5.2, Google Gemini Neon, OpenAI GPT-6.3-Astra, and xAI Grok~4.7 assisted with search tooling and tables (Secs.~\ref{sec:mrgrid}--\ref{sec:rs}), C11 SIMD drafting (Sec.~\ref{sec:simd}), Lean~4 proof engineering (Sec.~\ref{sec:prelims}), auditing, and editing (Secs.~\ref{sec:intro}--\ref{sec:conclusion}). Theorem~\ref{thm:rec} and the $\GF(256)$ pairing are checked in pure-kernel Lean~4.20.0 (\texttt{TraceRepair.lean}: $39$ declarations, $0$ \texttt{sorry}, $0$ \texttt{native\_decide}); MR-grid bounds (Sec.~\ref{sec:mrgrid}) are proved analytically and checked by hand with Python verifiers, and the C11 codecs pass SHA-256 on $16~\mathrm{MiB}$ shards. The human author (James Kurz) takes full responsibility for all content. Artifacts: \url{https://github.com/jameskurz-filecoin/storage-research} (\texttt{bash verifiers/verify\_all.sh}).
+\par}
+
+\raggedbottom
+\renewcommand{\IEEEbibitemsep}{0pt plus 0.4pt}
+\begin{thebibliography}{22}
+
+\bibitem{Dimakis2010}
+A.~G.~Dimakis, P.~B.~Godfrey, Y.~Wu, M.~J.~Wainwright, and K.~Ramchandran, ``Network coding for distributed storage systems,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~56, no.~9, pp.~4539--4551, Sept.\ 2010.
+
+\bibitem{Huang2012}
+C.~Huang \emph{et al.}, ``Erasure coding in Windows Azure Storage,'' in \emph{Proc.\ USENIX ATC}, 2012, pp.~15--26.
+
+\bibitem{SPDC2014}
+K.~Shanmugam, D.~S.~Papailiopoulos, A.~G.~Dimakis, and G.~Caire, ``A repair framework for scalar MDS codes,'' \emph{IEEE J.\ Sel.\ Areas Commun.}, vol.~32, no.~5, pp.~998--1007, May~2014.
+
+\bibitem{GW2017}
+V.~Guruswami and M.~Wootters, ``Repairing Reed--Solomon codes,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~63, no.~9, pp.~5684--5698, Sept.\ 2017.
+
+\bibitem{RS1985}
+R.~M.~Roth and G.~Seroussi, ``On generator matrices of MDS codes,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~31, no.~6, pp.~826--830, Nov.\ 1985.
+
+\bibitem{DM2017}
+H.~Dau and O.~Milenkovic, ``Optimal repair schemes for some families of full-length Reed--Solomon codes,'' in \emph{Proc.\ IEEE ISIT}, 2017, pp.~346--350.
+
+\bibitem{DDKM2018}
+H.~Dau, I.~M.~Duursma, H.~M.~Kiah, and O.~Milenkovic, ``Repairing Reed--Solomon codes with multiple erasures,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~64, no.~10, pp.~6567--6582, Oct.\ 2018.
+
+\bibitem{MBW2019}
+J.~Mardia, B.~Bartan, and M.~Wootters, ``Repairing multiple failures for scalar MDS codes,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~65, no.~5, pp.~2661--2672, May~2019.
+
+\bibitem{TYB2018}
+I.~Tamo, M.~Ye, and A.~Barg, ``The repair problem for Reed--Solomon codes: Optimal repair of single and multiple erasures with almost optimal node size,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~65, no.~5, pp.~2673--2695, May~2019.
+
+\bibitem{LWJ2019}
+W.~Li, Z.~Wang, and H.~Jafarkhani, ``On the sub-packetization size and the repair bandwidth of Reed--Solomon codes,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~65, no.~9, pp.~5484--5502, Sept.\ 2019.
+
+\bibitem{DDKLM2021}
+S.~H.~Dau, T.~X.~Dinh, H.~M.~Kiah, T.~T.~Luong, and O.~Milenkovic, ``Repairing Reed--Solomon codes via subspace polynomials,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~67, no.~10, pp.~6395--6407, Oct.\ 2021.
+
+\bibitem{HPYW2021}
+L.~Holzbaur, S.~Puchinger, E.~Yaakobi, and A.~Wachter-Zeh, ``Partial MDS codes with regeneration,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~67, no.~10, pp.~6425--6441, Oct.\ 2021.
+
+\bibitem{BBDST2022}
+A.~Berman, S.~Buzaglo, A.~Dor, Y.~Shany, and I.~Tamo, ``Repairing Reed--Solomon codes evaluated on subspaces,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~68, no.~10, pp.~6505--6515, Oct.\ 2022.
+
+\bibitem{Dinh2022}
+T.~X.~Dinh \emph{et al.}, ``Practical considerations in repairing Reed--Solomon codes,'' in \emph{Proc.\ IEEE ISIT}, 2022, pp.~2607--2612 (\url{https://github.com/dausonhoang/tracerepair}).
+
+\bibitem{LXZ2024}
+Z.~Liu, J.~Xu, and Z.~Zhang, ``Calculating the I/O cost of linear repair schemes for RS codes evaluated on subspaces via exponential sums,'' \texttt{arXiv:2412.18430}, Dec.\ 2024.
+
+\bibitem{KKK2025}
+W.~Kim, S.~Kruglik, and H.~M.~Kiah, ``Trace repair never loses to classical repair: Exact and explicit helper nodes selection,'' \texttt{arXiv:2509.06492}, Sept.\ 2025.
+
+\bibitem{Vignesh2026}
+\texttt{vignesh07/rs-repair}, ``Lower repair bandwidth for deployed Reed--Solomon codes,'' GitHub, Nov.\ 2026 (unrefereed), \url{https://github.com/vignesh07/rs-repair}.
+
+\bibitem{GHJY2014}
+P.~Gopalan, C.~Huang, B.~Jenkins, and S.~Yekhanin, ``Explicit maximally recoverable codes with locality,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~60, no.~9, pp.~5245--5256, Sept.\ 2014.
+
+\bibitem{Gopalan2017}
+P.~Gopalan \emph{et al.}, ``Maximally recoverable codes for grid-like topologies,'' in \emph{Proc.\ ACM--SIAM SODA}, 2017, pp.~2092--2108.
+
+\bibitem{GGY2020}
+S.~Gopi, V.~Guruswami, and S.~Yekhanin, ``Maximally recoverable LRCs: A field size lower bound and constructions for few heavy parities,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~66, no.~10, pp.~6066--6083, Oct.\ 2020.
+
+\bibitem{BDG2025}
+J.~Brakensiek, M.~Dhar, and S.~Gopi, ``Improved constructions and lower bounds for maximally recoverable grid codes,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.~72, no.~6, pp.~3820--3829, June~2026 (\texttt{arXiv:2509.15013v2}).
+
+\bibitem{Kurz2026Grid}
+J.~Kurz, ``Characteristic-two maximally recoverable grid codes over small fields,'' Version~2, companion manuscript, Dec.\ 2026, doi:10.5281/zenodo.25501121 (v1 doi:10.5281/zenodo.25495425).
+
+\end{thebibliography}
+
+\end{document}

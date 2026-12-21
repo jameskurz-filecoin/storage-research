@@ -1,0 +1,19 @@
+name = "mr_grid"
+version = "0.1.0"
+defaultTargets = ["MRGrid"]
+
+[[lean_lib]]
+name = "MRGrid"
+
+[[lean_lib]]
+name = "StorageConjectures"
+roots = [
+  "StorageConjectures.MRGrid1ACore",
+  "StorageConjectures.MRGridV2Theorems",
+  "StorageConjectures.Brief10Bijection",
+  "StorageConjectures.Brief10MooreBridge",
+  "StorageConjectures.Brief10QuaternaryAndNormOne",
+  "StorageConjectures.Brief10DegreeSensitive",
+  "StorageConjectures.Brief10SublinearH",
+  "StorageConjectures.Moon05EvenWeightFrobenius"
+]

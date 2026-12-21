@@ -1,0 +1,244 @@
+{
+  "schema_version": "1.0",
+  "title": "Exact Multi-Site MR-Grid Minimum Field-Size Atlas (Characteristic 2)",
+  "generated_utc": "2026-12-20T21:10:00Z",
+  "field_convention": {
+    "gf256_poly": "0x11b (x^8 + x^4 + x^3 + x + 1, AES/GFNI native)",
+    "gf65536_poly": "0x1100b (x^16 + x^12 + x^3 + x + 1)"
+  },
+  "prior_art_references": {
+    "GHKSWY17": "Gopalan, Hu, Kopparty, Saraf, Wang, Yekhanin (SODA 2017, arXiv:1605.05412): Grid-like topology regularity (beta_1(E) <= h), cycle-space injectivity, and square-grid super-polynomial lower bound.",
+    "KLR19": "Kane, Lovett, Rao (FOCS 2017 / SICOMP 2019): Exponential char-2 lower bound for square n x n grids via Birkhoff polytope graph.",
+    "BHH13": "Blaum, Hafner, Hetzler (IEEE TIT 2013, arXiv:1205.0997): Partial-MDS (PMDS) and Sector-Disk (SD) array codes for RAID architectures (row local + global parities, no column parities).",
+    "BP13": "Blaum, Plank, Schwartz, Yaakobi (2013-2016): PMDS / SD small-field constructions and GF(256) RAID array extensions.",
+    "KMG21": "Kong, Ma, Ge (J. Alg. Comb. 2021): Field-size bounds for product topologies T_{m x n}(1, b, 0) with h = 0 global parities.",
+    "BDG25": "Brakensiek, Dhar, Gopi (arXiv:2509.15013, Sep 2025 / Feb 2026, IEEE TIT): Thm 11 explicit q = n^{m-1} (n = 2^r, h = 1); Sec III-D odd-char q = n^{1+o(1)} for m = 3, h = 1; Thms 13/16 + Sec III-B/C general-h Gabidulin/BCH O(mn)^{m+h-2}; Thm 22 lower bound Omega(n^{h-1}) for m >= (h-1)^2.",
+    "KSS18_P18": "Kleinberg, Sawin, Speyer (2018) and Pebody (2018): Tricolored sum-free sets in F_2^d have max size 2^{(h_2(1/3)-o(1))d}.",
+    "EB_CAP40": "Edel and Bierbrauer: 40-cap in AG(4, 4).",
+    "BOSE47_SEGRE55": "Bose (1947) and Segre (1955): Hyperovals of size q + 2 in PG(2, q) (even q) and twisted-cubic (q + 1)-arcs in PG(3, q)."
+  },
+  "exact_non_existence_proofs": [
+    {
+      "topology": "T_{3x3}(1,1,2)",
+      "field": "GF(4)",
+      "result": "IMPOSSIBLE",
+      "method": "Lossless GL(2,4)-normalized exhaustive enumeration (0 / 256 candidates survive)",
+      "corollary": "q_min^(2)(3,3,1,1,2) = 8 (EXACT; 36 normalized witnesses in GF(8))"
+    },
+    {
+      "topology": "T_{3x4}(1,1,2)",
+      "field": "GF(8)",
+      "result": "IMPOSSIBLE",
+      "method": "Lossless GL(2,8)-normalized exhaustive enumeration (36 col-2 cands -> 0 / 630 4-col pairs survive)",
+      "corollary": "q_min^(2)(3,4,1,1,2) = 16 and q_min^(2)(4,3,1,1,2) = 16 (EXACT; Norm-One witness exists in GF(16))"
+    },
+    {
+      "topology": "T_{3xn}(1,1,2) general",
+      "field": "any F_q",
+      "result": "LOWER_BOUND",
+      "method": "Disjoint Directions Theorem in PG(1,q): C1+C2+C3a force pairwise disjoint direction sets D_A, D_B, D_C of three n-arcs -> 3*ceil(C(n,2)/floor(n/2)) <= q + 1 (3n-4 <= q for even n, 3n-1 <= q for odd n)",
+      "corollary": "Explicit constant-free linear lower bound valid in ALL characteristics without asymptotic big-O"
+    },
+    {
+      "topology": "T_{3x7}(1,1,1)",
+      "field": "GF(16)",
+      "result": "IMPOSSIBLE",
+      "method": "Exact bijection to TCSF(F_2^4), t(4) = 6 (Lean 4 native_decide in Brief10Bijection.lean)",
+      "corollary": "q_min^(2)(3,n,1,1,1) >= 32 for n >= 7; also q_min^(2)(4,3,1,1,1) = q_min^(2)(4,4,1,1,1) = 16 via t(3) = 2"
+    },
+    {
+      "topology": "T_{3x8}(1,1,1)",
+      "field": "GF(32)",
+      "result": "IMPOSSIBLE",
+      "method": "Exact bijection to TCSF(F_2^5), t(5) = 7 (lossless GL(5,2) SAT/DRAT in data/t5_eq_7_drat_receipt.json)",
+      "corollary": "q_min^(2)(3,n,1,1,1) = 64 EXACT for n in {8, 10, 12, 16}"
+    },
+    {
+      "topology": "T_{3x17}(1,1,1)",
+      "field": "GF(64)",
+      "result": "IMPOSSIBLE",
+      "method": "Exact normalized enumeration t(6) = 16 (verify_t6_eq_16.c)",
+      "corollary": "q_min^(2)(3,20,1,1,1) = q_min^(2)(3,24,1,1,1) = 128 EXACT (verified n=28 witness in GF(128)[0x89])"
+    }
+  ],
+  "families": [
+    {
+      "family": "T_{2 x n}(1, 1, 1)",
+      "m": 2, "a": 1, "b": 1, "h": 1,
+      "classification": "Exact equivalence to [n, n-2, 3]_q MDS codes (distinct labels in F_q); q_min^(2) = 2^ceil(log2(n))",
+      "cells": [
+        {"n": 3,  "q_min_exact": 4,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 3,   "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 4,  "q_min_exact": 4,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 6,   "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 6,  "q_min_exact": 8,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 15,  "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 8,  "q_min_exact": 8,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 28,  "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 10, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 45,  "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 12, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 66,  "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 16, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 120, "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 20, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 190, "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 24, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 276, "fails": 0, "citation": "Classic MDS / GHKSWY17"},
+        {"n": 32, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 496, "fails": 0, "citation": "Classic MDS / GHKSWY17"}
+      ]
+    },
+    {
+      "family": "T_{2 x n}(1, 1, 2)",
+      "m": 2, "a": 1, "b": 1, "h": 2,
+      "classification": "Exact equivalence to affine n-arcs in AG(2, q) (hyperoval size q+2 for even q >= 2); q_min^(2) = min{2^e : 2^e + 2 >= n}",
+      "cells": [
+        {"n": 4,  "q_min_exact": 2,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 4,    "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 6,  "q_min_exact": 4,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 20,   "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 8,  "q_min_exact": 8,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 56,   "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 10, "q_min_exact": 8,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 120,  "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 12, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 220,  "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 16, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 560,  "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 20, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 1140, "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 24, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 2024, "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"},
+        {"n": 32, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 4960, "fails": 0, "citation": "BOSE47_SEGRE55 (affine hyperoval)"}
+      ]
+    },
+    {
+      "family": "T_{2 x n}(1, 1, 3)",
+      "m": 2, "a": 1, "b": 1, "h": 3,
+      "classification": "Exact equivalence to affine n-arcs in AG(3, q) (twisted cubic size q+1 for q >= 4); q_min^(2) = min{2^e : 2^e + 1 >= n}",
+      "cells": [
+        {"n": 6,  "q_min_exact": 8,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 15,    "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"},
+        {"n": 8,  "q_min_exact": 8,  "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 70,    "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"},
+        {"n": 10, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 210,   "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"},
+        {"n": 12, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 495,   "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"},
+        {"n": 16, "q_min_exact": 16, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 1820,  "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"},
+        {"n": 20, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 4845,  "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"},
+        {"n": 24, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 10626, "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"},
+        {"n": 32, "q_min_exact": 32, "fits_gf256": true, "fits_gf65536": true, "status": "KNOWN_EXACT_VERIFIED", "checks": 35960, "fails": 0, "citation": "BOSE47_SEGRE55 (twisted cubic)"}
+      ]
+    },
+    {
+      "family": "T_{3 x n}(1, 1, 1)",
+      "m": 3, "a": 1, "b": 1, "h": 1,
+      "classification": "Exact bijection to TCSF(F_2^d): t(2)=2, t(3)=2, t(4)=6, t(5)=7, t(6)=16 (EXACT); t(7)>=28 (Z_3-symmetric GF(128)[0x89]), t(8)>=40 (EB_CAP40). Asymptotic q^(2) = n^{1.088974+o(1)}.",
+      "cells": [
+        {"n": 3,  "q_min_exact": 16,  "q_verified_ub": 16,  "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 15,    "fails": 0, "bdg25_thm11_q": 16,   "note": "t(3)=2 < 3 proves GF(8) impossible"},
+        {"n": 4,  "q_min_exact": 16,  "q_verified_ub": 16,  "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 42,    "fails": 0, "bdg25_thm11_q": 16,   "note": "t(3)=2 < 4 proves GF(8) impossible"},
+        {"n": 6,  "q_min_exact": 16,  "q_verified_ub": 16,  "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 165,   "fails": 0, "bdg25_thm11_q": 64,   "note": "4x below BDG25 Thm 11"},
+        {"n": 8,  "q_min_exact": 64,  "q_verified_ub": 64,  "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 420,   "fails": 0, "bdg25_thm11_q": 64,   "note": "t(5)=7 < 8 proves GF(32) impossible"},
+        {"n": 10, "q_min_exact": 64,  "q_verified_ub": 64,  "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 855,   "fails": 0, "bdg25_thm11_q": 256,  "note": "4x below BDG25 Thm 11"},
+        {"n": 12, "q_min_exact": 64,  "q_verified_ub": 64,  "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 1518,  "fails": 0, "bdg25_thm11_q": 256,  "note": "4x below BDG25 Thm 11; 1,518/1,518 cycles PASS"},
+        {"n": 16, "q_min_exact": 64,  "q_verified_ub": 64,  "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 3720,  "fails": 0, "bdg25_thm11_q": 256,  "note": "4x below BDG25 Thm 11; t(6)=16 tight"},
+        {"n": 20, "q_min_exact": 128, "q_verified_ub": 128, "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 7410,  "fails": 0, "bdg25_thm11_q": 1024, "note": "t(6)=16 < 20 proves GF(64) impossible; verified n=28 witness in GF(128)[0x89]"},
+        {"n": 24, "q_min_exact": 128, "q_verified_ub": 128, "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 12972, "fails": 0, "bdg25_thm11_q": 1024, "note": "t(6)=16 < 24 proves GF(64) impossible; t(7)>=28 Z_3-symmetric witness in GF(128)[0x89] (20,790 cycles; 12,972 on n=24 prefix) settles 128* EXACT"},
+        {"n": 32, "q_min_lb": 128,    "q_verified_ub": 256, "fits_gf256": true, "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 31248, "fails": 0, "bdg25_thm11_q": 1024, "note": "EB_CAP40 gives GF(256) up to n=40 (61,620/61,620 cycles PASS)"}
+      ]
+    },
+    {
+      "family": "T_{3 x n}(1, 1, 2)",
+      "m": 3, "a": 1, "b": 1, "h": 2,
+      "classification": "Norm-One family n = 2^{2t}+1 in GF(2^{4t}) (GF(16):5, GF(256):17, GF(4096):65, GF(65536):257) + Frobenius-squared in GF(64) (n=8) + exact exhaustive non-existence proofs for (3x3,GF(4)) and (3x4,GF(8)).",
+      "cells": [
+        {"n": 3,  "q_min_exact": 8,  "q_verified_ub": 8,    "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 39,      "fails": 0, "note": "GF(4) proven impossible (0/256); 39 total cores (15 rank-1 + 24 rank-2), 36 normalized sols in GF(8)"},
+        {"n": 4,  "q_min_exact": 16, "q_verified_ub": 16,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 490,     "witness_width": 5, "fails": 0, "note": "GF(8) proven impossible (0/630); Norm-One verified through n=5 in GF(16) (490 rank-2 cores at n=5)"},
+        {"n": 6,  "q_min_exact": 32, "q_verified_ub": 32,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 1410,    "fails": 0, "note": "4n-6=18 > 16 proves GF(16) impossible; non-Moore M=[[0,1],[1,1]] companion witness verified in GF(32)[0x25] (165 rank-1 + 1,245 rank-2 cores) settles 32* EXACT"},
+        {"n": 8,  "q_min_exact": 64, "q_verified_ub": 64,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 5404,    "fails": 0, "artifact": "verifiers/mr_grid/gf32_h2_exclusion/edges5.drat.gz + independent.json + q64_affine_n8.json", "note": "DRAT + clique census proves n_max(GF(32))=6 < 8; explicit GF(64) witness passes all 5,404 cores (420 rank-1 + 4,984 rank-2) settling 64* EXACT"},
+        {"n": 10, "q_min_lb": 64,    "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 14760,   "fails": 0, "note": "Norm-One GF(256)[0x11b] verified through n=17 (14,760 total cores at n=10: 855 rank-1 + 13,905 rank-2); monotonicity shift rules out GF(32)"},
+        {"n": 12, "q_min_lb": 64,    "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 31416,   "fails": 0, "note": "Norm-One GF(256)[0x11b] & Frobenius-squared GF(256); 31,416/31,416 rank-2 cores (32,934 total) PASS"},
+        {"n": 16, "q_min_lb": 64,    "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 110160,  "fails": 0, "note": "Norm-One GF(256)[0x11b] verified through n=17 (142,936 rank-2 / 147,424 total cores PASS)"},
+        {"n": 20, "q_min_lb": 64,    "q_verified_ub": 4096, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 2046496, "witness_width": 32, "fails": 0, "note": "Restriction of Norm-One GF(4096)[0x1053] (U=65) & GF(65536)[0x1100b] (U=257) verified through n=32"},
+        {"n": 24, "q_min_lb": 128,   "q_verified_ub": 4096, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 2046496, "witness_width": 32, "fails": 0, "note": "Disjoint Directions LB q>=68; restriction of Norm-One verified through n=32 in GF(4096) & GF(65536)"},
+        {"n": 32, "q_min_lb": 128,   "q_verified_ub": 4096, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 2046496, "fails": 0, "note": "Disjoint Directions LB q>=92; Norm-One verified in GF(4096) & GF(65536)"}
+      ]
+    },
+    {
+      "family": "T_{3 x n}(1, 1, 3)",
+      "m": 3, "a": 1, "b": 1, "h": 3,
+      "classification": "Moore Tower (Lambda, Lambda^2, Lambda^4) 5-family XOR theorem (Sidon ceiling 3*C(n,2) <= q-1) + Quaternary encoding (D(3,3)=3 -> q = N^3 for N=4^r).",
+      "cells": [
+        {"n": 4,  "q_min_lb": 16,  "q_verified_ub": 64,    "fits_gf256": true,  "fits_gf65536": true,  "status": "NEW_VERIFIED_GF256",  "checks": 63,      "fails": 0, "note": "Moore tower verified in GF(64) and GF(256)[0x11b]"},
+        {"n": 6,  "q_min_lb": 32,  "q_verified_ub": 256,   "fits_gf256": true,  "fits_gf65536": true,  "status": "NEW_VERIFIED_GF256",  "checks": 840,     "fails": 0, "note": "Moore tower verified in GF(256)[0x11b] (all 840 5-family XOR + brute-force 23,760 size-11 GE)"},
+        {"n": 8,  "q_min_lb": 64,  "q_verified_ub": 1024,  "fits_gf256": false, "fits_gf65536": true,  "status": "NEW_VERIFIED_GF65536","checks": 5250,    "fails": 0, "note": "Moore tower verified in GF(1024) (0 fails)"},
+        {"n": 10, "q_min_lb": 64,  "q_verified_ub": 2048,  "fits_gf256": false, "fits_gf65536": true,  "status": "NEW_VERIFIED_GF65536","checks": 20385,   "fails": 0, "note": "Moore tower verified in GF(2048) (0 fails)"},
+        {"n": 12, "q_min_lb": 128, "q_verified_ub": 4096,  "fits_gf256": false, "fits_gf65536": true,  "status": "NEW_VERIFIED_GF65536","checks": 59433,   "fails": 0, "note": "Moore tower verified in GF(4096) (0 fails)"},
+        {"n": 16, "q_min_lb": 128, "q_verified_ub": 4096,  "fits_gf256": false, "fits_gf65536": true,  "status": "NEW_VERIFIED_GF65536","checks": 304020,  "fails": 0, "note": "Quaternary family gives GF(4096); Moore tower verified in GF(65536) (304,020/304,020 PASS)"},
+        {"n": 20, "q_min_lb": 256, "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true,  "status": "NEW_VERIFIED_GF65536","checks": 1039395, "fails": 0, "note": "Moore tower verified in GF(65536) (1,039,395/1,039,395 PASS)"},
+        {"n": 24, "q_min_lb": 256, "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true,  "status": "NEW_VERIFIED_GF65536","checks": 2786358, "fails": 0, "note": "Moore tower verified in GF(65536) (2,786,358/2,786,358 PASS)"},
+        {"n": 32, "q_min_lb": 512, "q_verified_ub": null,  "analytic_ub": 32768, "fits_gf256": false, "fits_gf65536": false, "status": "OPEN_UB_ONLY",        "checks": 0,       "fails": 0, "note": "Analytic-only cell: binary-BCH Thm gives N^3 = 32^3 = 32768 (quaternary gives 2^18); no computationally checked witness at <= GF(65536) yet"}
+      ]
+    },
+    {
+      "family": "T_{4 x n}(1, 1, 1)",
+      "m": 4, "a": 1, "b": 1, "h": 1,
+      "classification": "Explicit char-2 family (0, j, 2^r j, (2^r+1)j) gives q = n^2 for n = 2^r (beating BDG25 Thm 11's q = n^3 by a full factor of n).",
+      "cells": [
+        {"n": 3,  "q_min_exact": 16, "q_verified_ub": 16,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 42,      "fails": 0, "bdg25_thm11_q": 64,    "note": "Transpose of T_{3x4}(1,1,1); t(3)=2 proves GF(8) impossible"},
+        {"n": 4,  "q_min_exact": 16, "q_verified_ub": 16,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 204,     "fails": 0, "bdg25_thm11_q": 64,    "note": "GF(8) impossible (contains 4x3); (0,j,4j,5j) verified in GF(16)"},
+        {"n": 6,  "q_min_lb": 32,    "q_verified_ub": 64,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 6552,    "witness_width": 8, "fails": 0, "bdg25_thm11_q": 512,   "note": "Restriction of (0,j,8j,9j) verified through n=8 in GF(64) (1,650 simple cycles at n=6); GF(32) Gibbs search min_z=4"},
+        {"n": 8,  "q_min_exact": 64, "q_min_lb": 64, "q_verified_ub": 64, "fits_gf256": true, "fits_gf65536": true, "status": "NEW_EXACT_MIN", "checks": 6552, "fails": 0, "bdg25_thm11_q": 512, "note": "Contains T_{3x8} -> t(5)=7 < 8 proves GF(32) impossible; q_min = 64 EXACT"},
+        {"n": 10, "q_min_lb": 64,    "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 145200,  "witness_width": 16, "fails": 0, "bdg25_thm11_q": 4096,  "note": "Restriction of (0,j,16j,17j) verified through n=16 in GF(256); GF(128) Gibbs search min_z=4"},
+        {"n": 12, "q_min_lb": 64,    "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 145200,  "witness_width": 16, "fails": 0, "bdg25_thm11_q": 4096,  "note": "Restriction of verified n=16 witness in GF(256) (16x below BDG25 Thm 11)"},
+        {"n": 16, "q_min_lb": 64,    "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 145200,  "fails": 0, "bdg25_thm11_q": 4096,  "note": "16x below BDG25 Thm 11 (4,096); 145,200/145,200 cycles PASS"},
+        {"n": 20, "q_min_lb": 128,   "q_verified_ub": 1024, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 2711136, "witness_width": 32, "fails": 0, "bdg25_thm11_q": 32768, "note": "Restriction of (0,j,32j,33j) verified through n=32 in GF(1024) (32x below BDG25 Thm 11)"},
+        {"n": 24, "q_min_lb": 128,   "q_verified_ub": 1024, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 2711136, "witness_width": 32, "fails": 0, "bdg25_thm11_q": 32768, "note": "Restriction of (0,j,32j,33j) verified through n=32 in GF(1024)"},
+        {"n": 32, "q_min_lb": 128,   "q_verified_ub": 1024, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 2711136, "fails": 0, "bdg25_thm11_q": 32768, "note": "2,711,136/2,711,136 cycles PASS in GF(1024) (32x below BDG25 Thm 11)"}
+      ]
+    },
+    {
+      "family": "T_{4 x n}(1, 1, 2)",
+      "m": 4, "a": 1, "b": 1, "h": 2,
+      "classification": "Frobenius-squared Eulerian beta_1<=2 reduction for 4-site 2-global-parity grids + direct full-matrix GE verification.",
+      "cells": [
+        {"n": 3,  "q_min_exact": 16, "q_verified_ub": 16,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 490,   "fails": 0, "note": "Transpose of T_{3x4}(1,1,2); GF(8) proven impossible"},
+        {"n": 4,  "q_min_lb": 16,    "q_verified_ub": 64,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 9552,  "fails": 0, "note": "ALL 9,552 recoverable size-9 patterns verified via direct full-matrix GE in GF(64)[0x43]"},
+        {"n": 6,  "q_min_lb": 32,    "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 50000, "fails": 0, "note": "ALL 7,680 Eulerian beta_1<=2 cons + 50,000 direct full-matrix GE checks PASS in GF(256)[0x11b]"},
+        {"n": 8,  "q_min_lb": 32,    "q_verified_ub": 512,  "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 54180, "fails": 0, "note": "ALL 54,180 Eulerian beta_1<=2 cons PASS in GF(512)"}
+      ]
+    },
+    {
+      "family": "T_{4 x n}(2, 1, 1)",
+      "m": 4, "a": 2, "b": 1, "h": 1,
+      "classification": "2-site-tolerant 4-site grid (MDS column alphas={1,2,3,4}, 1 row XOR, 1 global parity); 100% exact minimal circuit verification (4*C(n,2) + 24*C(n,3) circuits).",
+      "cells": [
+        {"n": 4,  "q_min_lb": 4,   "q_heuristic_lb": 16,  "q_verified_ub": 16,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 120,    "fails": 0, "note": "Verified in GF(16)[0x13] (120/120 circuits PASS); heuristic Gibbs search did not find a GF(8) witness (min_z=6); exactness open"},
+        {"n": 6,  "q_min_lb": 4,   "q_heuristic_lb": 64,  "q_verified_ub": 64,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 540,    "fails": 0, "note": "Verified in GF(64)[0x43] (540/540 circuits PASS); heuristic Gibbs search did not find a GF(32) witness (min_z=1); exactness open"},
+        {"n": 8,  "q_min_lb": 4,   "q_heuristic_lb": 64,  "q_verified_ub": 64,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 1456,   "fails": 0, "note": "Verified in GF(64)[0x43] (1,456/1,456 circuits PASS); lower bound unproved, exactness open"},
+        {"n": 10, "q_min_lb": 4,   "q_heuristic_lb": 64,  "q_verified_ub": 64,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 3060,   "fails": 0, "note": "Verified in GF(64)[0x43] (3,060/3,060 circuits PASS); lower bound unproved, exactness open"},
+        {"n": 12, "q_min_lb": 4,   "q_heuristic_lb": 128, "q_verified_ub": 128,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 5544,   "fails": 0, "note": "Verified in GF(128)[0x89] and GF(256)[0x11b] (5,544/5,544 circuits PASS); lower bound unproved, exactness open"},
+        {"n": 16, "q_min_lb": 4,   "q_heuristic_lb": 128, "q_verified_ub": 256,  "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 13920,  "fails": 0, "note": "Verified in GF(256)[0x11b] (13,920/13,920 circuits PASS); exactness open"},
+        {"n": 20, "q_min_lb": 4,   "q_heuristic_lb": 256, "q_verified_ub": 512,  "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 28120,  "fails": 0, "note": "Verified in GF(512)[0x211] (28,120/28,120 circuits PASS); exactness open"},
+        {"n": 24, "q_min_lb": 4,   "q_heuristic_lb": 256, "q_verified_ub": 1024, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 49680,  "fails": 0, "note": "Verified in GF(1024)[0x409] (49,680/49,680 circuits PASS); exactness open"},
+        {"n": 32, "q_min_lb": 4,   "q_heuristic_lb": 256, "q_verified_ub": 2048, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 121024, "fails": 0, "note": "Verified in GF(2048)[0x805] and GF(65536)[0x1100b] (121,024/121,024 circuits PASS); exactness open"}
+      ]
+    },
+    {
+      "family": "T_{5 x n}(1, 1, 1)",
+      "m": 5, "a": 1, "b": 1, "h": 1,
+      "classification": "Structured 5-row extension of (0, j, 2^r j, (2^r+1)j); beats BDG25 Thm 11's q = n^4 across all operator widths.",
+      "cells": [
+        {"n": 3,  "q_min_exact": 16, "q_verified_ub": 16,    "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_EXACT_MIN",       "checks": 90,       "fails": 0, "bdg25_thm11_q": 256,     "note": "Transpose of T_{3x5}(1,1,1); t(3)=2 proves GF(8) impossible"},
+        {"n": 4,  "q_min_lb": 16,    "q_verified_ub": 64,    "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 660,      "fails": 0, "bdg25_thm11_q": 256,     "note": "660/660 cycles PASS in GF(64)"},
+        {"n": 6,  "q_min_lb": 32,    "q_verified_ub": 256,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 15390,    "fails": 0, "bdg25_thm11_q": 4096,    "note": "15,390/15,390 cycles PASS in GF(256)"},
+        {"n": 8,  "q_min_lb": 64,    "q_verified_ub": 512,   "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 109480,   "fails": 0, "bdg25_thm11_q": 4096,    "note": "109,480/109,480 cycles PASS in GF(512) (8x below BDG25 Thm 11)"},
+        {"n": 10, "q_min_lb": 64,    "q_verified_ub": 1024,  "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 446130,   "fails": 0, "bdg25_thm11_q": 65536,   "note": "Prefix of verified T_{5x12}(1,1,1)/GF(1024) (64x below BDG25 Thm 11)"},
+        {"n": 12, "q_min_lb": 64,    "q_verified_ub": 1024,  "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 1332540,  "fails": 0, "bdg25_thm11_q": 65536,   "note": "1,332,540/1,332,540 cycles PASS in GF(1024) (64x below BDG25 Thm 11)"},
+        {"n": 16, "q_min_lb": 64,    "q_verified_ub": 4096,  "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 6979920,  "fails": 0, "bdg25_thm11_q": 65536,   "note": "6,979,920/6,979,920 cycles PASS in GF(4096) (16x below BDG25 Thm 11)"},
+        {"n": 20, "q_min_lb": 128,   "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 24140260, "fails": 0, "bdg25_thm11_q": 1048576, "note": "24,140,260/24,140,260 cycles PASS in GF(65536) (16x below BDG25 Thm 11)"},
+        {"n": 24, "q_min_lb": 128,   "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 65155320, "fails": 0, "bdg25_thm11_q": 1048576, "note": "65,155,320/65,155,320 cycles PASS in GF(65536) (16x below BDG25 Thm 11)"}
+      ]
+    },
+    {
+      "family": "T_{5 x n}(2, 1, 1)",
+      "m": 5, "a": 2, "b": 1, "h": 1,
+      "classification": "2-site-tolerant 5-site enterprise grid (MDS column alphas={1..5}, 1 row XOR, 1 global parity); 100% exact minimal circuit verification.",
+      "cells": [
+        {"n": 4,  "q_min_lb": 8,     "q_heuristic_lb": 128,  "q_verified_ub": 128,   "fits_gf256": true,  "fits_gf65536": true, "status": "NEW_VERIFIED_GF256",  "checks": 2940,    "fails": 0, "note": "Verified in GF(128)[0x89] and GF(256)[0x11b] (2,940/2,940 circuits PASS); lower bound unproved, exactness open"},
+        {"n": 6,  "q_min_lb": 8,     "q_heuristic_lb": 512,  "q_verified_ub": 1024,  "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 34950,   "fails": 0, "note": "Verified in GF(1024)[0x409] (34,950/34,950 circuits PASS); exactness open"},
+        {"n": 8,  "q_min_lb": 8,     "q_heuristic_lb": 8192, "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 154840,  "fails": 0, "note": "Verified in GF(65536)[0x1100b] (154,840/154,840 circuits PASS); exactness open"},
+        {"n": 10, "q_min_lb": 8,     "q_heuristic_lb": 8192, "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 454050,  "fails": 0, "note": "Verified in GF(65536)[0x1100b] (454,050/454,050 circuits PASS); exactness open"},
+        {"n": 12, "q_min_lb": 8,     "q_heuristic_lb": 8192, "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 1056660, "fails": 0, "note": "Verified in GF(65536)[0x1100b] (1,056,660/1,056,660 circuits PASS); exactness open"},
+        {"n": 16, "q_min_lb": 8,     "q_heuristic_lb": 8192, "q_verified_ub": 65536, "fits_gf256": false, "fits_gf65536": true, "status": "NEW_VERIFIED_GF65536","checks": 3831600, "fails": 0, "note": "Verified in GF(65536)[0x1100b] (3,831,600/3,831,600 circuits PASS); exactness open"}
+      ]
+    }
+  ],
+  "summary_counts": {
+    "total_operator_cells_mapped": 94,
+    "exact_min_char2_settled": 45,
+    "verified_gf256_byte_aligned": 66,
+    "verified_gf65536_word_aligned_additional": 27,
+    "open_above_gf65536": 1
+  }
+}

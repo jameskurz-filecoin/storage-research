@@ -1,0 +1,1551 @@
+{
+  "description": "Paper 2: Buffer-isolated 86b Joint & 89b Independent C11/SIMD + Exact Baselines + All n<16 Pairs",
+  "field": "GF(2^8)",
+  "polynomial": "0x11d",
+  "knockout_2a_live_joint_86b": {
+    "source_file": "verifiers/trace_repair/bench_c22_stateful_89b.c",
+    "compile_flags": "-O3 -march=native -Wall -Wextra -Werror -std=c11 -pthread",
+    "host_cpu": "Apple M4 Pro",
+    "backend": "ARM64 NEON (vqtbl1q_u8 Split-Slice)",
+    "shard_mib": 16,
+    "iters": 20,
+    "mt_threads": 10,
+    "erased_helper_widths": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "erased_helper_widths_zero": true,
+    "rank_site0": 120,
+    "rank_p1_s0_plus_78b": 198,
+    "rank_p1_plus_e4": 206,
+    "exact_necessary_min_ext_bits": 8,
+    "rank_86b": 206,
+    "rank_86b_plus_e4": 206,
+    "rank_86b_plus_34_35": 206,
+    "phase1_wan_bits": 78,
+    "phase1_site1_bits": 32,
+    "phase1_site2_bits": 46,
+    "phase1_local_bits": 83,
+    "phase2_complementary_wan_bits": 8,
+    "shard34_retained_impl_ext": [
+      3,
+      1,
+      4
+    ],
+    "shard35_retained_impl_ext": [
+      2,
+      2,
+      4
+    ],
+    "shard34_ext_betas": [
+      1,
+      4,
+      8,
+      64
+    ],
+    "shard35_ext_betas": [
+      1,
+      4,
+      8,
+      64
+    ],
+    "total_completed_4cycle_wan_bits": 86,
+    "total_completed_4cycle_wan_mib": 172.0,
+    "savings_vs_120b_2glob_pct": 28.33,
+    "savings_vs_128b_1glob_pct": 32.81,
+    "airgap_null_non_site0_shards": 36,
+    "airgapped_reconstructor": true,
+    "all_6_sha256_pass": true,
+    "post_mt_sha256_verified": true,
+    "sha256_prefixes": {
+      "(0,0) [shard 0 ]": "55e863b64ce731f0",
+      "(0,1) [shard 1 ]": "6824d14a4a2d8b9c",
+      "(1,0) [shard 17]": "d906d65f99fe067b",
+      "(1,1) [shard 18]": "642d3afdfed1fcd5",
+      "(2,0) [shard 34]": "3fad18b80c33b94a",
+      "(2,1) [shard 35]": "1f7127b3925df4e9"
+    },
+    "helper_ext_1t_gbs": 30.36,
+    "helper_ext_4t_gbs": 99.04,
+    "helper_ext_10t_gbs": 106.92,
+    "phase2_joint_rec_1t_gbs": 1.91,
+    "phase2_joint_rec_10t_gbs": 10.39,
+    "full_4cycle_1t": {
+      "recovered_4shard_out_gbs": 1.65,
+      "wire_ingest_gbs": 8.72,
+      "wan_equiv_gbs": 4.44,
+      "total_in_incl_local_xor_gbs": 14.9,
+      "latency_ms": 40.664
+    },
+    "full_4cycle_4t": {
+      "recovered_4shard_out_gbs": 5.96,
+      "wire_ingest_gbs": 31.49,
+      "wan_equiv_gbs": 16.03,
+      "total_in_incl_local_xor_gbs": 53.86,
+      "latency_ms": 11.254
+    },
+    "full_4cycle_10t": {
+      "recovered_4shard_out_gbs": 8.71,
+      "wire_ingest_gbs": 46.01,
+      "wan_equiv_gbs": 23.42,
+      "total_in_incl_local_xor_gbs": 78.69,
+      "latency_ms": 7.702
+    }
+  },
+  "knockout_2a_live_stateful_89b": {
+    "source_file": "verifiers/trace_repair/bench_c22_stateful_89b.c",
+    "compile_flags": "-O3 -march=native -Wall -Wextra -Werror -std=c11 -pthread",
+    "host_cpu": "Apple M4 Pro",
+    "backend": "ARM64 NEON (vqtbl1q_u8 Split-Slice)",
+    "shard_mib": 16,
+    "iters": 20,
+    "mt_threads": 10,
+    "erased_helper_widths": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "erased_helper_widths_zero": true,
+    "phase1_wan_bits": 78,
+    "phase1_site1_bits": 32,
+    "phase1_site2_bits": 46,
+    "phase1_local_bits": 83,
+    "phase2_complementary_wan_bits": 11,
+    "shard34_retained_plus_ext": [
+      3,
+      5
+    ],
+    "shard35_retained_plus_ext": [
+      2,
+      6
+    ],
+    "total_completed_4cycle_wan_bits": 89,
+    "total_completed_4cycle_wan_mib": 178.0,
+    "savings_vs_120b_2glob_pct": 25.83,
+    "savings_vs_128b_1glob_pct": 30.47,
+    "airgap_null_non_site0_shards": 36,
+    "airgapped_reconstructor": true,
+    "all_6_sha256_pass": true,
+    "post_mt_sha256_verified": true,
+    "sha256_prefixes": {
+      "(0,0) [shard 0 ]": "55e863b64ce731f0",
+      "(0,1) [shard 1 ]": "6824d14a4a2d8b9c",
+      "(1,0) [shard 17]": "d906d65f99fe067b",
+      "(1,1) [shard 18]": "642d3afdfed1fcd5",
+      "(2,0) [shard 34]": "3fad18b80c33b94a",
+      "(2,1) [shard 35]": "1f7127b3925df4e9"
+    },
+    "helper_ext_1t_gbs": 30.11,
+    "helper_ext_4t_gbs": 98.23,
+    "helper_ext_10t_gbs": 106.14,
+    "phase2_base_ext_1t_gbs": 22.28,
+    "phase2_base_ext_10t_gbs": 129.78,
+    "full_4cycle_1t": {
+      "recovered_4shard_out_gbs": 2.74,
+      "wire_ingest_gbs": 14.71,
+      "wan_equiv_gbs": 7.61,
+      "total_in_incl_local_xor_gbs": 24.98,
+      "latency_ms": 24.519
+    },
+    "full_4cycle_4t": {
+      "recovered_4shard_out_gbs": 9.49,
+      "wire_ingest_gbs": 51.03,
+      "wan_equiv_gbs": 26.4,
+      "total_in_incl_local_xor_gbs": 86.62,
+      "latency_ms": 7.069
+    },
+    "full_4cycle_10t": {
+      "recovered_4shard_out_gbs": 13.52,
+      "wire_ingest_gbs": 72.68,
+      "wan_equiv_gbs": 37.61,
+      "total_in_incl_local_xor_gbs": 123.39,
+      "latency_ms": 4.963
+    }
+  },
+  "knockout_2b_exact_baselines": {
+    "c22_norm_one_t3x17": {
+      "grid": "C22 Norm-One T_{3x17}(1,1,2)",
+      "erased_4cycle": [
+        0,
+        1,
+        17,
+        18
+      ],
+      "target": 0,
+      "algebraic_proof_summary": "Every dual codeword isolating (0,0) has invariant column difference d_j = v_{1,j} + v_{2,j} = s + alpha*omega*x_j + beta*omega^2*x_j^{-1} across all 17 columns j=0..16 (with v_{1,0}=v_{1,1}=0 => v_{2,0}=d_0, v_{2,1}=d_1). Minimizing over free column parities c_2..c_{16} gives exact remote support 17 - #{x in U : alpha*omega*x^2 + s*x + beta*omega^2 = 0}. For 1-global (beta=0, alpha!=0), degree-1 polynomial has <=1 root => >=16 symbols (128b). For 2-global ((alpha,beta)!=(0,0)), degree-<=2 polynomial has <=2 roots => >=15 symbols (120b).",
+      "remote_diff_free_dim_1glob": 1,
+      "remote_diff_free_dim_2glob": 2,
+      "exhaustive_space_size_1glob": 256,
+      "exhaustive_space_size_2glob": 65536,
+      "exact_min_1glob_symbols": 16,
+      "exact_min_1glob_wan_bits": 128,
+      "min_1glob_achieving_count": 17,
+      "min_1glob_witness_zero_cols": [
+        1
+      ],
+      "completed_4cycle_1glob_16sym_rank_verified": true,
+      "exact_min_2glob_symbols": 15,
+      "exact_min_2glob_wan_bits": 120,
+      "min_2glob_achieving_count": 136,
+      "min_2glob_witness_zero_cols": [
+        1,
+        8
+      ],
+      "completed_4cycle_2glob_15sym_rank_verified": true,
+      "certifies_128b_1glob_global_min": true,
+      "certifies_120b_2glob_global_min": true,
+      "in_site_gateway_exact_min": {
+        "r0_r1_g1_g2_rank_on_erased4": 4,
+        "site2_support_zero_on_r0_r1_g1_g2": true,
+        "single_target_c00_gateway_min_bits": 8,
+        "completed_4cycle_gateway_min_bits": 24,
+        "note": "Since Lambda_2=(0,0), [R0,R1,G1,G2] has rank 4 on E with 0 Site-2 support, so Site 1 alone supplies an 8-bit linear aggregate recovering c_{0,0} (and 24 bits recovers all 4 erased shards, matching H(E|Site-0)=24b)."
+      },
+      "joint_86b_binary_rank_cert": {
+        "erased_helper_widths_zero": true,
+        "phase1_wan_bits": 78,
+        "rank_site0_local": 120,
+        "rank_site0_plus_p1_wan": 198,
+        "rank_p1_plus_erased4": 206,
+        "necessary_min_ext_bits_for_p1": 8,
+        "phase2_ext_betas_shard34": [
+          1,
+          4,
+          8,
+          64
+        ],
+        "phase2_ext_betas_shard35": [
+          1,
+          4,
+          8,
+          64
+        ],
+        "phase2_ext_wan_bits": 8,
+        "total_joint_wan_bits": 86,
+        "rank_after_86b_ext": 206,
+        "rank_86b_plus_erased4": 206,
+        "rank_86b_plus_shards_34_35": 206,
+        "joint_4cycle_fully_determined": true
+      }
+    },
+    "mrlrc_t3xn_exact_full_symbol_baselines": {
+      "T_{3x6}(0,1,2)": {
+        "n": 6,
+        "drop1_symbols": 10,
+        "drop1_bits": 80,
+        "exact_min_remote_symbols": 9,
+        "exact_min_remote_bits": 72,
+        "max_remote_zeros_in_single_dual": 3
+      },
+      "T_{3x8}(0,1,2)": {
+        "n": 8,
+        "drop1_symbols": 14,
+        "drop1_bits": 112,
+        "exact_min_remote_symbols": 13,
+        "exact_min_remote_bits": 104,
+        "max_remote_zeros_in_single_dual": 3
+      },
+      "T_{3x12}(0,1,2)": {
+        "n": 12,
+        "drop1_symbols": 22,
+        "drop1_bits": 176,
+        "exact_min_remote_symbols": 21,
+        "exact_min_remote_bits": 168,
+        "max_remote_zeros_in_single_dual": 3
+      },
+      "T_{3x16}(0,1,2)": {
+        "n": 16,
+        "drop1_symbols": 30,
+        "drop1_bits": 240,
+        "exact_min_remote_symbols": 29,
+        "exact_min_remote_bits": 232,
+        "max_remote_zeros_in_single_dual": 3
+      }
+    }
+  },
+  "knockout_2b_mrlrc_all_same_site_pairs": {
+    "T_{3x6}(0,1,2)": {
+      "n": 6,
+      "num_pairs": 15,
+      "pairs_verified_bit_exact": 15,
+      "drop1_wan_bits": 80,
+      "raw_wan_bits": 96,
+      "counting_lb_bits": 24,
+      "analytical_12nm1_bits": 60,
+      "pair_0_1_wan_bits": 49,
+      "min_wan_bits": 49,
+      "mean_wan_bits": 49.27,
+      "max_wan_bits": 50,
+      "min_savings_vs_drop1_pct": 37.5,
+      "mean_savings_vs_drop1_pct": 38.42,
+      "max_savings_vs_drop1_pct": 38.75,
+      "wan_histogram": {
+        "49": 11,
+        "50": 4
+      },
+      "elapsed_sec": 9.13,
+      "per_pair": [
+        {
+          "pair": [
+            0,
+            1
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            2
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            3
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "wan_bits": 50,
+          "site1_bits": 19,
+          "site2_bits": 31,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            5
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            2
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            3
+          ],
+          "wan_bits": 50,
+          "site1_bits": 19,
+          "site2_bits": 31,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            4
+          ],
+          "wan_bits": 50,
+          "site1_bits": 19,
+          "site2_bits": 31,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            5
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            3
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            4
+          ],
+          "wan_bits": 50,
+          "site1_bits": 19,
+          "site2_bits": 31,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            5
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            4
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            5
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            5
+          ],
+          "wan_bits": 49,
+          "site1_bits": 19,
+          "site2_bits": 30,
+          "local_bits": 32,
+          "verified": true
+        }
+      ]
+    },
+    "T_{3x8}(0,1,2)": {
+      "n": 8,
+      "num_pairs": 28,
+      "pairs_verified_bit_exact": 28,
+      "drop1_wan_bits": 112,
+      "raw_wan_bits": 128,
+      "counting_lb_bits": 40,
+      "analytical_12nm1_bits": 84,
+      "pair_0_1_wan_bits": 70,
+      "min_wan_bits": 70,
+      "mean_wan_bits": 70.25,
+      "max_wan_bits": 71,
+      "min_savings_vs_drop1_pct": 36.61,
+      "mean_savings_vs_drop1_pct": 37.28,
+      "max_savings_vs_drop1_pct": 37.5,
+      "wan_histogram": {
+        "70": 21,
+        "71": 7
+      },
+      "elapsed_sec": 25.36,
+      "per_pair": [
+        {
+          "pair": [
+            0,
+            1
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            2
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            3
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            5
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            6
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            7
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            2
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            3
+          ],
+          "wan_bits": 71,
+          "site1_bits": 27,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            4
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            5
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            6
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            7
+          ],
+          "wan_bits": 71,
+          "site1_bits": 27,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            3
+          ],
+          "wan_bits": 71,
+          "site1_bits": 27,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            4
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            5
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            6
+          ],
+          "wan_bits": 71,
+          "site1_bits": 27,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            7
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            4
+          ],
+          "wan_bits": 71,
+          "site1_bits": 27,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            5
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            6
+          ],
+          "wan_bits": 71,
+          "site1_bits": 27,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            7
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            5
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            6
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            7
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            6
+          ],
+          "wan_bits": 71,
+          "site1_bits": 27,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            7
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        },
+        {
+          "pair": [
+            6,
+            7
+          ],
+          "wan_bits": 70,
+          "site1_bits": 26,
+          "site2_bits": 44,
+          "local_bits": 48,
+          "verified": true
+        }
+      ]
+    },
+    "T_{3x12}(0,1,2)": {
+      "n": 12,
+      "num_pairs": 66,
+      "pairs_verified_bit_exact": 66,
+      "drop1_wan_bits": 176,
+      "raw_wan_bits": 192,
+      "counting_lb_bits": 72,
+      "analytical_12nm1_bits": 132,
+      "pair_0_1_wan_bits": 110,
+      "min_wan_bits": 110,
+      "mean_wan_bits": 110.12,
+      "max_wan_bits": 111,
+      "min_savings_vs_drop1_pct": 36.93,
+      "mean_savings_vs_drop1_pct": 37.43,
+      "max_savings_vs_drop1_pct": 37.5,
+      "wan_histogram": {
+        "110": 58,
+        "111": 8
+      },
+      "elapsed_sec": 143.09,
+      "per_pair": [
+        {
+          "pair": [
+            0,
+            1
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            2
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            3
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            5
+          ],
+          "wan_bits": 110,
+          "site1_bits": 70,
+          "site2_bits": 40,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            6
+          ],
+          "wan_bits": 110,
+          "site1_bits": 70,
+          "site2_bits": 40,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            7
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            8
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            0,
+            11
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            2
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            3
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            4
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            5
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            6
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            7
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            8
+          ],
+          "wan_bits": 110,
+          "site1_bits": 70,
+          "site2_bits": 40,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            1,
+            11
+          ],
+          "wan_bits": 110,
+          "site1_bits": 70,
+          "site2_bits": 40,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            3
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            4
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            5
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            6
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            7
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            8
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            2,
+            11
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            4
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            5
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            6
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            7
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            8
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            3,
+            11
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            5
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            6
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            7
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            8
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            4,
+            11
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            6
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            7
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            8
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 70,
+          "site2_bits": 40,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            5,
+            11
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            6,
+            7
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            6,
+            8
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            6,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            6,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            6,
+            11
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            7,
+            8
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            7,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            7,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            7,
+            11
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            8,
+            9
+          ],
+          "wan_bits": 110,
+          "site1_bits": 70,
+          "site2_bits": 40,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            8,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            8,
+            11
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            9,
+            10
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            9,
+            11
+          ],
+          "wan_bits": 111,
+          "site1_bits": 41,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        },
+        {
+          "pair": [
+            10,
+            11
+          ],
+          "wan_bits": 110,
+          "site1_bits": 40,
+          "site2_bits": 70,
+          "local_bits": 80,
+          "verified": true
+        }
+      ]
+    },
+    "T_{3x16}(0,1,2)": {
+      "n": 16,
+      "num_pairs": 120,
+      "pairs_verified_bit_exact": 120,
+      "min_wan_bits": 154,
+      "mean_wan_bits": 154.0,
+      "max_wan_bits": 154,
+      "drop1_wan_bits": 240,
+      "exact_min_full_symbol_wan_bits": 232,
+      "note": "Exact pair-invariance at 154 WAN bits across all 120 pairs certified by the 2-transitive affine group AGL(1, GF(16)) + explicit 120/120 bit-exact transport check (proves pair invariance of the achieved 154b scheme without claiming global trace optimality)."
+    }
+  },
+  "total_elapsed_sec": 202.36
+}

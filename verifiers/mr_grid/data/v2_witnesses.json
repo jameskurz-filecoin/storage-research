@@ -1,0 +1,95 @@
+{
+  "description": "Permanent verified v2 computational witnesses for Paper 1 (Maximally Recoverable Grid Codes): t(7)>=28 record, cycle-bisection tensor row sets (m=4,6,8), non-Moore M-companion T_{3x6}(1,1,2)/GF(32), odd-char rank-1 T_{4x6}(1,1,1)/F_257, and odd-prime T_{3x5}(1,1,2)/F_29.",
+  "T_3x28_h1_GF128": {
+    "m": 3,
+    "n": 28,
+    "h": 1,
+    "d": 7,
+    "q": 128,
+    "poly": "0x89",
+    "expected_cycles": 20790,
+    "construction": "Z_3-symmetric TCSF on F_4^3 x F_2 with 4-class hyperplane split (1, 9, 9, 9); certifies t(7) >= 28 and settles T_{3x24}(1,1,1) = GF(128)* exact",
+    "rows": [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 89, 110, 119, 27, 45, 54, 21, 42, 63, 84, 104, 124, 70, 75, 77, 81, 98, 115, 92, 100, 120, 22, 43, 61, 88, 108, 116],
+      [0, 125, 86, 107, 65, 66, 67, 93, 102, 123, 53, 26, 47, 12, 4, 8, 109, 118, 91, 37, 58, 31, 73, 78, 71, 85, 106, 127]
+    ]
+  },
+  "cycle_bisection_tensor_h1": {
+    "U4_k2": {
+      "m": 4,
+      "k": 2,
+      "row_vectors": [0, 1, 2, 3],
+      "expected_row_cycles": 13,
+      "field_exponent": "q = N^2 (beats BDG n^3)"
+    },
+    "U6_k3": {
+      "m": 6,
+      "k": 3,
+      "row_vectors": [0, 1, 2, 3, 4, 5],
+      "expected_row_cycles": 212,
+      "field_exponent": "q = N^3 (beats BDG n^5)"
+    },
+    "U8_k4": {
+      "m": 8,
+      "k": 4,
+      "row_vectors": [0, 1, 2, 3, 4, 5, 8, 9],
+      "expected_row_cycles": 8046,
+      "field_exponent": "q = N^4 (beats BDG n^7)"
+    }
+  },
+  "T_3x6_h2_GF32_companion": {
+    "m": 3,
+    "n": 6,
+    "h": 2,
+    "d": 5,
+    "q": 32,
+    "poly": "0x25",
+    "expected_1cycles": 165,
+    "expected_2cores": 1245,
+    "construction": "Non-Moore M=[[0,1],[1,1]] companion 6-arc with |S_0|=7 (3|S_0|=21/33), beating sqrt(32)=5.66 and settling T_{3x6}(1,1,2) = GF(32)* exact",
+    "layers": [
+      [
+        [0, 1, 11, 10, 5, 14],
+        [0, 0, 16, 16, 22, 6],
+        [0, 0, 0, 0, 0, 0]
+      ],
+      [
+        [0, 0, 16, 16, 22, 6],
+        [0, 1, 27, 26, 19, 8],
+        [0, 0, 0, 0, 0, 0]
+      ]
+    ]
+  },
+  "T_4x6_h1_F257_rank1": {
+    "m": 4,
+    "n": 6,
+    "h": 1,
+    "p": 257,
+    "expected_cycles": 1650,
+    "construction": "Odd-characteristic rank-1 outer product M_{i,j} = R_i * X_j mod 257",
+    "R": [0, 4, 8, 9],
+    "X": [0, 1, 3, 10, 24, 73]
+  },
+  "T_3x5_h2_F29": {
+    "m": 3,
+    "n": 5,
+    "h": 2,
+    "p": 29,
+    "expected_1cycles": 90,
+    "expected_2cores": 490,
+    "construction": "Odd-prime h=2 witness over F_29 with row0 = B, row1 = -C mod 29, row2 = 0 (pair differences B, C, and A = B + C mod 29)",
+    "B": [
+      [0, 1, 3, 12, 20],
+      [0, 0, 1, 2, 6]
+    ],
+    "C": [
+      [0, 0, 5, 15, 18],
+      [0, 1, 2, 14, 21]
+    ],
+    "A_mod_29": [
+      [0, 1, 8, 27, 9],
+      [0, 1, 3, 16, 27]
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+# Compiled C/C++ binaries and object files
+*.o
+*.obj
+*.out
+*.exe
+*.dylib
+*.so
+*.a
+verifiers/mr_grid/verify_v2_breakthroughs
+verifiers/mr_grid/verify_t6_eq_16
+verifiers/mr_grid/verify_table2_witnesses
+verifiers/mr_grid/verify_c22_quaternary_and_norm_one
+verifiers/mr_grid/gf32_h2_exclusion/census
+verifiers/mr_grid/gf32_h2_exclusion/independent
+verifiers/trace_repair/bench_trace_repair_simd
+verifiers/trace_repair/bench_c22_stateful_89b
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.nav
+*.snm
+*.synctex.gz
+*.toc
+*.xdv
+
+# Logs (keep the tracked Lean axiom check log in lean/trace_repair_v420/)
+*.log
+!lean/trace_repair_v420/lean_trace_repair.log
+
+# Lean 4 Lake build cache
+.lake/
+lake-packages/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.venv/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*~
+*.swp

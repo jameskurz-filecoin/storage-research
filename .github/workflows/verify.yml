@@ -1,0 +1,19 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify-standard:
+    name: Standard Verification (Linux x86-64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run standard verification suite (native)
+        run: bash verifiers/verify_all.sh
+
+      - name: Run portable verification check (no -march=native)
+        run: bash verifiers/verify_all.sh --portable

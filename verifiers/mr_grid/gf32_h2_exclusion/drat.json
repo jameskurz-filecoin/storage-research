@@ -1,0 +1,50 @@
+[
+  {
+    "field": 8,
+    "target": 4,
+    "base": 2,
+    "clique": 2,
+    "branches": 1,
+    "candidates": 36,
+    "edges": 0,
+    "kept": 36,
+    "clauses": 470,
+    "variables": 84,
+    "graph_sha256": "8f29301f647dcae4e4806023f26060380c71996fecdd789e4a618ebdd30664aa",
+    "cnf_sha256": "da76a4f5cf21df2f27ad4d9cafbe43af43e29363c830352bd1bc23850b4f8863",
+    "drat_sha256": "0f549861fc359a1f8bf603428d18e3ba224c6e85507f94e3a3cbb35ced113e50",
+    "verified": true
+  },
+  {
+    "field": 16,
+    "target": 6,
+    "base": 2,
+    "clique": 4,
+    "branches": 1,
+    "candidates": 10560,
+    "edges": 1704,
+    "kept": 2964,
+    "clauses": 160060,
+    "variables": 11904,
+    "graph_sha256": "9e7a3279c5016b7938987f23a0267f42a4d9557bd1350df628929cee3e4c3d04",
+    "cnf_sha256": "8adeddfcaa130bb83e415c68f9bcc9c997877639fd8dfa8034989ff5b3c68b28",
+    "drat_sha256": "3ad3ba8cf8b7a5ad35c88365f4599ebe876206cc25798a1ca70e05c5abfd4fca",
+    "verified": true
+  },
+  {
+    "field": 32,
+    "target": 7,
+    "base": 3,
+    "clique": 4,
+    "branches": 2670,
+    "candidates": 5173727,
+    "edges": 54311,
+    "kept": 104603,
+    "clauses": 7740626,
+    "variables": 418480,
+    "graph_sha256": "691c8932cb36e7c01f0969c0ccc4a16f72b50c5356c5461e1f8ce346111bb982",
+    "cnf_sha256": "aeb0579bb46e64b0e30f46e88b8125584ee281017ab7f6b917d3d8fbde1d84ef",
+    "drat_sha256": "0511dd3b358f6fb55c0f23114f3582499cb0afd476bf9dac202d79c085e447a7",
+    "verified": true
+  }
+]

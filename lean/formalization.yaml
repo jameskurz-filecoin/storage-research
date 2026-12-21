@@ -1,0 +1,199 @@
+# Machine-readable Lean 4 formalization manifest for storage-research
+# Records exact declaration counts, verification tiers, and proof boundaries.
+
+schema_version: 1
+repository: https://github.com/jameskurz-filecoin/storage-research
+summary:
+  total_modules: 9
+  pure_kernel_modules: 8
+  reflective_native_decide_modules: 1
+  total_public_theorems: 164
+  total_theorems_including_private: 286
+  total_sorry: 0
+  total_custom_axioms: 0
+  total_native_decide: 9
+  mathlib_dependency: false
+
+projects:
+  - id: mr_grid_v437
+    path: lean/mr_grid_v437
+    lean_toolchain: leanprover/lean4:v4.37.1
+    build_command: "cd lean/mr_grid_v437 && lake build"
+    checker_command: "cd lean/mr_grid_v437 && lake env leanchecker StorageConjectures"
+    modules:
+      - path: lean/mr_grid_v437/StorageConjectures/MRGrid1ACore.lean
+        namespace: StorageConjectures.MRGrid1A
+        preprints: ["001a"]
+        lines: 998
+        public_theorems: 34
+        private_theorems: 15
+        total_theorems: 49
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "001a Lemma 3.1 (Digit-Lifting Lemma): base-B Horner/power-sum equivalence and integer induction showing all digits of a D-valued solution of F(x)=0 are constant"
+          - "001a Theorem 2 (selected steps: Path-vs-Cycle Degree Drop and Newton Finite-Difference Contradiction mod p^s): falling-factorial divisibility, integer binomial identities, and vanishing of iterated forward differences"
+          - "001a Proposition A.1: maximal-arc algebraic obstruction and cubic bound"
+        analytic_or_external_steps:
+          - "Behrend-type R-solution-free dense set construction and prime-gap selection (analytic in 001a)"
+          - "Embedding of grid cycle constraints into (Z/p^s Z)[F_p^d] and asymptotic parameter tuning for arbitrary m (analytic in 001a)"
+          - "Concrete odd-characteristic witnesses over F_257 and F_29 (checked by C full-matrix GE in verifiers/mr_grid/verify_grid_constructions.c)"
+
+      - path: lean/mr_grid_v437/StorageConjectures/MRGridV2Theorems.lean
+        namespace: StorageConjectures.MRGridV2
+        preprints: ["001a", "001b"]
+        lines: 2659
+        public_theorems: 42
+        private_theorems: 43
+        total_theorems: 85
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "001a Theorem A.1 (Second-Moment Cauchy-Schwarz Algebraic Core for unrestricted T_{3xn}(1,1,2)): discrete Cauchy-Schwarz and shifted-quartic inequalities (q=4096 => n<=566, q=1024 => n<=194, q=256 => n<=66, q=128 => n<=39)"
+          - "001b Theorem 2 (Cycle-Bisection Tensor Theorem, fixed m=4,6,8): F_2-linear functional crossing sufficiency and kernel verification of U_4, U_6, U_8 zero-cycle absence"
+          - "001b Theorem 4 (even-h component): pigeonhole/packing implication assuming explicit Function.Injective Phi hypotheses for even h in {2, 4, 6}"
+          - "001b Remark 3.1: algebraic implication from assumed additive-energy inequalities yielding t(7) <= 34 and t(8) <= 66"
+        analytic_or_external_steps:
+          - "Combinatorial derivation of the second-moment multiplicity inequality from incidence geometry (analytic in 001a)"
+          - "Combinatorial injectivity of the XOR-support map Phi in 001b Theorem 4 and additive-energy inequalities in 001b Remark 3.1 (analytic in 001b)"
+          - "Recursive general-m >= 9 cycle-bisection exponent formula (analytic in 001b)"
+          - "Constructive t(7) >= 28 witness and full H_E GE cycle checks (checked in verifiers/mr_grid/verify_grid_constructions.c)"
+
+      - path: lean/mr_grid_v437/StorageConjectures/Brief10Bijection.lean
+        namespace: StorageConjectures.Brief10
+        preprints: ["001b"]
+        lines: 389
+        public_theorems: 11
+        private_theorems: 3
+        total_theorems: 14
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 9
+        verification_tier: reflective_native_decide
+        paper_claims_covered:
+          - "001b Theorem 1 (symbolic equivalence): T_{3xn}(1,1,1) over GF(2^d) <-> TCSF(F_2^d) and translation invariance (pure kernel, 0 native_decide)"
+          - "001b Section 3: Boolean search evaluation of canReachF2_4 for t(4) = 6 (native_decide; search completeness relative to the TCSF definition is established separately in 001b)"
+          - "Small-field witnesses T_{3x12}/GF(64), T_{3x16}/GF(64), T_{3x40}/GF(256), T_{4x16}/GF(256), T_{3x12}(1,1,2)/GF(256) under 0x11d and 0x11b, plus field-representation rigidity negative witness (native_decide)"
+        analytic_or_external_steps:
+          - "Asymptotic exponent n^{1/H_2(1/3)+o(1)} via Kleinberg-Sawin-Speyer and Pebody (analytic in 001b)"
+          - "Analytic proof of t(4) = 6 and completeness of canReachF2_4 relative to the TCSF definition (analytic in 001b)"
+          - "Independent full-matrix C GE re-verification of witnesses without native_decide (verifiers/mr_grid/verify_saved_witnesses.c)"
+
+      - path: lean/mr_grid_v437/StorageConjectures/Brief10MooreBridge.lean
+        namespace: StorageConjectures.Brief10MooreBridge
+        preprints: ["001b"]
+        lines: 344
+        public_theorems: 2
+        private_theorems: 19
+        total_theorems: 21
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "001b Lemma 2.1 (Arbitrary-h Moore-tower rank bridge): F_2-linear independence implies R-linear independence of (g_k, g_k^2, ..., g_k^{2^{h-1}}) over any Char2Domain R"
+          - "Unique erasure recovery from binary Eulerian cycle-space nonvanishing"
+        analytic_or_external_steps:
+          - "Total unimodularity of the bipartite grid parity-check matrix spanning the cycle space (standard result cited in 001b)"
+
+      - path: lean/mr_grid_v437/StorageConjectures/Brief10QuaternaryAndNormOne.lean
+        namespace: StorageConjectures.Brief10QuaternaryAndNormOne
+        preprints: ["001b"]
+        lines: 354
+        public_theorems: 7
+        private_theorems: 16
+        total_theorems: 23
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "001b Theorem 3: quaternary F_4 Frobenius moment closure (4-divisible moments redundant) and dimension bound D_4(h) = (h+1) - floor((h+1)/4) <= (3/4)h + O(1)"
+          - "001b Theorem 5: norm-one 4-column theta-graph nonsingularity over any Char2Domain"
+          - "001b Theorem 4 (h=2 pigeonhole step): given an injective map Fin n x Fin n -> Fin q, proves n * n <= q"
+        analytic_or_external_steps:
+          - "Injectivity of (i, j) -> a_i + b_j in binary-Frobenius Moore-tower T_{3xn}(1,1,2) codes (analytic in 001b)"
+          - "Complete rank-2 core case enumeration for T_{3x(sqrt(q)+1)}(1,1,2) and 4|d parity criterion (analytic in 001b; checked for q=16, 256, 4096, 65536 in C)"
+          - "Exhaustive 256^4 non-extendability of T_{3x17}(1,1,2)/GF(256) (checked in verifiers/mr_grid/verify_grid_constructions.c)"
+
+      - path: lean/mr_grid_v437/StorageConjectures/Brief10DegreeSensitive.lean
+        namespace: StorageConjectures.Brief10DegreeSensitive
+        preprints: ["001b"]
+        lines: 383
+        public_theorems: 11
+        private_theorems: 12
+        total_theorems: 23
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "001b Appendix A (Theorem A.1): characteristic-2 cubic Sidon and 3-column Vandermonde elimination"
+          - "Eulerian degree-4 cycle-rank classification for h in {2, 3, 4, 6}"
+          - "K_{2,5} non-Eulerian resolution and K_{2,6} breaking point at h = 5"
+        analytic_or_external_steps:
+          - "Full m-row degree-sensitive construction packaging and empirical C verification for T_{3x16}(1,1,6)/GF(2^{20}) (verifiers/mr_grid/verify_m3_h6_N5.c and data/m3_h6_N5_receipt.json)"
+
+      - path: lean/mr_grid_v437/StorageConjectures/Brief10SublinearH.lean
+        namespace: StorageConjectures.Brief10SublinearH
+        preprints: ["001b"]
+        lines: 89
+        public_theorems: 5
+        private_theorems: 0
+        total_theorems: 5
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "001b Appendix A: general-m Eulerian pigeonhole minimum row degree bound"
+          - "Improved linear exponent (slope 5/6) D_3(h) = 2 + floor((h-1)/2) + floor((h-1)/3) vs. BDG (h+1)"
+        analytic_or_external_steps:
+          - "Parity-check column realization over GF(2^{D_3(h) * log2 N}) (analytic in 001b)"
+
+      - path: lean/mr_grid_v437/StorageConjectures/Moon05EvenWeightFrobenius.lean
+        namespace: StorageConjectures.Moon05
+        preprints: ["001b"]
+        lines: 322
+        public_theorems: 13
+        private_theorems: 14
+        total_theorems: 27
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "001b Appendix B (Theorem B.1): even-weight Frobenius fixed-field moment closure and Vandermonde detection/recovery"
+          - "001b Proposition B.2 (double-counting step): double-counting implication 4n - 6 <= q under assumed chord-total, hexagon-total, and direction-capacity hypotheses"
+        analytic_or_external_steps:
+          - "Geometric derivation of the direction-capacity and chord/hexagon total hypotheses from 2-core classification (analytic in 001b)"
+          - "SAT/DRAT and 20.66M-vertex 4-clique census excluding 7-column T_{3x7}(1,1,2)/GF(32) (and hence n=8) in verifiers/mr_grid/gf32_h2_exclusion/"
+
+  - id: trace_repair_v420
+    path: lean/trace_repair_v420
+    lean_toolchain: leanprover/lean4:v4.20.0
+    build_command: "cd lean/trace_repair_v420 && lean TraceRepair.lean"
+    recorded_axiom_log: lean/trace_repair_v420/lean_trace_repair.log
+    modules:
+      - path: lean/trace_repair_v420/TraceRepair.lean
+        namespace: TraceRepair
+        preprints: ["001c"]
+        lines: 478
+        public_theorems: 39
+        private_theorems: 0
+        total_theorems: 39
+        sorry_count: 0
+        custom_axiom_count: 0
+        native_decide_count: 0
+        verification_tier: pure_kernel
+        paper_claims_covered:
+          - "7 substantive recovery and GF(256) field theorems matching 001c Section 2 / Table 9: dual-basis recovery over F_2^m (dual_basis_exact_recovery), linear trace-repair reconstruction (trace_repair_exact_recovery), subspace-compressed helper exactness and end-to-end compressed trace repair, and concrete GF(256)[0x11d] trace nondegeneracy and standard dual-basis biorthogonality"
+          - "Arithmetic helper lemmas: mr_grid_remote_pair_rank_bound (arithmetic consequence m <= b1 + b2 of an assumed cardinality inequality 2^m <= 2^{b1} * 2^{b2}) and numerical bandwidth comparison inequalities assuming given bandwidth formulas"
+        analytic_or_external_steps:
+          - "MR-grid injectivity argument for the pair-rank lower bound, MR-grid counting and gateway lower bounds, and general RS/MR-LRC repair scheme constructions (analytic in 001c Section 3)"
+          - "Exhaustive full-symbol remote-support minima (120b 2-global, 128b 1-global), gateway minima (8b/24b), and +8b extension optimality rank 198->206 (checked in verifiers/trace_repair/verify_exact_baselines_and_pairs.py)"
+          - "Buffer-isolated 86b/89b completed 4-cycle and 5-scheme split-slice AVX-512 GFNI / ARM64 NEON SHA-256 bit-exact codecs (verifiers/trace_repair/bench_trace_repair_simd.c and bench_c22_stateful_89b.c)"
