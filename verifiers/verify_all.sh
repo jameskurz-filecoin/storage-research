@@ -187,14 +187,14 @@ fi
 echo ""
 echo "[2/8] Compiling and running verify_saved_witnesses.c (10 saved JSON witnesses, full H_E GE + negative controls)..."
 SW_BIN="${TMP_DIR}/verify_saved_witnesses"
-"${CC_BIN}" -std=c99 -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_saved_witnesses.c" -o "${SW_BIN}"
+"${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_saved_witnesses.c" -o "${SW_BIN}"
 "${SW_BIN}" "${MR_DIR}"
 PASSED_ITEMS+=("Stage 2: verify_saved_witnesses.c (10 saved witnesses + rigidity/perturbation controls)")
 
 echo ""
 echo "[3/8] Compiling and running verify_t6_eq_16.c (exhaustive t(4)=6, t(5)=7, t(6)=16 + archived t(5) DRAT receipt check)..."
 T6_BIN="${TMP_DIR}/verify_t6_eq_16"
-"${CC_BIN}" -std=c99 -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_t6_eq_16.c" -o "${T6_BIN}"
+"${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_t6_eq_16.c" -o "${T6_BIN}"
 "${T6_BIN}" > "${TMP_DIR}/t6_live.json"
 python3 - "${MR_DIR}" "${TMP_DIR}/t6_live.json" <<'PYEOF'
 import json
@@ -233,13 +233,13 @@ PASSED_ITEMS+=("Stage 3: verify_t6_eq_16.c (exhaustive t(4)=6, t(5)=7, t(6)=16 +
 echo ""
 echo "[4/8] Compiling and running verify_quaternary_and_norm_one.c (Norm-One 142,936x2 cores + 1M quaternary + 4M extremal)..."
 QN_BIN="${TMP_DIR}/verify_quaternary_and_norm_one"
-if "${CC_BIN}" -std=c11 -O3 -fopenmp -Wall -Wextra -Werror "${MR_DIR}/verify_quaternary_and_norm_one.c" -o "${QN_BIN}" 2>"${TMP_DIR}/omp_err.log"; then
+if "${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 -fopenmp -Wall -Wextra -Werror "${MR_DIR}/verify_quaternary_and_norm_one.c" -o "${QN_BIN}" 2>"${TMP_DIR}/omp_err.log"; then
   echo "  Compiled with native OpenMP."
 else
   echo "  OpenMP unavailable ($(head -n 1 "${TMP_DIR}/omp_err.log")); falling back to single-thread stub."
   mkdir -p "${TMP_DIR}/omp_stub"
   printf 'static inline int omp_get_max_threads(void) { return 1; }\n' > "${TMP_DIR}/omp_stub/omp.h"
-  "${CC_BIN}" -std=c11 -O3 -I"${TMP_DIR}/omp_stub" -Wno-unknown-pragmas -Wall -Wextra -Werror "${MR_DIR}/verify_quaternary_and_norm_one.c" -o "${QN_BIN}"
+  "${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 -I"${TMP_DIR}/omp_stub" -Wno-unknown-pragmas -Wall -Wextra -Werror "${MR_DIR}/verify_quaternary_and_norm_one.c" -o "${QN_BIN}"
 fi
 "${QN_BIN}" > "${TMP_DIR}/qn_live.json"
 python3 - "${TMP_DIR}/qn_live.json" <<'PYEOF'
@@ -263,7 +263,7 @@ PASSED_ITEMS+=("Stage 4: verify_quaternary_and_norm_one.c (Norm-One + Quaternary
 echo ""
 echo "[5/8] Compiling and running verify_grid_constructions.c, verify_m3_h6_N5.c, and Atlas C99 GF(256) codec..."
 GC_BIN="${TMP_DIR}/verify_grid_constructions"
-"${CC_BIN}" -std=c99 -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_grid_constructions.c" -o "${GC_BIN}"
+"${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_grid_constructions.c" -o "${GC_BIN}"
 "${GC_BIN}" "${MR_DIR}" > "${TMP_DIR}/gc_live.json"
 python3 - "${MR_DIR}" "${TMP_DIR}/gc_live.json" <<'PYEOF'
 import json, sys
@@ -293,11 +293,11 @@ print(f"  PASS grid constructions live C verifier ({live['wall_s']}s): t(7)>=28 
 PYEOF
 
 H6_BIN="${TMP_DIR}/verify_m3_h6_N5"
-if "${CC_BIN}" -std=c11 -O3 -fopenmp -Wall -Wextra -Werror "${MR_DIR}/verify_m3_h6_N5.c" -o "${H6_BIN}" 2>"${TMP_DIR}/h6_omp_err.log"; then
+if "${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 -fopenmp -Wall -Wextra -Werror "${MR_DIR}/verify_m3_h6_N5.c" -o "${H6_BIN}" 2>"${TMP_DIR}/h6_omp_err.log"; then
   :
 else
   echo "  OpenMP unavailable for verify_m3_h6_N5.c ($(head -n 1 "${TMP_DIR}/h6_omp_err.log")); building single-threaded."
-  "${CC_BIN}" -std=c11 -O3 -Wno-unknown-pragmas -Wall -Wextra -Werror "${MR_DIR}/verify_m3_h6_N5.c" -o "${H6_BIN}"
+  "${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 -Wno-unknown-pragmas -Wall -Wextra -Werror "${MR_DIR}/verify_m3_h6_N5.c" -o "${H6_BIN}"
 fi
 "${H6_BIN}" > "${TMP_DIR}/h6_live.json"
 python3 - "${TMP_DIR}/h6_live.json" <<'PYEOF'
@@ -315,8 +315,8 @@ print(f"  PASS verify_m3_h6_N5.c ({d['wall_s']}s): 29,096,784 Eulerian supports 
 PYEOF
 
 CODEC_BIN="${TMP_DIR}/test_and_bench_codec"
-"${CC_BIN}" -std=c99 -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -pthread -Wall -Wextra -Werror \
-  "${MR_DIR}/atlas/mr_grid_gf256_codec.c" "${MR_DIR}/atlas/test_and_bench_codec.c" -o "${CODEC_BIN}"
+"${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -pthread -Wall -Wextra -Werror \
+  "${MR_DIR}/atlas/mr_grid_gf256_codec.c" "${MR_DIR}/atlas/test_and_bench_codec.c" -o "${CODEC_BIN}" -lm
 if [[ "${FULL_MODE}" -eq 1 ]]; then
   "${CODEC_BIN}" "${SIMD_THREADS}" | tee "${TMP_DIR}/codec_out.txt"
 else
@@ -324,8 +324,8 @@ else
 fi
 ATLAS_BACKEND="$(awk -F': | \\|' '/Active SIMD Backend:/ {print $2; exit}' "${TMP_DIR}/codec_out.txt")"
 
-"${CC_BIN}" -std=c99 -O2 -Wall -Wextra "${MR_DIR}/atlas/atlas_search.c" -o "${TMP_DIR}/atlas_search"
-"${CC_BIN}" -std=c99 -O2 -Wall -Wextra "${MR_DIR}/atlas/atlas_precision.c" -o "${TMP_DIR}/atlas_precision"
+"${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O2 -Wall -Wextra "${MR_DIR}/atlas/atlas_search.c" -o "${TMP_DIR}/atlas_search" -lm
+"${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O2 -Wall -Wextra "${MR_DIR}/atlas/atlas_precision.c" -o "${TMP_DIR}/atlas_precision" -lm
 echo "  PASS atlas_search.c and atlas_precision.c compiled cleanly (-std=c99 -O2 -Wall -Wextra)."
 
 python3 - "${MR_DIR}/atlas/mr_grid_field_atlas_receipt.json" "${TMP_DIR}/codec_out.txt" <<'PYEOF'
@@ -537,8 +537,8 @@ PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_exact_baselines_and_pair
 echo ""
 echo "[8/8] Compiling and running Trace Repair SHA-256 SIMD verifiers (5 schemes + buffer-isolated 86b/89b 4-cycle)..."
 SIMD_BIN="${TMP_DIR}/bench_trace_repair_simd"
-"${CC_BIN}" -std=c11 -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
-  "${TR_DIR}/bench_trace_repair_simd.c" -o "${SIMD_BIN}"
+"${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
+  "${TR_DIR}/bench_trace_repair_simd.c" -o "${SIMD_BIN}" -lm
 if [[ "${FULL_MODE}" -eq 1 ]]; then
   "${SIMD_BIN}" 16 20 "${SIMD_THREADS}" | tee "${TMP_DIR}/simd_out.txt"
 else
@@ -547,8 +547,8 @@ fi
 SIMD1_BACKEND="$(awk -F': | \\|' '/Backend:/ {print $2; exit}' "${TMP_DIR}/simd_out.txt" || echo "unknown")"
 
 B89_BIN="${TMP_DIR}/bench_c22_stateful_89b"
-"${CC_BIN}" -std=c11 -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
-  "${TR_DIR}/bench_c22_stateful_89b.c" -o "${B89_BIN}"
+"${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
+  "${TR_DIR}/bench_c22_stateful_89b.c" -o "${B89_BIN}" -lm
 if [[ "${FULL_MODE}" -eq 1 ]]; then
   "${B89_BIN}" 16 20 "${SIMD_THREADS}" | tee "${TMP_DIR}/b89_out.txt"
 else
