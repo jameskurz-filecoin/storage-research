@@ -29,19 +29,15 @@ REPO_ROOT = FIG_DIR.parents[2]
 
 
 def find_data_dir() -> Path:
-    candidates = [
-        REPO_ROOT / "verifiers" / "trace_repair",
-        FIG_DIR.parents[2] / "verifiers" / "trace_repair",
-    ]
-    for path in candidates:
-        if (path / "normone_all_8_orbits_receipt.json").is_file():
-            return path
+    path = REPO_ROOT / "verifiers" / "trace_repair"
+    if (path / "normone_all_8_orbits_receipt.json").is_file():
+        return path
     raise FileNotFoundError(
         "Could not locate trace-repair receipts in verifiers/trace_repair/."
     )
 
 
-def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
+def make_fig1(opt: dict, rs1: dict, normone: dict, rs20_h2h: dict) -> None:
     fig, (ax1, ax2) = plt.subplots(
         1, 2, figsize=(13.8, 4.85), gridspec_kw={"width_ratios": [1.08, 1.0]}
     )
@@ -63,8 +59,10 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
     mr_analyt = [12 * (r["n"] - 1) for r in mr_rows]
     no_4cyc = no_sum["total_4cycle_achieved_upper_bound_min_bits"]  # 68
     mr_opt = [r["wan_bits"] for r in mr_rows]
-    no_p1 = no_sum["p1_achieved_upper_bound_min_bits"]  # 60
-    lbs = [r["counting_lb_bits"] for r in mr_rows] + [no_sum["p1_lower_bound_f2_linear_bits"]]  # 53
+    no_p1 = no_sum["p1_achieved_upper_bound_min_bits"]  # 60 (= Exact OPT by Kernel-Intersection Theorem)
+    mr_lbs = [r["counting_lb_bits"] for r in mr_rows]
+    no_p1_ki_lb = 60  # Exact global optimum (ceil((9*17-34)/2) = 60)
+    no_4c_ki_lb = 67  # Two-stage Site-2-absorbed LB (ceil((9*15-34)/2) + 16 = 67)
 
     x = np.array([0.0, 1.0, 2.0, 3.0, 4.25])
     w = 0.25
@@ -110,20 +108,22 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
         color="#0f766e",
         edgecolor="#0b4f4a",
         linewidth=0.8,
-        label="Joint-3 / Single-target trace repair",
+        label="Joint-3 / Single-target P1 (60b OPT)",
         zorder=3,
     )
-    # Red diamonds: F_2-linear counting lower bounds
+    # Red diamonds: F_2-linear lower bounds (GW counting on MR-LRC; Kernel-Intersection 60b/67b on Norm-One)
+    lb_xs = list(x[:4] + w) + [x[4], x[4] + w]
+    lb_ys = mr_lbs + [no_4c_ki_lb, no_p1_ki_lb]
     ax1.scatter(
-        x + w,
-        lbs,
+        lb_xs,
+        lb_ys,
         marker="D",
         s=56,
         color="#dc2626",
         edgecolor="#7f1d1d",
         linewidth=0.75,
         zorder=6,
-        label=r"$\mathbb{F}_2$-linear counting LB",
+        label=r"$\mathbb{F}_2$-linear LB (GW / KI: 60b, 67b)",
     )
 
     # Visual divider between MR-LRC and 2D Norm-One grid
@@ -146,7 +146,7 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
             zorder=7,
         )
 
-    # Annotate Norm-One 120b, 68b, 60b, and 53b LB cleanly with no overlap
+    # Annotate Norm-One 120b, 68b (LB 67b), and 60b (= Exact OPT) cleanly with zero overlap
     ax1.text(
         x[4] - w,
         120 + 5.0,
@@ -159,54 +159,42 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
         zorder=7,
     )
     ax1.text(
-        x[4],
-        no_4cyc + 24.0,
-        "68b\n(-43.3%)",
+        x[4] - 0.02,
+        no_4cyc + 88.0,
+        "68b 4-cyc\n(-43.3%, LB 67b)",
         ha="center",
         va="bottom",
-        fontsize=8.6,
+        fontsize=8.0,
         fontweight="bold",
         color="#312e81",
-        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#c7d2fe", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.14", facecolor="white", edgecolor="#c7d2fe", alpha=0.94),
         zorder=7,
     )
     ax1.annotate(
         "",
-        xy=(x[4], no_4cyc + 1.5),
-        xytext=(x[4], no_4cyc + 22.5),
+        xy=(x[4], no_4cyc + 2.5),
+        xytext=(x[4] - 0.02, no_4cyc + 86.0),
         arrowprops=dict(arrowstyle="-", color="#4f46e5", lw=0.9),
         zorder=5,
     )
     ax1.text(
-        x[4] + w + 0.04,
-        no_p1 + 78.0,
-        "60b P1\n(-50.0%)",
+        x[4] + w + 0.02,
+        no_p1 + 148.0,
+        "60b P1 (-50.0%)\n= Exact OPT",
         ha="center",
         va="bottom",
-        fontsize=8.6,
+        fontsize=8.1,
         fontweight="bold",
         color="#0b4f4a",
-        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#99f6e4", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.14", facecolor="white", edgecolor="#99f6e4", alpha=0.95),
         zorder=7,
     )
     ax1.annotate(
         "",
-        xy=(x[4] + w, no_p1 + 1.5),
-        xytext=(x[4] + w + 0.04, no_p1 + 76.5),
+        xy=(x[4] + w, no_p1 + 3.5),
+        xytext=(x[4] + w + 0.02, no_p1 + 146.0),
         arrowprops=dict(arrowstyle="-", color="#0f766e", lw=0.9),
         zorder=5,
-    )
-    ax1.text(
-        x[4] + w,
-        lbs[4] - 11.5,
-        "LB 53b",
-        ha="center",
-        va="top",
-        fontsize=8.3,
-        fontweight="bold",
-        color="#991b1b",
-        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#fca5a5", alpha=0.96),
-        zorder=7,
     )
 
     ax1.set_title(
@@ -218,11 +206,11 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
     ax1.set_ylabel("Cross-site WAN wire bits / symbol byte", fontsize=10.5)
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=9.4)
-    ax1.set_xlim(-0.52, 4.82)
+    ax1.set_xlim(-0.52, 4.92)
     ax1.set_ylim(0, 295)
     ax1.tick_params(axis="y", labelsize=9.8)
     ax1.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
-    ax1.legend(loc="upper left", fontsize=8.4, framealpha=0.95)
+    ax1.legend(loc="upper left", fontsize=8.1, framealpha=0.95)
 
     # --- Panel (b): Wide-Stripe RS(20,16) ISA-L Cauchy All-Position Repair ---
     rs20_s1 = next(r for r in rs1["gf256_rs"] if r["code"] == "RS(20,16)")
@@ -230,6 +218,8 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
     pos = np.arange(20)
     u5_vals = rs20_s1["isal_cauchy_all_pos_bits"]
     opt_vals = rs20_s2["all_pos_bits"]
+    h2h_vals = rs20_h2h["combined_sy_sa3"]["per_node"]
+    h2h_avg = rs20_h2h["combined_sy_sa3"]["avg"]
 
     ax2.axvspan(-0.5, 15.5, color="#eff6ff", alpha=0.85, zorder=0)
     ax2.axvspan(15.5, 19.5, color="#fef2f2", alpha=0.85, zorder=0)
@@ -247,10 +237,10 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
         pos,
         u5_vals,
         marker="o",
-        markersize=4.8,
+        markersize=4.5,
         linestyle="--",
         color="#d97706",
-        linewidth=1.5,
+        linewidth=1.4,
         label=f"Uniform-$U_5$ baseline (avg {rs20_s1['isal_cauchy_avg_bits']:.2f}b)",
         zorder=4,
     )
@@ -258,12 +248,23 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
         pos,
         opt_vals,
         marker="s",
-        markersize=5.0,
+        markersize=4.7,
         linestyle="-",
         color="#0f766e",
-        linewidth=1.8,
+        linewidth=1.7,
         label=r"$U_4$-Berman + GL(8,2) " + f"(avg {rs20_s2['avg_bits']:.2f}b)",
         zorder=5,
+    )
+    ax2.plot(
+        pos,
+        h2h_vals,
+        marker="^",
+        markersize=5.0,
+        linestyle="-",
+        color="#4f46e5",
+        linewidth=1.7,
+        label=r"rs-repair $S_Y{+}\mathrm{sa3}$ " + f"(avg {h2h_avg:.2f}b)",
+        zorder=6,
     )
     ax2.axhline(
         52,
@@ -275,28 +276,31 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
     )
 
     data_avg = sum(opt_vals[:16]) / 16.0
-    data_cut = 100.0 * (128.0 - data_avg) / 128.0
+    h2h_data_avg = sum(h2h_vals[:16]) / 16.0
     ax2.text(
         7.5,
-        111,
-        r"Data shards $0..15 \in U_4$" + f"\n84-87b (avg {data_avg:.2f}b, -{data_cut:.1f}%)",
+        112.5,
+        r"Data shards $0..15 \in U_4$"
+        + f"\nGL(8,2): {data_avg:.2f}b | "
+        + r"$S_Y{+}\mathrm{sa3}$: "
+        + f"{h2h_data_avg:.2f}b (83b on 8..11)",
         ha="center",
         va="center",
-        fontsize=9.4,
+        fontsize=8.6,
         color="#1e40af",
-        bbox=dict(boxstyle="round,pad=0.32", facecolor="#dbeafe", edgecolor="#93c5fd", alpha=0.92),
-        zorder=6,
+        bbox=dict(boxstyle="round,pad=0.30", facecolor="#dbeafe", edgecolor="#93c5fd", alpha=0.92),
+        zorder=7,
     )
     ax2.text(
         17.5,
         69,
-        "Parity\n16..19\n(94b)",
+        "Parity\n16..19\n(94b vs 88b)",
         ha="center",
         va="center",
-        fontsize=9.4,
+        fontsize=8.8,
         color="#991b1b",
-        bbox=dict(boxstyle="round,pad=0.32", facecolor="#fee2e2", edgecolor="#fca5a5", alpha=0.92),
-        zorder=6,
+        bbox=dict(boxstyle="round,pad=0.30", facecolor="#fee2e2", edgecolor="#fca5a5", alpha=0.92),
+        zorder=7,
     )
 
     ax2.set_title(
@@ -312,7 +316,7 @@ def make_fig1(opt: dict, rs1: dict, normone: dict) -> None:
     ax2.set_ylim(45, 138)
     ax2.tick_params(labelsize=9.8)
     ax2.grid(axis="y", linestyle="--", alpha=0.35, zorder=1)
-    ax2.legend(loc="lower left", fontsize=8.8, framealpha=0.95)
+    ax2.legend(loc="lower left", fontsize=8.3, framealpha=0.95)
 
     fig.tight_layout(w_pad=2.0)
     fig.savefig(FIG_DIR / "fig1_mr_grid_and_rs_bandwidth.pdf", bbox_inches="tight")
@@ -577,7 +581,9 @@ def make_fig_isit(opt: dict, normone: dict, normone_simd: dict, normone_scalar: 
     no_4cyc = no_sum["total_4cycle_achieved_upper_bound_min_bits"]
     mr_opt = [r["wan_bits"] for r in mr_rows]
     no_p1 = no_sum["p1_achieved_upper_bound_min_bits"]
-    lbs = [r["counting_lb_bits"] for r in mr_rows] + [no_sum["p1_lower_bound_f2_linear_bits"]]
+    mr_lbs = [r["counting_lb_bits"] for r in mr_rows]
+    no_p1_ki_lb = 60
+    no_4c_ki_lb = 67
 
     x = np.array([0.0, 1.0, 2.0, 3.0, 4.25])
     w = 0.25
@@ -588,9 +594,11 @@ def make_fig_isit(opt: dict, normone: dict, normone_simd: dict, normone_scalar: 
     ax1.bar(x[4], no_4cyc, width=w, color="#4f46e5", edgecolor="#312e81", linewidth=0.8,
             label="Norm-One completed 4-cycle (68b)", zorder=3)
     ax1.bar(x + w, mr_opt + [no_p1], width=w, color="#0f766e", edgecolor="#0b4f4a", linewidth=0.8,
-            label="Joint-3 / Single-target trace repair", zorder=3)
-    ax1.scatter(x + w, lbs, marker="D", s=56, color="#dc2626", edgecolor="#7f1d1d", linewidth=0.75,
-                zorder=6, label=r"$\mathbb{F}_2$-linear counting LB")
+            label="Joint-3 / Single-target P1 (60b OPT)", zorder=3)
+    lb_xs = list(x[:4] + w) + [x[4], x[4] + w]
+    lb_ys = mr_lbs + [no_4c_ki_lb, no_p1_ki_lb]
+    ax1.scatter(lb_xs, lb_ys, marker="D", s=56, color="#dc2626", edgecolor="#7f1d1d", linewidth=0.75,
+                zorder=6, label=r"$\mathbb{F}_2$-linear LB (GW / KI: 60b, 67b)")
     ax1.axvline(3.62, color="#64748b", linestyle="--", linewidth=1.0, alpha=0.8, zorder=2)
 
     for i in range(4):
@@ -603,33 +611,29 @@ def make_fig_isit(opt: dict, normone: dict, normone_simd: dict, normone_scalar: 
 
     ax1.text(x[4] - w, 125.0, "120b", ha="center", va="bottom", fontsize=8.8, fontweight="bold",
              color="#334155", zorder=7)
-    ax1.text(x[4], no_4cyc + 24.0, "68b\n(-43.3%)", ha="center", va="bottom", fontsize=8.6,
+    ax1.text(x[4] - 0.02, no_4cyc + 88.0, "68b 4-cyc\n(-43.3%, LB 67b)", ha="center", va="bottom", fontsize=8.0,
              fontweight="bold", color="#312e81",
-             bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#c7d2fe", alpha=0.92),
+             bbox=dict(boxstyle="round,pad=0.14", facecolor="white", edgecolor="#c7d2fe", alpha=0.94),
              zorder=7)
-    ax1.annotate("", xy=(x[4], no_4cyc + 1.5), xytext=(x[4], no_4cyc + 22.5),
+    ax1.annotate("", xy=(x[4], no_4cyc + 2.5), xytext=(x[4] - 0.02, no_4cyc + 86.0),
                  arrowprops=dict(arrowstyle="-", color="#4f46e5", lw=0.9), zorder=5)
-    ax1.text(x[4] + w + 0.04, no_p1 + 78.0, "60b P1\n(-50.0%)", ha="center", va="bottom", fontsize=8.6,
+    ax1.text(x[4] + w + 0.02, no_p1 + 148.0, "60b P1 (-50.0%)\n= Exact OPT", ha="center", va="bottom", fontsize=8.1,
              fontweight="bold", color="#0b4f4a",
-             bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#99f6e4", alpha=0.92),
+             bbox=dict(boxstyle="round,pad=0.14", facecolor="white", edgecolor="#99f6e4", alpha=0.95),
              zorder=7)
-    ax1.annotate("", xy=(x[4] + w, no_p1 + 1.5), xytext=(x[4] + w + 0.04, no_p1 + 76.5),
+    ax1.annotate("", xy=(x[4] + w, no_p1 + 3.5), xytext=(x[4] + w + 0.02, no_p1 + 146.0),
                  arrowprops=dict(arrowstyle="-", color="#0f766e", lw=0.9), zorder=5)
-    ax1.text(x[4] + w, lbs[4] - 11.5, "LB 53b", ha="center", va="top", fontsize=8.3,
-             fontweight="bold", color="#991b1b",
-             bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="#fca5a5", alpha=0.96),
-             zorder=7)
 
     ax1.set_title("(a) Multi-Site MR-Grid Direct-Helper WAN Wire Traffic",
                   fontsize=11.4, fontweight="bold", pad=8)
     ax1.set_ylabel("Cross-site WAN wire bits / symbol byte", fontsize=10.5)
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=9.2)
-    ax1.set_xlim(-0.52, 4.82)
+    ax1.set_xlim(-0.52, 4.92)
     ax1.set_ylim(0, 295)
     ax1.tick_params(axis="y", labelsize=9.8)
     ax1.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
-    ax1.legend(loc="upper left", fontsize=8.3, framealpha=0.95)
+    ax1.legend(loc="upper left", fontsize=8.0, framealpha=0.95)
 
     # Panel (b): Norm-One T_{3x17}(1,1,2) Buffer-Isolated 60b / 68b Codec
     oa = normone_simd["orbits"][0]
@@ -710,7 +714,8 @@ def main() -> None:
     normone = json.loads((data_dir / "normone_all_8_orbits_receipt.json").read_text())
     normone_simd = json.loads((data_dir / "normone_68b_simd_receipt.json").read_text())
     normone_scalar = json.loads((data_dir / "normone_68b_scalar_receipt.json").read_text())
-    make_fig1(opt, rs1, normone)
+    rs20_h2h = json.loads((data_dir / "rs20_16_rsrepair_results.json").read_text())
+    make_fig1(opt, rs1, normone, rs20_h2h)
     make_fig2(simd, normone_simd, normone_scalar)
     make_fig_isit(opt, normone, normone_simd, normone_scalar)
     print(f"Generated v2 fig1, fig2, and fig_isit PDF/PNG from {data_dir} with pdf.fonttype=42.")

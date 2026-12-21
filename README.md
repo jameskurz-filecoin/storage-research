@@ -42,7 +42,7 @@ Pass `--full` to also run the all-pair MR-LRC sweep and 16 MiB throughput benchm
 
 ## Versioning and Citation
 
-All three preprints are published on Zenodo (Dec 21, 2026) with versioned DOIs: `001a` v2 ([`10.5281/zenodo.25502606`](https://doi.org/10.5281/zenodo.25502606), Concept DOI `10.5281/zenodo.25500823`), `001b` v2 ([`10.5281/zenodo.25501121`](https://doi.org/10.5281/zenodo.25501121), Concept DOI `10.5281/zenodo.25495424`), and `001c` v1 ([`10.5281/zenodo.25495473`](https://doi.org/10.5281/zenodo.25495473); Version 2 Zenodo DOI pending). See [`CONTENTS.md`](CONTENTS.md), [`history.md`](history.md), and each directory's `CITATION.bib`.
+All three preprints are published on Zenodo (Dec 21, 2026) with versioned DOIs: `001a` v2 ([`10.5281/zenodo.25502606`](https://doi.org/10.5281/zenodo.25502606), Concept DOI `10.5281/zenodo.25500823`), `001b` v2 ([`10.5281/zenodo.25501121`](https://doi.org/10.5281/zenodo.25501121), Concept DOI `10.5281/zenodo.25495424`), and `001c` v2 ([`10.5281/zenodo.25504008`](https://doi.org/10.5281/zenodo.25504008), Concept DOI `10.5281/zenodo.25495472`, v1 `10.5281/zenodo.25495473`; `paper.pdf` in this repo additionally adds the exact-optimality $P_1^* = 60$ / $67 \le \text{Total}_{\text{2-stage}} \le 68$ proof and live `vignesh07/rs-repair` $n = 20$ comparison ahead of Zenodo Version 3). See [`CONTENTS.md`](CONTENTS.md), [`history.md`](history.md), and each directory's `CITATION.bib`.
 
 ## Licensing by File Type
 

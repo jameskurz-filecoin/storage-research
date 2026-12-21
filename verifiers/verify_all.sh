@@ -589,13 +589,14 @@ print("  PASS Trace Repair receipts: RS(20,16) 85b/87.15b, Norm-One 53b LB / 60b
 PYEOF
 
 python3 "${TR_DIR}/verify_normone_60b_independent.py"
+python3 "${TR_DIR}/verify_lb_theorem.py"
 
 if [[ "${FULL_MODE}" -eq 1 ]]; then
   python3 "${TR_DIR}/verify_exact_baselines_and_pairs.py" --no-write
 else
   python3 "${TR_DIR}/verify_exact_baselines_and_pairs.py" --baselines-only
 fi
-PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_normone_60b_independent.py + verify_exact_baselines_and_pairs.py")
+PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_normone_60b_independent.py + verify_lb_theorem.py + verify_exact_baselines_and_pairs.py")
 
 echo ""
 echo "[8/8] Compiling and running Trace Repair SHA-256 SIMD verifiers (RS/MR-LRC split-slice + buffer-isolated 60b/68b norm-one 4-cycle)..."

@@ -1,0 +1,369 @@
+{
+  "wall_time_s": 83.79,
+  "sa2_per_class": {
+    "0": 98,
+    "4": 98,
+    "8": 96,
+    "12": 98,
+    "16": 98
+  },
+  "sa3_per_class": {
+    "0": 84,
+    "4": 85,
+    "8": 85,
+    "12": 85,
+    "16": 88
+  },
+  "sa2_avg": 97.6,
+  "sa3_avg": 85.4,
+  "best_per_node": [
+    84,
+    84,
+    84,
+    84,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    88,
+    88,
+    88,
+    88
+  ],
+  "best_pos0": 84,
+  "best_avg": 85.4,
+  "best_min": 84,
+  "best_max": 88,
+  "pos0_ranks": [
+    0,
+    4,
+    4,
+    3,
+    4,
+    4,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    7,
+    5,
+    7,
+    7
+  ],
+  "pos16_ranks": [
+    5,
+    5,
+    4,
+    5,
+    5,
+    4,
+    4,
+    5,
+    5,
+    5,
+    4,
+    5,
+    4,
+    4,
+    5,
+    5,
+    0,
+    5,
+    5,
+    4
+  ],
+  "verified_all_20_nodes_100_trials": true,
+  "raw_best_by_class": {
+    "0": {
+      "kind": "sa3",
+      "node": 0,
+      "seed": 2001,
+      "iters": 8000000,
+      "restarts": 4,
+      "bw": 84,
+      "fmt": "ab",
+      "vals": [
+        110,
+        113,
+        66,
+        78,
+        48,
+        79,
+        67,
+        75,
+        83,
+        93,
+        168,
+        51,
+        205,
+        93,
+        183,
+        146
+      ],
+      "elapsed": 30.18,
+      "stderr": [
+        "restart 1: local best 84, global best 84",
+        "restart 2: local best 86, global best 84",
+        "restart 3: local best 85, global best 84"
+      ]
+    },
+    "4": {
+      "kind": "sa3",
+      "node": 4,
+      "seed": 2040,
+      "iters": 8000000,
+      "restarts": 4,
+      "bw": 85,
+      "fmt": "ab",
+      "vals": [
+        179,
+        118,
+        82,
+        76,
+        172,
+        144,
+        18,
+        122,
+        144,
+        124,
+        27,
+        99,
+        11,
+        43,
+        248,
+        152
+      ],
+      "elapsed": 30.04,
+      "stderr": [
+        "restart 1: local best 85, global best 85",
+        "restart 2: local best 85, global best 85",
+        "restart 3: local best 85, global best 85"
+      ]
+    },
+    "8": {
+      "kind": "sa3",
+      "node": 8,
+      "seed": 2080,
+      "iters": 8000000,
+      "restarts": 4,
+      "bw": 85,
+      "fmt": "ab",
+      "vals": [
+        129,
+        106,
+        151,
+        11,
+        199,
+        85,
+        218,
+        56,
+        58,
+        86,
+        218,
+        95,
+        78,
+        223,
+        224,
+        83
+      ],
+      "elapsed": 30.33,
+      "stderr": [
+        "restart 1: local best 85, global best 85",
+        "restart 2: local best 85, global best 85",
+        "restart 3: local best 85, global best 85"
+      ]
+    },
+    "12": {
+      "kind": "sa3",
+      "node": 12,
+      "seed": 2120,
+      "iters": 8000000,
+      "restarts": 4,
+      "bw": 85,
+      "fmt": "ab",
+      "vals": [
+        196,
+        250,
+        53,
+        17,
+        101,
+        79,
+        10,
+        44,
+        180,
+        189,
+        114,
+        29,
+        136,
+        161,
+        7,
+        217
+      ],
+      "elapsed": 31.66,
+      "stderr": [
+        "restart 1: local best 85, global best 85",
+        "restart 2: local best 85, global best 85",
+        "restart 3: local best 87, global best 85"
+      ]
+    },
+    "16": {
+      "kind": "sa3",
+      "node": 16,
+      "seed": 2161,
+      "iters": 8000000,
+      "restarts": 4,
+      "bw": 88,
+      "fmt": "ab",
+      "vals": [
+        225,
+        70,
+        247,
+        129,
+        27,
+        8,
+        236,
+        164,
+        247,
+        24,
+        181,
+        115,
+        46,
+        110,
+        107,
+        26
+      ],
+      "elapsed": 31.72,
+      "stderr": [
+        "restart 1: local best 88, global best 88",
+        "restart 2: local best 89, global best 88",
+        "restart 3: local best 89, global best 88"
+      ]
+    }
+  },
+  "sy_exhaustive": {
+    "subspaces_scanned": 200787,
+    "valid_subspaces": 70992,
+    "per_class": {
+      "0": 84,
+      "4": 85,
+      "8": 83,
+      "12": 85,
+      "16": 115
+    },
+    "avg": 90.4,
+    "class8_S": [
+      [
+        1,
+        27,
+        34
+      ],
+      [
+        2,
+        34,
+        86
+      ],
+      [
+        4,
+        13,
+        38
+      ],
+      [
+        8,
+        20,
+        106
+      ],
+      [
+        16,
+        130,
+        133
+      ],
+      [
+        32,
+        58,
+        80
+      ],
+      [
+        64,
+        82,
+        5
+      ],
+      [
+        128,
+        190,
+        21
+      ]
+    ],
+    "class8_ranks_pos8": [
+      4,
+      3,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      0,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      6,
+      6,
+      6,
+      6
+    ]
+  },
+  "combined_sy_sa3": {
+    "per_class": {
+      "0": 84,
+      "4": 85,
+      "8": 83,
+      "12": 85,
+      "16": 88
+    },
+    "per_node": [
+      84,
+      84,
+      84,
+      84,
+      85,
+      85,
+      85,
+      85,
+      83,
+      83,
+      83,
+      83,
+      85,
+      85,
+      85,
+      85,
+      88,
+      88,
+      88,
+      88
+    ],
+    "avg": 85.0,
+    "min": 83,
+    "max": 88,
+    "savings_vs_128_pct": 33.59,
+    "verified_all_20_nodes": true
+  }
+}
