@@ -18,7 +18,7 @@ bash verifiers/verify_all.sh --full
 bash verifiers/verify_all.sh --portable
 ```
 
-The final summary distinguishes passed stages from optional external checks skipped because `lake`, `lean`, or `drat-trim` are not on `PATH`. Python assertions must remain enabled (do not run with `python3 -O` or `PYTHONOPTIMIZE`).
+The final summary distinguishes passed stages from optional external checks skipped because `lake`, `lean`, or `drat-trim` are not on `PATH`. Python assertions must remain enabled (do not run with `python3 -O` or `PYTHONOPTIMIZE`). On macOS, default Apple Clang lacks `-fopenmp`, so OpenMP-annotated C verifiers automatically fall back to single-threaded builds (Linux GCC compiles them with native OpenMP).
 
 ## Directory Layout
 
