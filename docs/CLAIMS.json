@@ -9,9 +9,9 @@
     "p-ai": 4
   },
   "zenodo_v3_dois": {
-    "01": "10.5281/zenodo.25509271",
-    "02": "10.5281/zenodo.25509164",
-    "05": "10.5281/zenodo.25509194"
+    "001c": "10.5281/zenodo.25509271",
+    "001a": "10.5281/zenodo.25509164",
+    "001b": "10.5281/zenodo.25509194"
   },
   "multimedia_asset_count": 27,
   "canonical_metrics": {

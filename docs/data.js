@@ -1,15 +1,15 @@
 window.DROP_GUIDE_DATA = {
   papers: [
     {
-      num: "01",
-      anchor: "#paper-01",
+      num: "001c",
+      anchor: "#paper-001c",
       plainTitle: "Rebuild lost cloud data across regions with half the network traffic",
       title: "Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes",
       titleVerified: true,
       pillarId: "p-coding",
       pillar: "Multi-Region Coding",
       audiences: ["Cloud Architect", "Storage Theory"],
-      pages: "28 pp. + 6 pp. ISIT",
+      pages: "28 pp. + 6 pp. conference draft",
       flagship: true,
       headlineMetric: "43% to 52% less cross-region traffic to rebuild a failed disk",
       soWhat: "Rebuilding one failed drive across regions typically forces surviving sites to ship full data shards over costly wide-area links. For multi-site grid codes, this paper nails down the exact minimum repair traffic, cutting bits sent by 43.3% to 52.4% across tested code sizes where prior work only gave loose bounds or required re-encoding stored files. Real cloud billing savings still depend on network pricing and failure patterns, but operators gain a software-only recovery path that avoids migrating existing data.",
@@ -24,8 +24,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001c-mr-grid-trace-repair"
     },
     {
-      num: "02",
-      anchor: "#paper-02",
+      num: "001a",
+      anchor: "#paper-001a",
       plainTitle: "Settling how ultra-large multi-region clouds scale, and why prime math outpaces binary chips",
       title: "An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes",
       titleVerified: true,
@@ -35,19 +35,19 @@ window.DROP_GUIDE_DATA = {
       pages: "23 pp.",
       flagship: true,
       headlineMetric: "Proves prime-number math stays compact at extreme cloud scale while standard binary CPU math grows rapidly heavier",
-      soWhat: "To survive simultaneous drive and data-center outages without wasting storage space, cloud grids run checksum math that stays fast only when its underlying number alphabet stays compact. Solving a major open puzzle in coding theory, this paper proves that prime-number math keeps that alphabet remarkably small even as clouds add more layers of protection, whereas standard binary CPU math grows rapidly heavier with every added layer. Today's smaller multi-site clusters still run fast on ordinary binary chips (Paper 05), giving architects and chipmakers a clear roadmap for when prime-number math becomes the provably leaner choice.",
+      soWhat: "To survive simultaneous drive and data-center outages without wasting storage space, cloud grids run checksum math that stays fast only when its underlying number alphabet stays compact. Solving a major open puzzle in coding theory, this paper proves that prime-number math keeps that alphabet remarkably small even as clouds add more layers of protection, whereas standard binary CPU math grows rapidly heavier with every added layer. Today's smaller multi-site clusters still run fast on ordinary binary chips (Paper 001b), giving architects and chipmakers a clear roadmap for when prime-number math becomes the provably leaner choice.",
       keyFindings: [
         "Binary (characteristic-two) arithmetic carries an unbounded polynomial field-size penalty compared with prime-field arithmetic, so the gap keeps widening with scale.",
         "The separation is stated at the n^(1+o(1)) scale and applies to grids with m >= 4.",
         "It is established over growing primes, which makes it a structural result and not a quirk of one configuration."
       ],
-      scope: "This is an asymptotic result about how large a code's number system must grow. It is a structural bound rather than a speed benchmark, and smaller grids still run well in binary, as Paper 05 shows.",
+      scope: "This is an asymptotic result about how large a code's number system must grow. It is a structural bound rather than a speed benchmark, and smaller grids still run well in binary, as Paper 001b shows.",
       zenodoUrl: "https://doi.org/10.5281/zenodo.25509164",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001a-mr-grid-characteristic-gap"
     },
     {
-      num: "03",
-      anchor: "#paper-03",
+      num: "002",
+      anchor: "#paper-002",
       plainTitle: "Bandwidth-saving storage codes that keep drives running fast",
       title: "Seek-Optimal Byte-Field MSR and Mosaic Array Codes: Exact Combinatorial Limits, Pure-Kernel Lean 4 Proofs, and Bare-Metal NVMe/GFNI Evaluation",
       titleVerified: true,
@@ -70,8 +70,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/002-seek-optimal-msr-mosaic-codes"
     },
     {
-      num: "04",
-      anchor: "#paper-04",
+      num: "003",
+      anchor: "#paper-003",
       plainTitle: "Faster repairs on existing cloud data, with zero migration",
       title: "Zero-Migration Direct-Helper Trace Repair: SIMD Silicon Performance, the Bandwidth-I/O-Seek Trilemma, and libtrace_repair",
       titleVerified: true,
@@ -94,15 +94,15 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/003-zero-migration-trace-repair-systems"
     },
     {
-      num: "05",
-      anchor: "#paper-05",
+      num: "001b",
+      anchor: "#paper-001b",
       plainTitle: "Strong multi-site protection that runs at native CPU speed",
       title: "Characteristic-Two Maximally Recoverable Grid Codes over Small Fields",
       titleVerified: true,
       pillarId: "p-coding",
       pillar: "Multi-Region Coding",
       audiences: ["Storage Theory", "Systems Eng"],
-      pages: "22 pp. + 6 pp. ISIT",
+      pages: "22 pp. + 6 pp. conference draft",
       flagship: false,
       headlineMetric: "66 of 94 multi-region grid layouts run on standard 8-bit CPU instructions (45 exact minimums proved)",
       soWhat: "High-resilience multi-region storage codes often demand oversized arithmetic that slows down everyday servers, leaving engineers guessing which cluster shapes can run cheaply. Mapping 94 practical grid layouts proves exact minimum math sizes for 45 of them and shows that 66 fit cleanly inside standard 8-bit processor instructions, paired with runnable C code. Instead of writing slow custom math, teams can pick a verified layout off the shelf and run it at full server speed.",
@@ -112,13 +112,13 @@ window.DROP_GUIDE_DATA = {
         "A new non-Moore grid family at q=16^a extends the options beyond the individual cells.",
         "A runnable C99 codec lets engineers try the constructions directly."
       ],
-      scope: "The atlas covers small to medium grid sizes, with exact minimums established for 45 of the 94 cells. It pairs with Paper 02, which proves the growing penalty of binary math at larger grid scales.",
+      scope: "The atlas covers small to medium grid sizes, with exact minimums established for 45 of the 94 cells. It pairs with Paper 001a, which proves the growing penalty of binary math at larger grid scales.",
       zenodoUrl: "https://doi.org/10.5281/zenodo.25509194",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001b-mr-grid-char2-small-fields"
     },
     {
-      num: "06",
-      anchor: "#paper-06",
+      num: "004",
+      anchor: "#paper-004",
       plainTitle: "Recovering stranded capacity in uneven data centers",
       title: "Nine Reversals and Two-Width Optimality: Exact Permutohedron Capacity Laws for Erasure Coding on Skewed Failure Domains",
       titleVerified: true,
@@ -140,8 +140,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/004-two-width-erasure-coding"
     },
     {
-      num: "07",
-      anchor: "#paper-07",
+      num: "005",
+      anchor: "#paper-005",
       plainTitle: "Grounding cloud durability targets in real fleet data",
       title: "The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids",
       titleVerified: true,
@@ -165,8 +165,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/005-durability-certification-ceiling"
     },
     {
-      num: "08",
-      anchor: "#paper-08",
+      num: "006",
+      anchor: "#paper-006",
       plainTitle: "Unlocking 6.6% to 16.4% more usable space per cloud hard drive",
       title: "Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes",
       titleVerified: true,
@@ -190,8 +190,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/006-hamr-byte-field-pmds"
     },
     {
-      num: "09",
-      anchor: "#paper-09",
+      num: "007",
+      anchor: "#paper-007",
       plainTitle: "Cutting flash SSD wear up to 6x–7x (theoretical ceiling) and fixing 4x excess AI-cache wear",
       title: "Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage",
       titleVerified: true,
@@ -214,8 +214,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/007-flash-write-amplification-limits"
     },
     {
-      num: "10",
-      anchor: "#paper-10",
+      num: "008",
+      anchor: "#paper-008",
       plainTitle: "Adding 3.4 to 4.8 extra nines of protection with zero extra drives, and verifying repair code",
       title: "Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage",
       titleVerified: true,
@@ -238,8 +238,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/008-proved-nines-dst"
     },
     {
-      num: "11",
-      anchor: "#paper-11",
+      num: "009",
+      anchor: "#paper-009",
       plainTitle: "Cut GPU hardware at least in half for exact billion-item AI search and long-context serving",
       title: "Cert4: Certified 4-Bit Exact Sparse GPU Attention Serving and Single-GPU Billion-Scale Vector Screening",
       titleVerified: true,
@@ -262,8 +262,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/009-certified-gpu-attention-and-bigann"
     },
     {
-      num: "12",
-      anchor: "#paper-12",
+      num: "010",
+      anchor: "#paper-010",
       plainTitle: "Making deleted records cryptographically provable in AI search",
       title: "Strongly History-Independent Approximate Nearest Neighbor Search: Navigating Nets, Opaque-Handle Separations, and Cryptographically Auditable Erasure",
       titleVerified: true,
@@ -286,8 +286,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/010-history-independent-vector-indexes"
     },
     {
-      num: "13",
-      anchor: "#paper-13",
+      num: "011",
+      anchor: "#paper-011",
       plainTitle: "Stopping AI server stalls after traffic spikes with one request cap",
       title: "The Ouroboros Bifurcation: Exact Fold Catastrophes, Concurrency Capping, and the Eviction Paradox in Disaggregated LLM Prefix-Cache Serving",
       titleVerified: true,
@@ -310,8 +310,8 @@ window.DROP_GUIDE_DATA = {
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/011-ouroboros-prefix-cache-bifurcation"
     },
     {
-      num: "14",
-      anchor: "#paper-14",
+      num: "012",
+      anchor: "#paper-012",
       plainTitle: "Fitting nearly twice as many long AI conversations on the same GPU with exact accuracy checks",
       title: "Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees",
       titleVerified: true,

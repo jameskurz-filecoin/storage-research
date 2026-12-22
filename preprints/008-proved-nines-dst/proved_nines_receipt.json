@@ -1,6 +1,6 @@
 {
   "schema_version": "proved_nines_certified_tail_bound_v1.0",
-  "elapsed_sec": 33.818,
+  "elapsed_sec": 33.908,
   "certification_method": {
     "arithmetic": "50-digit directed-rounding Decimal interval arithmetic (ROUND_FLOOR / ROUND_CEILING)",
     "transcendental_safety_cushion": "1E-44",
@@ -15,8 +15,8 @@
   },
   "empirical_backblaze_inputs": {
     "source_receipts": [
-      "investigations/moon30-hdd-laws/data/hdd_laws_receipt.json",
-      "investigations/moon22-phantom/data/phantom_durability_receipt.json"
+      "inputs/hdd_laws_receipt.json",
+      "inputs/durability_baseline_receipt.json"
     ],
     "total_drive_days": 267446913,
     "total_failures": 10508,

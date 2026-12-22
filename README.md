@@ -60,12 +60,12 @@ Live Zenodo v3 links resolve to archived releases; other entries are preprints s
 git clone https://github.com/jameskurz-filecoin/storage-research.git
 cd storage-research
 
-bash verifiers/verify_all.sh             # default 8-stage suite (~15-30s)
+bash verifiers/verify_all.sh             # default 9-stage suite across all 14 papers (~20-35s)
 bash verifiers/verify_all.sh --portable  # portable scalar build (no -march=native)
-bash verifiers/verify_all.sh --full      # extended benchmarks and all-pair sweeps
+bash verifiers/verify_all.sh --full      # extended benchmarks, 100-digit bounds, and all-pair sweeps
 ```
 
-The live stages cover `001a`, `001b`, and `001c`. Verifiers for `002` through `012` are staged per paper, and some need specific hardware. [REPRODUCIBILITY.md](REPRODUCIBILITY.md) lists both.
+Stages 1 through 8 verify `001a`, `001b`, and `001c` in full; Stage 9 runs live C and Python verifiers for `003`, `005`, `007`, and `010`, audits all 9 staged Lean 4 modules (`0 sorry`, `0 custom axioms`), and checks frozen receipts across `004`, `006`, `008`, `011`, and `012` plus `docs/CLAIMS.json`. [REPRODUCIBILITY.md](REPRODUCIBILITY.md) lists every stage and hardware requirement.
 
 ## Verification Scope and Peer-Review Status
 

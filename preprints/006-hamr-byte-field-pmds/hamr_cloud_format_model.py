@@ -6,7 +6,7 @@ First-principles physical channel model, Polyanskiy-Poor-Verdu (PPV) finite-bloc
 4 KiB LDPC code-rate model, granular FePt HAMR areal-density & TMR/ATI guardband
 scaling, 20-surface HAMR manufacturing binning/yield salvage, 50-digit certified
 directed-rounding interval durability bounds (loading real Backblaze ESTIBA + TREMOR
-parameters from moon39), and foreground read tail-latency + fast-fail TLER analysis.
+parameters from Preprint 008), and foreground read tail-latency + fast-fail TLER analysis.
 
 Outputs: cloud_format_hamr_receipt.json
 """
@@ -27,9 +27,9 @@ PREC = 50
 EPS_SAFETY = Decimal("1e-44")
 
 REPO_ROOT = Path(__file__).resolve().parent
-MOON39_RECEIPT = REPO_ROOT / "investigations" / "moon39-proved-nines" / "proved_nines_receipt.json"
-ATLAS_RECEIPT = REPO_ROOT / "investigations" / "brief10-codes-at-the-limit" / "atlas" / "mr_grid_field_atlas_receipt.json"
-CODEC_RECEIPT = REPO_ROOT / "investigations" / "brief10-codes-at-the-limit" / "atlas" / "codec_benchmark_receipt.json"
+MOON39_RECEIPT = Path(__file__).resolve().parents[1] / "008-proved-nines-dst" / "proved_nines_receipt.json"
+ATLAS_RECEIPT = Path(__file__).resolve().parents[2] / "verifiers" / "mr_grid" / "atlas" / "mr_grid_field_atlas_receipt.json"
+CODEC_RECEIPT = Path(__file__).resolve().parents[2] / "verifiers" / "mr_grid" / "atlas" / "codec_benchmark_receipt.json"
 OUT_PATH = Path(__file__).resolve().parent / "cloud_format_hamr_receipt.json"
 
 SECTOR_BYTES = 4096
@@ -565,7 +565,7 @@ def cascade_drive_state_prob_iv(
     Certified conservative cascade-renewal upper/lower interval for the annual probability
     that an n-drive stripe hits AT LEAST d concurrent drive failures within a rebuild window,
     incorporating TREMOR post-failure excitation (for failures 2..d) and serialized rebuild queueing
-    (consistent with moon39 certified_nines_bound.py).
+    (consistent with Preprint 008 certified_nines_bound.py).
     """
     assert d >= 1
     p_first = iv_one_minus_exp_neg(iv_mul_nonneg(iv_const(n), lam_drive))
@@ -802,7 +802,7 @@ def certified_multisite_mr_grid_uber(
     site_outage_hours: float,
 ) -> Dict[str, Any]:
     """
-    Evaluate multi-site byte-field GF(256)[0x11b] MR-Grid topologies from brief10
+    Evaluate multi-site byte-field GF(256)[0x11b] MR-Grid topologies from Preprint 001b
     (T_{3x12}(1,1,1), T_{3x12}(1,1,2), T_{4x16}(2,1,1)) under relaxed-UBER drives
     assuming Forge batch/pod-diverse placement and 72h site outage exposure.
 
@@ -1112,7 +1112,7 @@ def main() -> None:
             "budgeted_0_2db_reserve_net_cmr_gain_pct": round(budgeted_net_cmr_pct, 2),
         })
 
-    # 3. Multi-site GF(256)[0x11b] MR-Grid topologies from brief10 under relaxed UBER
+    # 3. Multi-site GF(256)[0x11b] MR-Grid topologies from Preprint 001b under relaxed UBER
     multisite_results = []
     for m_s, n_c, a_c, b_r, h_g in [(3, 12, 1, 1, 1), (3, 12, 1, 1, 2), (4, 16, 2, 1, 1)]:
         for u in [1e-15, 1e-10, 1e-9, 1e-8]:

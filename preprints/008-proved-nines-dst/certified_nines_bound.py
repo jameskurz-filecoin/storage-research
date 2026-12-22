@@ -469,7 +469,7 @@ def main() -> None:
     t0 = time.time()
     here = os.path.dirname(os.path.abspath(__file__))
     m30_path = os.path.normpath(os.path.join(here, "..", "moon30-hdd-laws", "data", "hdd_laws_receipt.json"))
-    m22_path = os.path.normpath(os.path.join(here, "..", "moon22-phantom", "data", "phantom_durability_receipt.json"))
+    m22_path = os.path.normpath(os.path.join(here, "inputs", "durability_baseline_receipt.json"))
     if not os.path.exists(m30_path):
         m30_path = os.path.join(here, "inputs", "hdd_laws_receipt.json")
     if not os.path.exists(m22_path):
@@ -697,8 +697,8 @@ def main() -> None:
         },
         "empirical_backblaze_inputs": {
             "source_receipts": [
-                "investigations/moon30-hdd-laws/data/hdd_laws_receipt.json",
-                "investigations/moon22-phantom/data/phantom_durability_receipt.json",
+                "inputs/hdd_laws_receipt.json",
+                "inputs/durability_baseline_receipt.json",
             ],
             "total_drive_days": total_dd,
             "total_failures": total_fails,

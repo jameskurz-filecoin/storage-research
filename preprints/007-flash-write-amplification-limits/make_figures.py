@@ -301,7 +301,7 @@ def make_fig2(out_dir: Path, verified: dict) -> None:
 
 def main() -> None:
     out_dir = Path(__file__).resolve().parent
-    verified = json.loads((out_dir / "bet3_verified_results.json").read_text())
+    verified = json.loads((out_dir / "flash_wa_verified_results.json").read_text())
     make_fig1(out_dir, verified)
     make_fig2(out_dir, verified)
 

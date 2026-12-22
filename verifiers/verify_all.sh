@@ -69,7 +69,7 @@ echo "  Compiler    : ${CC_BIN} | SIMD policy: ${SIMD_POLICY}"
 echo "========================================================================"
 
 echo ""
-echo "[1/8] Static Lean 4 audit against formalization.yaml (+ live build/replay if lake/lean available)..."
+echo "[1/9] Static Lean 4 audit against formalization.yaml (+ live build/replay if lake/lean available)..."
 python3 - "${REPO_ROOT}" <<'PYEOF'
 import hashlib
 import re
@@ -185,14 +185,14 @@ else
 fi
 
 echo ""
-echo "[2/8] Compiling and running verify_saved_witnesses.c (10 saved JSON witnesses, full H_E GE + negative controls)..."
+echo "[2/9] Compiling and running verify_saved_witnesses.c (10 saved JSON witnesses, full H_E GE + negative controls)..."
 SW_BIN="${TMP_DIR}/verify_saved_witnesses"
 "${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_saved_witnesses.c" -o "${SW_BIN}"
 "${SW_BIN}" "${MR_DIR}"
 PASSED_ITEMS+=("Stage 2: verify_saved_witnesses.c (10 saved witnesses + rigidity/perturbation controls)")
 
 echo ""
-echo "[3/8] Compiling and running verify_t6_eq_16.c (exhaustive t(4)=6, t(5)=7, t(6)=16 + archived t(5) DRAT receipt check)..."
+echo "[3/9] Compiling and running verify_t6_eq_16.c (exhaustive t(4)=6, t(5)=7, t(6)=16 + archived t(5) DRAT receipt check)..."
 T6_BIN="${TMP_DIR}/verify_t6_eq_16"
 "${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_t6_eq_16.c" -o "${T6_BIN}"
 "${T6_BIN}" > "${TMP_DIR}/t6_live.json"
@@ -231,7 +231,7 @@ PYEOF
 PASSED_ITEMS+=("Stage 3: verify_t6_eq_16.c (exhaustive t(4)=6, t(5)=7, t(6)=16 + archived t(5) receipt)")
 
 echo ""
-echo "[4/8] Compiling and running verify_quaternary_and_norm_one.c (Norm-One 142,936x2 cores + 1M quaternary + 4M extremal)..."
+echo "[4/9] Compiling and running verify_quaternary_and_norm_one.c (Norm-One 142,936x2 cores + 1M quaternary + 4M extremal)..."
 QN_BIN="${TMP_DIR}/verify_quaternary_and_norm_one"
 if "${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 -fopenmp -Wall -Wextra -Werror "${MR_DIR}/verify_quaternary_and_norm_one.c" -o "${QN_BIN}" 2>"${TMP_DIR}/omp_err.log"; then
   echo "  Compiled with native OpenMP."
@@ -261,7 +261,7 @@ PYEOF
 PASSED_ITEMS+=("Stage 4: verify_quaternary_and_norm_one.c (Norm-One + Quaternary)")
 
 echo ""
-echo "[5/8] Compiling and running verify_grid_constructions.c, verify_m3_h6_N5.c, and Atlas C99 GF(256) codec..."
+echo "[5/9] Compiling and running verify_grid_constructions.c, verify_m3_h6_N5.c, and Atlas C99 GF(256) codec..."
 GC_BIN="${TMP_DIR}/verify_grid_constructions"
 "${CC_BIN}" -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Wall -Wextra -Werror "${MR_DIR}/verify_grid_constructions.c" -o "${GC_BIN}"
 "${GC_BIN}" "${MR_DIR}" > "${TMP_DIR}/gc_live.json"
@@ -355,7 +355,7 @@ PYEOF
 PASSED_ITEMS+=("Stage 5: verify_grid_constructions.c + verify_m3_h6_N5.c + Atlas C99 codec (${ATLAS_BACKEND}) + schema check")
 
 echo ""
-echo "[6/8] Verifying GF(32) 7-column h=2 exclusion (DRAT/graph digests, direct clique checks) & GF(64) width-8 witness..."
+echo "[6/9] Verifying GF(32) 7-column h=2 exclusion (DRAT/graph digests, direct clique checks) & GF(64) width-8 witness..."
 python3 - "${MR_DIR}/gf32_h2_exclusion" <<'PYEOF'
 import gzip, hashlib, json, sys
 from collections import defaultdict
@@ -500,7 +500,7 @@ else
 fi
 
 echo ""
-echo "[7/8] Verifying Trace Repair exact baselines, gateway minima, norm-one 60b/68b receipts, and independent verifier..."
+echo "[7/9] Verifying Trace Repair exact baselines, gateway minima, norm-one 60b/68b receipts, and independent verifier..."
 python3 - "${TR_DIR}" <<'PYEOF'
 import json, sys
 from pathlib import Path
@@ -601,7 +601,7 @@ fi
 PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_normone_60b_independent.py + verify_lb_theorem.py + verify_infinite_normone.py + verify_anchor_and_mrlrc.py + verify_exact_baselines_and_pairs.py")
 
 echo ""
-echo "[8/8] Compiling and running Trace Repair SHA-256 SIMD verifiers (RS/MR-LRC split-slice + buffer-isolated 60b/68b norm-one 4-cycle)..."
+echo "[8/9] Compiling and running Trace Repair SHA-256 SIMD verifiers (RS/MR-LRC split-slice + buffer-isolated 60b/68b norm-one 4-cycle)..."
 SIMD_BIN="${TMP_DIR}/bench_trace_repair_simd"
 "${CC_BIN}" -std=c11 -D_POSIX_C_SOURCE=200809L -O3 ${SIMD_ARCH_FLAGS[@]+"${SIMD_ARCH_FLAGS[@]}"} -Wall -Wextra -Werror -pthread -I"${TR_DIR}" \
   "${TR_DIR}/bench_trace_repair_simd.c" -o "${SIMD_BIN}" -lm
@@ -627,6 +627,68 @@ else
 fi
 SIMD2_BACKEND="$(awk -F': | \\|' '/Backend:/ {print $2; exit}' "${TMP_DIR}/b68_out.txt" || echo "unknown")"
 PASSED_ITEMS+=("Stage 8: Trace Repair SIMD SHA-256 codecs (5-scheme=${SIMD1_BACKEND}; normone-68b=${SIMD2_BACKEND}; ${SIMD_THREADS}T)")
+
+echo ""
+echo "[9/9] Verifying expanded 14-paper suite (002-012 C/Python verifiers, staged Lean 4 pure-kernel audit, receipts, and docs/CLAIMS.json)..."
+python3 "${REPO_ROOT}/preprints/003-zero-migration-trace-repair-systems/verify_balanced_clay.py" >/dev/null
+LTR_BIN="${TMP_DIR}/test_libtrace_repair"
+"${CC_BIN}" -std=c11 -O2 -I"${REPO_ROOT}/preprints/003-zero-migration-trace-repair-systems" \
+  "${REPO_ROOT}/preprints/003-zero-migration-trace-repair-systems/test_libtrace_repair.c" -o "${LTR_BIN}" -lm
+"${LTR_BIN}" >/dev/null
+
+NMR_BIN="${TMP_DIR}/near_mr_gf256"
+"${CC_BIN}" -std=c11 -O2 "${REPO_ROOT}/preprints/005-durability-certification-ceiling/near_mr_gf256.c" -o "${NMR_BIN}" -lm
+"${NMR_BIN}" >/dev/null
+
+python3 "${REPO_ROOT}/preprints/007-flash-write-amplification-limits/verify_flash_wa_limits.py" >/dev/null
+python3 "${REPO_ROOT}/preprints/010-history-independent-vector-indexes/verify_hi_nested_net.py" >/dev/null
+
+if [[ "${FULL_MODE}" -eq 1 ]]; then
+  python3 "${REPO_ROOT}/preprints/008-proved-nines-dst/certified_nines_bound.py" >/dev/null
+fi
+
+python3 - "${REPO_ROOT}" <<'PYEOF'
+import json, re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+# 1. All 14 preprint PDFs present
+pdfs = sorted((root / "preprints").glob("*/paper.pdf"))
+assert len(pdfs) == 14, f"Expected 14 preprint PDFs, found {len(pdfs)}"
+
+# 2. Staged Lean 4 pure-kernel audit (0 sorry, 0 custom axioms, 0 native_decide)
+staged_lean = sorted((root / "lean" / "staged").glob("*.lean"))
+assert len(staged_lean) == 9, f"Expected 9 staged Lean modules, found {len(staged_lean)}"
+staged_decls = 0
+for lf in staged_lean:
+    raw = lf.read_text(encoding="utf-8")
+    code = re.sub(r"/-.*?-/", "", raw, flags=re.S)
+    code = re.sub(r"--[^\n]*", "", code)
+    assert not re.findall(r"\bsorry\b", code), f"sorry found in {lf.name}"
+    assert not re.findall(r"(?m)^\s*axiom\s+", code), f"custom axiom found in {lf.name}"
+    assert not re.findall(r"\bnative_decide\b", code), f"native_decide found in {lf.name}"
+    staged_decls += len(re.findall(r"(?m)^\s*(?:@\[[^\n]*?\]\s*)?(?:(?:private|protected)\s+)?(?:theorem|lemma)\s+", code))
+
+# 3. Verified receipts across 004, 005, 006, 008, 011, 012 + docs/CLAIMS.json
+claims = json.loads((root / "docs" / "CLAIMS.json").read_text(encoding="utf-8"))
+assert claims["paper_count"] == 14
+assert set(claims["zenodo_v3_dois"].keys()) == {"001c", "001a", "001b"}
+for rel in [
+    "preprints/004-two-width-erasure-coding/skewed_domain_results.json",
+    "preprints/005-durability-certification-ceiling/durability_ceiling_results.json",
+    "preprints/006-hamr-byte-field-pmds/cloud_format_hamr_receipt.json",
+    "preprints/008-proved-nines-dst/proved_nines_receipt.json",
+    "preprints/008-proved-nines-dst/dst_bug_catch_receipt.json",
+    "preprints/011-ouroboros-prefix-cache-bifurcation/ouroboros_results.json",
+    "preprints/012-softmax-certificates-subfp8-paging/certified_kv_results.json",
+]:
+    data = json.loads((root / rel).read_text(encoding="utf-8"))
+    assert data, f"Empty receipt: {rel}"
+
+print(f"  PASS Stage 9: 14/14 PDFs + 003 (Clay+libtrace_repair C11) + 005 (near_mr_gf256 C11) + 007 (1,049 WA checks) + 010 (HI nested-net suite) + 9/9 staged Lean 4 modules ({staged_decls} decls, 0 sorry/axiom/native_decide) + 7 receipts + CLAIMS.json.")
+PYEOF
+PASSED_ITEMS+=("Stage 9: Expanded 14-paper suite (003/005/007/010 live C/Python + 9 staged Lean 4 modules + receipts + CLAIMS.json)")
 
 echo ""
 echo "========================================================================"

@@ -30,10 +30,10 @@ OUT_DIR = Path(__file__).resolve().parent
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 BASE = Path(__file__).resolve().parent
-C21_JSON = json.loads((BASE / "investigations/brief10-codes-at-the-limit/data/seek_optimal_msr_receipt.json").read_text())
-MOSAIC_JSON = json.loads((BASE / "investigations/breakthrough-mosaic-codes/verified_gf256_constructions.json").read_text())
-ZEN5_JSON = json.loads((BASE / "investigations/breakthrough-mosaic-codes/zen5_gfni_mosaic_receipt.json").read_text())
-M4_JSON = json.loads((BASE / "investigations/breakthrough-mosaic-codes/hw_repair_benchmark_results.json").read_text())
+C21_JSON = json.loads((BASE / "data/seek_optimal_msr_receipt.json").read_text())
+MOSAIC_JSON = json.loads((BASE / "data/verified_gf256_constructions.json").read_text())
+ZEN5_JSON = json.loads((BASE / "data/zen5_gfni_mosaic_receipt.json").read_text())
+M4_JSON = json.loads((BASE / "data/hw_repair_benchmark_results.json").read_text())
 
 # Colorblind-safe Okabe-Ito inspired palette
 C_NAVY = "#1B365D"

@@ -30,10 +30,10 @@
     node.style.display = visible ? "" : "none";
   }
 
-  // Accepts "1", "01", "paper-01" or "#paper-01" and returns "01".
+  // Accepts "001c", "002", "paper-001c" or "#paper-002" and returns canonical ID ("001c", "002").
   function paperNumber(value) {
-    var match = /(\d{1,2})/.exec(value || "");
-    return match ? ("0" + match[1]).slice(-2) : null;
+    var clean = cleanText(value).replace(/^#?paper-/i, "").toLowerCase();
+    return /^0\d{2}[a-z]?$/.test(clean) ? clean : null;
   }
 
   function findPaper(num) {

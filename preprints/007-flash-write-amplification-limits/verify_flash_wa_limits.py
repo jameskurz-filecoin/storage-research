@@ -23,7 +23,7 @@ Numerical certification coverage:
      constants J^2, S_c(rho), S_eta/S_c, Uniform[0,2] flat-density q(c) = 1 - sqrt(c),
      and B=2 Geometric(1/2) finite-block counterexample check.
 
-Outputs a JSON certificate (`bet3_verified_results.json`) consumed by the figure
+Outputs a JSON certificate (`flash_wa_verified_results.json`) consumed by the figure
 generator and cross-checked against every table in `paper_bet3.tex`.
 """
 
@@ -1550,7 +1550,7 @@ def main() -> None:
     json.loads(strict_json_str, parse_constant=_reject_const)
 
     if not args.no_write:
-        out_json = out_dir / "bet3_verified_results.json"
+        out_json = out_dir / "flash_wa_verified_results.json"
         out_json.write_text(strict_json_str)
         print(f"\n=== ALL DONE: {checks_passed} PASSED, {checks_failed} FAILED -> {out_json} (strict JSON verified) ===")
     else:

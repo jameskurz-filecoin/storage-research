@@ -5,9 +5,9 @@ This file states what has been checked, how, and what each check leaves to trust
 ## Quickstart
 
 ```bash
-bash verifiers/verify_all.sh             # default 8-stage suite (~15-30s on modern CPU)
+bash verifiers/verify_all.sh             # default 9-stage suite across all 14 papers (~20-35s)
 bash verifiers/verify_all.sh --portable  # portable scalar build (no -march=native)
-bash verifiers/verify_all.sh --full      # extended benchmarks and all-pair sweeps
+bash verifiers/verify_all.sh --full      # extended benchmarks, 100-digit bounds, and all-pair sweeps
 ```
 
 Live Lean builds (`lake`, `lean`) and `drat-trim` replay run automatically when those binaries are on `PATH`, and are reported explicitly as skipped otherwise. Treat any stage that a mode skips as not run; a pass in one mode says nothing about stages outside that mode.
@@ -93,9 +93,9 @@ The manuscript is the primary basis for every asymptotic statement. For the part
 
 Status labels:
 
-- **Live:** runs in CI. This applies to `001a`, `001b`, and `001c` only.
-- **Staged:** the per-paper verifier is held in its own folder and is not yet a live CI stage.
-- **Hardware:** the result needs the named hardware and does not run in CI.
+- **Live:** runs in CI via `bash verifiers/verify_all.sh`. Stages 1–8 verify `001a`, `001b`, and `001c`; Stage 9 runs live C/Python verifiers for `003`, `005`, `007`, and `010`, audits all 9 staged pure-kernel Lean 4 modules (`0 sorry`, `0 custom axioms`, `0 native_decide`), and checks receipts for `004`, `006`, `008`, `011`, and `012` (`--full` also replays `008`'s 100-digit Darboux-Mills bounds).
+- **Staged:** extended per-paper scripts or full trace-replay benchmarks held in each preprint folder.
+- **Hardware:** results that require named GPU, NVMe, or WAN hardware and do not run in GitHub Actions CI.
 
 A result marked *Staged* or *Hardware* is reported by its paper. A passing CI badge does not cover it.
 

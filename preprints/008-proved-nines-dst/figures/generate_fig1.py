@@ -20,7 +20,7 @@ def main() -> None:
         m39_dir = paper_dir
     else:
         repo_root = fig_dir.parents[2]
-        m39_dir = repo_root / "investigations" / "moon39-proved-nines"
+        m39_dir = Path(__file__).resolve().parents[1]
 
     pn = json.loads((m39_dir / "proved_nines_receipt.json").read_text())
     dst = json.loads((m39_dir / "dst_bug_catch_receipt.json").read_text())

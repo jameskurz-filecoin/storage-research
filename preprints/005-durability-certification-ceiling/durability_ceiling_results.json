@@ -1,5 +1,5 @@
 {
-  "schema_version": "bet2_bet4_sprint_results_v1.0",
+  "schema_version": "durability_ceiling_results_v1.0",
   "elapsed_sec": 15.55,
   "bet2_kill_gate": {
     "question": "Do m=3 moments already certify > 11 nines for diverse [14, 10] (24h)?",

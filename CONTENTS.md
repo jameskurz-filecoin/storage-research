@@ -39,7 +39,7 @@ Preprint ready. [Folder](preprints/002-seek-optimal-msr-mosaic-codes/)
 
 ### `003`: Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts
 
-Preprint ready, 14 pp. [Folder](preprints/003-zero-migration-trace-repair-systems/)
+Preprint ready, 15 pp. [Folder](preprints/003-zero-migration-trace-repair-systems/)
 
 - **Problem:** Measure how bandwidth, local I/O, and seeks trade against each other in multi-site repair.
 - **Result:** On a normalized single-link RAM-backed HTTP/1.1 transfer microbenchmark over a `104.6 ms` RTT WAN link (64 MiB shard baseline), Norm-One 60b Phase-1 1-GET transfer finishes in `261.3 ms` (68b completed four-cycle), vs. `921.8 ms` for 64-GET lexicographic Clay at `c=8` (`8` RTT batches; `6,734 ms` at `c=1`). A balanced Clay ordering cuts worst-case scatter from 64 to 17 runs and brings Clay WAN transfer latency down to `318.4 ms` at `c=8`.
@@ -106,7 +106,7 @@ Preprint ready, 14 pp. [Folder](preprints/008-proved-nines-dst/)
 
 ### `009`: Certified 4-Bit Sparse Attention and Billion-Scale Vector Screening
 
-Preprint ready, 18 pp. [Folder](preprints/009-certified-gpu-attention-and-bigann/)
+Preprint ready, 19 pp. [Folder](preprints/009-certified-gpu-attention-and-bigann/)
 
 - **Problem:** Serve million-token contexts and search a billion vectors on one 80 GB GPU while keeping exact results.
 - **Result:** Zero-PCA full-128d screening at `70.0 B/item` avoids PCA degradation on continuous 1M contexts and serves `B = 4 x 1M` concurrent `Qwen2.5-7B-1M` contexts on one H100, where dense `B = 2` runs out of memory. All `1,000,000,000 x 128d` `BIGANN-1B` vectors fit in `70.22 GB`, returning `10,000/10,000` exact nearest neighbors at `359.5 QPS` (W4A8, `99.9998%` host pruning).

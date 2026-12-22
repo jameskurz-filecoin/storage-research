@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
 ROOT = Path(__file__).resolve().parent
-with open(ROOT / "bet2_bet4_results.json") as f:
+with open(ROOT / "durability_ceiling_results.json") as f:
     RES = json.load(f)
 
 plt.rcParams.update({

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Generate 2 publication-grade STIXGeneral vector PDF figures (zero Type 3 fonts!)
-from bet1_scale_1m_results.json (Zen 5 SIFT-1M 20K->1M) and
-bet1_matched_results.json (Apple M4 Pro WikiText-20.5K & Cohere-100K).
+from hi_ann_scale_1m_results.json (Zen 5 SIFT-1M 20K->1M) and
+hi_ann_matched_results.json (Apple M4 Pro WikiText-20.5K & Cohere-100K).
 """
 
 import json
@@ -225,9 +225,9 @@ def make_fig2_query_and_audit(matched_data, scale_data):
 
 
 def main():
-    with open(os.path.join(SPRINT, "bet1_matched_results.json")) as f:
+    with open(os.path.join(SPRINT, "hi_ann_matched_results.json")) as f:
         matched_data = json.load(f)
-    with open(os.path.join(SPRINT, "bet1_scale_1m_results.json")) as f:
+    with open(os.path.join(SPRINT, "hi_ann_scale_1m_results.json")) as f:
         scale_data = json.load(f)
     make_fig1_scale_1m(scale_data)
     make_fig2_query_and_audit(matched_data, scale_data)

@@ -1574,7 +1574,7 @@ def main():
     }
 
     full_receipt = {
-        "schema_version": "bet2_bet4_sprint_results_v1.0",
+        "schema_version": "durability_ceiling_results_v1.0",
         "elapsed_sec": round(time.time() - t0, 2),
         "bet2_kill_gate": bet2_kill_gate,
         "bet4_kill_gate": {
@@ -1591,7 +1591,7 @@ def main():
         "lean4_n_theorems": len(lean_certs),
     }
 
-    out_path = BASE / "bet2_bet4_results.json"
+    out_path = BASE / "durability_ceiling_results.json"
     out_path.write_text(json.dumps(full_receipt, indent=2))
     print(f"\n=== ALL DONE in {time.time() - t0:.1f}s! Wrote {out_path} ===", flush=True)
 
