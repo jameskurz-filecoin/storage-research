@@ -26,7 +26,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "02",
       anchor: "#paper-02",
-      plainTitle: "Solving how large multi-region storage grids scale, and when prime math beats binary chips",
+      plainTitle: "Settling how ultra-large multi-region clouds scale, and why prime math outpaces binary chips",
       title: "An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes",
       titleVerified: true,
       pillarId: "p-coding",
@@ -34,8 +34,8 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Storage Theory", "Cloud Architect"],
       pages: "23 pp.",
       flagship: true,
-      headlineMetric: "Solves near-linear prime-field scaling for 4+ row grids while proving an unbounded binary penalty",
-      soWhat: "Solves a longstanding open question in cloud storage coding: proves that prime-number arithmetic keeps multi-site protection near-linear in size for every grid with four or more rows, while standard binary server math suffers an unbounded polynomial blowup as row count grows. Smaller clusters still run fast in binary (see Paper 05), and chipmakers and cloud architects now have an exact roadmap for where extreme-scale grids unlock major efficiency with prime-field arithmetic.",
+      headlineMetric: "Proves prime-number math stays compact at extreme cloud scale while standard binary CPU math grows rapidly heavier",
+      soWhat: "To survive simultaneous drive and data-center outages without wasting storage space, cloud grids run checksum math that stays fast only when its underlying number alphabet stays compact. Solving a major open puzzle in coding theory, this paper proves that prime-number math keeps that alphabet remarkably small even as clouds add more layers of protection, whereas standard binary CPU math grows rapidly heavier with every added layer. Today's smaller multi-site clusters still run fast on ordinary binary chips (Paper 05), giving architects and chipmakers a clear roadmap for when prime-number math becomes the provably leaner choice.",
       keyFindings: [
         "Binary (characteristic-two) arithmetic carries an unbounded polynomial field-size penalty compared with prime-field arithmetic, so the gap keeps widening with scale.",
         "The separation is stated at the n^(1+o(1)) scale and applies to grids with m >= 4.",
