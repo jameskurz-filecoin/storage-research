@@ -66,7 +66,7 @@ window.DROP_GUIDE_DATA = {
         "The mathematical core is checked by 221 pure-kernel Lean 4 theorems across 4,982 lines."
       ],
       scope: "Speedups reflect the specific CPUs, dual NVMe drives, and queue depths tested. The formal proofs verify the underlying math separately from the hardware benchmarks.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25526006",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/002-seek-optimal-msr-mosaic-codes"
     },
     {
@@ -90,7 +90,7 @@ window.DROP_GUIDE_DATA = {
         "The advantage is not universal: rsrepair.c keeps the single-thread lead on Zen 5, and layouts reach QD=16 to 32 convergence on NVMe."
       ],
       scope: "Hard-drive timings are modeled, and the network test serves data from RAM over one normalized link. The 261.3 ms result covers the first repair phase only, so it is smaller than full end-to-end rebuild latency.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25528444",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/003-zero-migration-trace-repair-systems"
     },
     {
@@ -136,7 +136,7 @@ window.DROP_GUIDE_DATA = {
         "The evaluation covers anonymized 39-cluster multi-region topologies and synthetic heavy-tail cloud topologies."
       ],
       scope: "Results measure usable capacity across an anonymized 39-cluster topology and synthetic heavy-tail cloud fleets. The larger +16.00% gain applies when operators compare against a restricted single-width menu.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25531571",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/004-two-width-erasure-coding"
     },
     {
@@ -161,7 +161,7 @@ window.DROP_GUIDE_DATA = {
         "The calculations are supported by 52/52 Sturm duals and 26/26 feasible rational primals, and gamma > 6 mixing classes are incompatible."
       ],
       scope: "These bounds measure what public datasets can certify under stated assumptions; they do not rate any individual cloud provider or claim that any provider has lost customer data.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25533548",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/005-durability-certification-ceiling"
     },
     {
@@ -186,7 +186,7 @@ window.DROP_GUIDE_DATA = {
         "The 2.29 MB/rev cross-track value is an OEM-dependent figure, and the tail quantiles shown are illustrative."
       ],
       scope: "Both capacity and durability projections are model-conditional rather than measured on a live HAMR fleet. Cross-track parameters vary by drive maker, and the operating format requires manufacturer support.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25537448",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/006-hamr-byte-field-pmds"
     },
     {
@@ -210,7 +210,7 @@ window.DROP_GUIDE_DATA = {
         "AI workloads are affected too: matched excess WA is 4.0x–4.6x across 1.26M LLM KV-cache reuse spans."
       ],
       scope: "Near-1.0 write amplification assumes oracle knowledge of when data will expire, which real workloads only approximate. Numbers come from mathematical analysis and deterministic solvers rather than a production SSD fleet.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25538346",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/007-flash-write-amplification-limits"
     },
     {
@@ -234,7 +234,7 @@ window.DROP_GUIDE_DATA = {
         "Those gains use 100-digit enclosed correlated durability bounds, which control numerical error and account for drives failing together."
       ],
       scope: "Formal proofs cover the modeled repair protocol, and the 100-digit bounds control numerical error under stated correlation assumptions rather than eliminating real-world failure-rate uncertainty.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25538407",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/008-proved-nines-dst"
     },
     {
@@ -258,7 +258,7 @@ window.DROP_GUIDE_DATA = {
         "Supporting proofs include 76 Lean 4 discrete algebraic theorems (62 exported) across two modules."
       ],
       scope: "Reported search throughput uses batch-2048 queries on a single H100 rather than single-query latency. For 1M-token LLM serving, exactness applies to sparse top-k selection rather than dense attention (where truncation raises 1M perplexity from 10.50 to 15.21). The Lean 4 theorems verify the discrete algebraic steps separately from the CUDA kernels, which are not bundled in this repository yet.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25538545",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/009-certified-gpu-attention-and-bigann"
     },
     {
@@ -282,7 +282,7 @@ window.DROP_GUIDE_DATA = {
         "At equal recall, the single-thread HNSW comparison is 1.41x–2.71x."
       ],
       scope: "The proof covers the vector index itself, separately from backups, logs, or downstream models. Speed comparisons against HNSW are single-threaded at equal recall on SIFT-1M.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25538779",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/010-history-independent-vector-indexes"
     },
     {
@@ -307,7 +307,7 @@ window.DROP_GUIDE_DATA = {
         "Prior/concurrent work credit: Valse, Samani, and Jannesari (arXiv:2612.29390) independently proved under processor-sharing that a concurrency cap eliminates collapse; this paper adds closed-form fold geometry and sensitivities, exact recovery-shedding threshold f*, the eviction paradox, and 3/2 escape scaling."
       ],
       scope: "Collapse and cap trials come from exact dynamical analysis, discrete-event simulation, and five production request traces; concurrent work (Valse et al., Dec 2026) already proved concurrency-cap stability under processor-sharing. Operators need to size the concurrency cap to their own model, GPU memory, and workload.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25538885",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/011-ouroboros-prefix-cache-bifurcation"
     },
     {
@@ -331,7 +331,7 @@ window.DROP_GUIDE_DATA = {
         "The non-exchangeable split-conformal limits are disclosed: statistical guarantees weaken when sequential single-document tokens are not interchangeable."
       ],
       scope: "The 52.6%–57.2% sub-FP8 certified footprint and 0/3,426 check count come from calibrated synthetic heads and brute-force vertex tests, not full real-model certification. On real 28-layer Qwen2.5-7B-Instruct (NVIDIA A100, single-document WikiText-2), strict deterministic 4-bit certification passes on 6.14%–6.75% of head queries, highlighting where mixed precision or selective fallback is needed.",
-      zenodoUrl: null,
+      zenodoUrl: "https://doi.org/10.5281/zenodo.25538934",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/012-softmax-certificates-subfp8-paging"
     }
   ]

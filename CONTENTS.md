@@ -30,7 +30,7 @@ A catalog of the 14 papers and their companion artifacts. Each entry gives the p
 
 ### `002`: Seek-Optimal Byte-Field MSR and Mosaic Codes
 
-Preprint ready. [Folder](preprints/002-seek-optimal-msr-mosaic-codes/)
+[PDF](preprints/002-seek-optimal-msr-mosaic-codes/paper.pdf) | [LaTeX](preprints/002-seek-optimal-msr-mosaic-codes/paper.tex) | [BibTeX](preprints/002-seek-optimal-msr-mosaic-codes/CITATION.bib) | v1 DOI: [10.5281/zenodo.25526006](https://doi.org/10.5281/zenodo.25526006) | Concept DOI: [10.5281/zenodo.25526005](https://doi.org/10.5281/zenodo.25526005)
 
 - **Problem:** Minimum-storage regenerating (MSR) codes save repair bandwidth but scatter helper reads across many small runs.
 - **Result:** Four infinite-family theorems: a universal minimax lower bound, `g = 2` serpentine exactness for all `r >= 2`, an unconditional `1.5x` ternary Gray obstruction for all `g >= 1`, and an Euler-tour construction for `r >= 2g`. Six frozen `GF(256)` near-MSR Mosaic codes run `1.29x` to `1.55x` faster than LESS (FAST '26).
@@ -39,7 +39,7 @@ Preprint ready. [Folder](preprints/002-seek-optimal-msr-mosaic-codes/)
 
 ### `003`: Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts
 
-Preprint ready, 15 pp. [Folder](preprints/003-zero-migration-trace-repair-systems/)
+15 pp. [PDF](preprints/003-zero-migration-trace-repair-systems/paper.pdf) | [LaTeX](preprints/003-zero-migration-trace-repair-systems/paper.tex) | [BibTeX](preprints/003-zero-migration-trace-repair-systems/CITATION.bib) | v1 DOI: [10.5281/zenodo.25528444](https://doi.org/10.5281/zenodo.25528444) | Concept DOI: [10.5281/zenodo.25528443](https://doi.org/10.5281/zenodo.25528443)
 
 - **Problem:** Measure how bandwidth, local I/O, and seeks trade against each other in multi-site repair.
 - **Result:** On a normalized single-link RAM-backed HTTP/1.1 transfer microbenchmark over a `104.6 ms` RTT WAN link (64 MiB shard baseline), Norm-One 60b Phase-1 1-GET transfer finishes in `261.3 ms` (68b completed four-cycle), vs. `921.8 ms` for 64-GET lexicographic Clay at `c=8` (`8` RTT batches; `6,734 ms` at `c=1`). A balanced Clay ordering cuts worst-case scatter from 64 to 17 runs and brings Clay WAN transfer latency down to `318.4 ms` at `c=8`.
@@ -57,7 +57,7 @@ Preprint ready, 15 pp. [Folder](preprints/003-zero-migration-trace-repair-system
 
 ### `004`: Nine Reversals and Two-Width Optimality on Skewed Failure Domains
 
-Preprint ready, 17 pp. [Folder](preprints/004-two-width-erasure-coding/)
+17 pp. [PDF](preprints/004-two-width-erasure-coding/paper.pdf) | [LaTeX](preprints/004-two-width-erasure-coding/paper.tex) | [BibTeX](preprints/004-two-width-erasure-coding/CITATION.bib) | v1 DOI: [10.5281/zenodo.25531571](https://doi.org/10.5281/zenodo.25531571) | Concept DOI: [10.5281/zenodo.25531570](https://doi.org/10.5281/zenodo.25531570)
 
 - **Problem:** Choose erasure-code widths when racks or zones have uneven capacity.
 - **Result:** Derives exact permutohedron capacity laws and proves 9 strict ranking reversals between `(10,6)` and `(14,10)`. Across 39 anonymized storage cluster topologies, pairing two widths recovers up to `+16.00%` usable capacity over the restricted `{(10,6), (14,10)}` pair (`+0.53%` over the full unconstrained menu) without new hardware.
@@ -68,7 +68,7 @@ Preprint ready, 17 pp. [Folder](preprints/004-two-width-erasure-coding/)
 
 ### `005`: The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids
 
-**Flagship.** Preprint ready, 25 pp. [Folder](preprints/005-durability-certification-ceiling/)
+**Flagship.** 25 pp. [PDF](preprints/005-durability-certification-ceiling/paper.pdf) | [LaTeX](preprints/005-durability-certification-ceiling/paper.tex) | [BibTeX](preprints/005-durability-certification-ceiling/CITATION.bib) | v1 DOI: [10.5281/zenodo.25533548](https://doi.org/10.5281/zenodo.25533548) | Concept DOI: [10.5281/zenodo.25533547](https://doi.org/10.5281/zenodo.25533547)
 
 - **Problem:** Establish how much durability can be certified from observed drive failures, and how much comes from modeling assumptions.
 - **Result:** Direct observation certifies at most `4.24` nines at 95% confidence across `267.4M` Backblaze drive-days (`52,302` nominal `RS(14,10)` stripe-years). In the Backblaze HDD dataset and the Alibaba Cloud FAST '21 SSD dataset (`965,495` drives, `28,585` racks, `18,387` failures), measured local-domain pair correlations fall outside standard `gamma > 6` mixing classes. Monotone extrapolation overstates five-failure tail durability by `1.53` to `1.80` nines on a virtual `RS(14,10)` model.
@@ -77,7 +77,7 @@ Preprint ready, 17 pp. [Folder](preprints/004-two-width-erasure-coding/)
 
 ### `006`: Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes
 
-Preprint ready, 16 pp. [Folder](preprints/006-hamr-byte-field-pmds/)
+16 pp. [PDF](preprints/006-hamr-byte-field-pmds/paper.pdf) | [LaTeX](preprints/006-hamr-byte-field-pmds/paper.tex) | [BibTeX](preprints/006-hamr-byte-field-pmds/CITATION.bib) | v1 DOI: [10.5281/zenodo.25537448](https://doi.org/10.5281/zenodo.25537448) | Concept DOI: [10.5281/zenodo.25537447](https://doi.org/10.5281/zenodo.25537447)
 
 - **Problem:** Unlock more usable capacity per high-density HAMR hard drive by relaxing legacy `10^-15` standalone error guardbands to an opt-in cloud format without sacrificing durability.
 - **Result:** Models `+6.63%` conservative to `+16.35%` nominal more usable CMR capacity per drive before end-of-life reserve (`+3.94%` to `+12.45%` after reserving `0.20 dB` for 5–7-year thermal/fly-height/NFT drift; `+85.6` to `+222.9 EB/yr` pre-EOL industry-wide, conditional on OEM read-channel validation), while `PMDS(16,14,4,2)` over `GF(256)` holds `13.71` nines unchanged through `UBER = 10^-9` at `1.25%` parity overhead: `+8.12` nines over `1 MiB` chunk RS (`5.58` nines) and `+1.40` nines over `4 KiB` sector RS on `1 MiB` objects (`12.31` nines; `+2.36` over `10 MiB` stripes at `11.34`). The C11 NEON codec runs at `45.6` to `57.7 GB/s`.
@@ -86,7 +86,7 @@ Preprint ready, 16 pp. [Folder](preprints/006-hamr-byte-field-pmds/)
 
 ### `007`: Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage
 
-Preprint ready, 19 pp. [Folder](preprints/007-flash-write-amplification-limits/)
+19 pp. [PDF](preprints/007-flash-write-amplification-limits/paper.pdf) | [LaTeX](preprints/007-flash-write-amplification-limits/paper.tex) | [BibTeX](preprints/007-flash-write-amplification-limits/CITATION.bib) | v1 DOI: [10.5281/zenodo.25538346](https://doi.org/10.5281/zenodo.25538346) | Concept DOI: [10.5281/zenodo.25538345](https://doi.org/10.5281/zenodo.25538345)
 
 - **Problem:** Determine how far data placement streams can reduce flash write amplification (WA).
 - **Result:** A Barlow-Hunter-Proschan converse shows that causal garbage collection without hints stays at $1 + m^{\ast}(\rho)$ for any number of open NVMe FDP streams. With lifetime information, the critical active physical-RU count is $S_c(\rho) = e^{h_{1/2}(T)} / (2\rho L)$. At `7%` over-provisioning with exponential lifetimes, `S_c = 28.57`, and 8 active physical RUs cannot beat `1.2294x` WA even with an oracle.
@@ -95,7 +95,7 @@ Preprint ready, 19 pp. [Folder](preprints/007-flash-write-amplification-limits/)
 
 ### `008`: Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds
 
-Preprint ready, 14 pp. [Folder](preprints/008-proved-nines-dst/)
+14 pp. [PDF](preprints/008-proved-nines-dst/paper.pdf) | [LaTeX](preprints/008-proved-nines-dst/paper.tex) | [BibTeX](preprints/008-proved-nines-dst/CITATION.bib) | v1 DOI: [10.5281/zenodo.25538407](https://doi.org/10.5281/zenodo.25538407) | Concept DOI: [10.5281/zenodo.25538406](https://doi.org/10.5281/zenodo.25538406)
 
 - **Problem:** Connect a durability figure to a repair protocol whose safety has been checked.
 - **Result:** Machine-checks `38` Lean 4 repair reachability theorems across `[12,9]`, `[14,10]`, and `[20,16]` state machines with zero unproved axioms. Certified correlated bounds show that diverse placement plus faster repair adds `+3.41` to `+4.76` nines without extra parity drives.
@@ -106,7 +106,7 @@ Preprint ready, 14 pp. [Folder](preprints/008-proved-nines-dst/)
 
 ### `009`: Certified 4-Bit Sparse Attention and Billion-Scale Vector Screening
 
-Preprint ready, 19 pp. [Folder](preprints/009-certified-gpu-attention-and-bigann/)
+19 pp. [PDF](preprints/009-certified-gpu-attention-and-bigann/paper.pdf) | [LaTeX](preprints/009-certified-gpu-attention-and-bigann/paper.tex) | [BibTeX](preprints/009-certified-gpu-attention-and-bigann/CITATION.bib) | v1 DOI: [10.5281/zenodo.25538545](https://doi.org/10.5281/zenodo.25538545) | Concept DOI: [10.5281/zenodo.25538544](https://doi.org/10.5281/zenodo.25538544)
 
 - **Problem:** Serve million-token sparse top-k contexts and search a billion vectors exactly on one 80 GB GPU.
 - **Result:** Zero-PCA full-128d screening at `70.0 B/item` avoids PCA degradation on continuous 1M contexts and serves `B = 4 x 1M` concurrent `Qwen2.5-7B-1M` contexts on one H100 (exact against the defined sparse top-k operator, not full dense attention), where dense `B = 2` runs out of memory. All `1,000,000,000 x 128d` `BIGANN-1B` vectors fit in `70.22 GB`, returning `10,000/10,000` exact nearest neighbors at `359.5 QPS` (W4A8, `99.9998%` host pruning).
@@ -115,7 +115,7 @@ Preprint ready, 19 pp. [Folder](preprints/009-certified-gpu-attention-and-bigann
 
 ### `010`: History-Independent Vector Indexes and Verifiable Deletion at 1M Scale
 
-Preprint ready, 18 pp. [Folder](preprints/010-history-independent-vector-indexes/)
+18 pp. [PDF](preprints/010-history-independent-vector-indexes/paper.pdf) | [LaTeX](preprints/010-history-independent-vector-indexes/paper.tex) | [BibTeX](preprints/010-history-independent-vector-indexes/CITATION.bib) | v1 DOI: [10.5281/zenodo.25538779](https://doi.org/10.5281/zenodo.25538779) | Concept DOI: [10.5281/zenodo.25538778](https://doi.org/10.5281/zenodo.25538778)
 
 - **Problem:** Show that a deleted vector leaves no trace in the canonical serialized state of an index.
 - **Result:** Proves strong history independence of the canonical serialized/Merkle state for keyed layered-rank nested-net indexes, along with opaque-handle separations. The 256-bit Merkle root is bit-exact for any insert/delete order, from `20K` to `1,000,000` vectors.
@@ -124,7 +124,7 @@ Preprint ready, 18 pp. [Folder](preprints/010-history-independent-vector-indexes
 
 ### `011`: The Ouroboros Bifurcation in Disaggregated LLM Prefix-Cache Serving
 
-Preprint ready, 19 pp. [Folder](preprints/011-ouroboros-prefix-cache-bifurcation/)
+19 pp. [PDF](preprints/011-ouroboros-prefix-cache-bifurcation/paper.pdf) | [LaTeX](preprints/011-ouroboros-prefix-cache-bifurcation/paper.tex) | [BibTeX](preprints/011-ouroboros-prefix-cache-bifurcation/CITATION.bib) | v1 DOI: [10.5281/zenodo.25538885](https://doi.org/10.5281/zenodo.25538885) | Concept DOI: [10.5281/zenodo.25538884](https://doi.org/10.5281/zenodo.25538884)
 
 - **Problem:** Explain why LLM serving throughput can collapse when active requests evict cached prompt prefixes.
 - **Result:** Reduces the coupled queue and KV-cache dynamics to one convex curve, $1/\lambda = K/(M_T - M) + c(1 - H(M))$, and locates the exact fold. Moving from LRU toward LFU or Belady raises peak throughput while widening the bistable collapse window `1.26x` to `7.47x`. A static cap $N^{\ast} = \lfloor (M_T - M^{\ast})/L_a \rfloor$ removes the collapse state in the model.
@@ -133,7 +133,7 @@ Preprint ready, 19 pp. [Folder](preprints/011-ouroboros-prefix-cache-bifurcation
 
 ### `012`: Exact Key+Value Softmax Certificates for Sub-FP8 HBM Attention Paging
 
-Preprint ready, 17 pp. [Folder](preprints/012-softmax-certificates-subfp8-paging/)
+17 pp. [PDF](preprints/012-softmax-certificates-subfp8-paging/paper.pdf) | [LaTeX](preprints/012-softmax-certificates-subfp8-paging/paper.tex) | [BibTeX](preprints/012-softmax-certificates-subfp8-paging/CITATION.bib) | v1 DOI: [10.5281/zenodo.25538934](https://doi.org/10.5281/zenodo.25538934) | Concept DOI: [10.5281/zenodo.25538933](https://doi.org/10.5281/zenodo.25538933)
 
 - **Problem:** Shrink the attention footprint in GPU memory below FP8 while keeping a deterministic error bound, and characterize where real models hit a precision cliff.
 - **Result:** Exact Charnes-Cooper and Karnik-Mendel bounds over joint key boxes and value balls cut the HBM attention footprint to `52.6%` to `57.2%` of FP8-KV at `16K` context on calibrated synthetic sink-heavy and sparse-retrieval heads, with a partition-free exact argmax pass in `0.018 ms` (CPU, `n = 16,384`). On real 28-layer `Qwen2.5-7B-Instruct` WikiText-2 activations (NVIDIA A100, `8K/16K`), aligned eigenbasis 4-bit keys + 4-bit values (`148.1–152.1 B`, `57.9%–59.4%` of FP8-KV modeled packed payload) achieve `92.9%–95.8%` realized within-5% head accuracy and `0/1,792` deterministic violations per length, yet strict worst-case deterministic certification passes on only `6.14%–6.75%` of real head queries (`0.00%` under the all-28-layer linear sum-`W_O` proxy) due to high query effective rank.

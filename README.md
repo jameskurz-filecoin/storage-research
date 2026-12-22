@@ -23,7 +23,7 @@ Fourteen papers on erasure coding, storage durability, flash, and AI serving, pu
 
 ## Papers by Pillar
 
-Live Zenodo v3 links resolve to archived releases; other entries are preprints staged in this repository. See [CONTENTS.md](CONTENTS.md) for full summaries and scope notes.
+All 14 manuscripts are archived on Zenodo with permanent DOIs (`001a`–`001c` at v3; `002`–`012` at v1). See [CONTENTS.md](CONTENTS.md) for full summaries and scope notes.
 
 ### 01: Multi-Region Coding and Repair
 
@@ -31,28 +31,28 @@ Live Zenodo v3 links resolve to archived releases; other entries are preprints s
 |---|---|---|---|
 | `001c` | [Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline](preprints/001c-mr-grid-trace-repair/) | Exact repair optimum for all `s >= 3`; 43.3% to 52.4% less cross-site traffic at `s = 4, 6, 8` | [v3 DOI](https://doi.org/10.5281/zenodo.25509271) |
 | `001a` | [An Unbounded Characteristic Gap for MR Grid Codes](preprints/001a-mr-grid-characteristic-gap/) | Near-linear prime fields suffice; fixed characteristic does not keep up | [v3 DOI](https://doi.org/10.5281/zenodo.25509164) |
-| `002` | [Seek-Optimal Byte-Field MSR and Mosaic Codes](preprints/002-seek-optimal-msr-mosaic-codes/) | Four seek-optimality theorems; `GF(256)` codecs 1.29x to 1.55x faster than LESS; 221 Lean 4 theorems | Preprint ready |
-| `003` | [Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts](preprints/003-zero-migration-trace-repair-systems/) | 261.3 ms normalized 60b P1 1-GET vs. 921.8 ms 64-GET Clay on a 104.6 ms RTT WAN link (68b four-cycle) | Preprint ready |
+| `002` | [Seek-Optimal Byte-Field MSR and Mosaic Codes](preprints/002-seek-optimal-msr-mosaic-codes/) | Four seek-optimality theorems; `GF(256)` codecs 1.29x to 1.55x faster than LESS; 221 Lean 4 theorems | [v1 DOI](https://doi.org/10.5281/zenodo.25526006) |
+| `003` | [Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts](preprints/003-zero-migration-trace-repair-systems/) | 261.3 ms normalized 60b P1 1-GET vs. 921.8 ms 64-GET Clay on a 104.6 ms RTT WAN link (68b four-cycle) | [v1 DOI](https://doi.org/10.5281/zenodo.25528444) |
 | `001b` | [Characteristic-Two MR Grid Codes over Small Fields](preprints/001b-mr-grid-char2-small-fields/) | Exact sum-free equivalence; 94-cell atlas with 45 exact minima | [v3 DOI](https://doi.org/10.5281/zenodo.25509194) |
-| `004` | [Nine Reversals and Two-Width Optimality](preprints/004-two-width-erasure-coding/) | Pairing two widths recovers up to +16.00% usable capacity (restricted pair; +0.53% over full menu) | Preprint ready |
+| `004` | [Nine Reversals and Two-Width Optimality](preprints/004-two-width-erasure-coding/) | Pairing two widths recovers up to +16.00% usable capacity (restricted pair; +0.53% over full menu) | [v1 DOI](https://doi.org/10.5281/zenodo.25531571) |
 
 ### 02: Durability, Flash, and Hardware Physics
 
 | ID | Paper | Key result | Status |
 |---|---|---|---|
-| `005` | [The Certification Ceiling for Storage Durability](preprints/005-durability-certification-ceiling/) | Fleet observation alone certifies at most 4.24 nines at 95% confidence | Preprint ready |
-| `006` | [Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes](preprints/006-hamr-byte-field-pmds/) | Models +3.9% to +12.5% EOL-adjusted (+6.6% to +16.4% pre-EOL) usable HDD capacity (OEM-conditional) while holding 13.71 nines (+8.12 vs. 1 MiB RS; +1.40 vs. 4 KiB RS) at 1.25% overhead | Preprint ready |
-| `007` | [Limits of Write Amplification in Log-Structured Flash](preprints/007-flash-write-amplification-limits/) | Exact critical stream count; 28.57 at 7% over-provisioning | Preprint ready |
-| `008` | [Proved Nines](preprints/008-proved-nines-dst/) | 38 machine-checked repair-safety theorems; 20/20 seeded mutants caught | Preprint ready |
+| `005` | [The Certification Ceiling for Storage Durability](preprints/005-durability-certification-ceiling/) | Fleet observation alone certifies at most 4.24 nines at 95% confidence | [v1 DOI](https://doi.org/10.5281/zenodo.25533548) |
+| `006` | [Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes](preprints/006-hamr-byte-field-pmds/) | Models +3.9% to +12.5% EOL-adjusted (+6.6% to +16.4% pre-EOL) usable HDD capacity (OEM-conditional) while holding 13.71 nines (+8.12 vs. 1 MiB RS; +1.40 vs. 4 KiB RS) at 1.25% overhead | [v1 DOI](https://doi.org/10.5281/zenodo.25537448) |
+| `007` | [Limits of Write Amplification in Log-Structured Flash](preprints/007-flash-write-amplification-limits/) | Exact critical stream count; 28.57 at 7% over-provisioning | [v1 DOI](https://doi.org/10.5281/zenodo.25538346) |
+| `008` | [Proved Nines](preprints/008-proved-nines-dst/) | 38 machine-checked repair-safety theorems; 20/20 seeded mutants caught | [v1 DOI](https://doi.org/10.5281/zenodo.25538407) |
 
 ### 03: AI Serving and Vector Search
 
 | ID | Paper | Key result | Status |
 |---|---|---|---|
-| `009` | [Certified 4-Bit Sparse Attention and Billion-Scale Vector Screening](preprints/009-certified-gpu-attention-and-bigann/) | `BIGANN-1B` on one 80 GB H100 (10,000/10,000 exact at 359.5 QPS); exact sparse top-k `B = 4 x 1M` LLM serving (not dense attention) | Preprint ready |
-| `010` | [History-Independent Vector Indexes and Verifiable Deletion](preprints/010-history-independent-vector-indexes/) | Canonical Merkle root independent of insert/delete order, up to 1,000,000 vectors | Preprint ready |
-| `011` | [The Ouroboros Bifurcation in Prefix-Cache Serving](preprints/011-ouroboros-prefix-cache-bifurcation/) | Exact fold geometry, 1.26x–7.47x eviction paradox (262k traces), and static concurrency cap (0/48 collapses, 0.060% cost; concurrent cap proof credited) | Preprint ready |
-| `012` | [Exact Key+Value Softmax Certificates](preprints/012-softmax-certificates-subfp8-paging/) | 52.6%–57.2% of FP8-KV on calibrated synthetic heads (0/3,426 checks); real Qwen2.5-7B A100 certifies 6.1%–6.8% deterministically (0/1,792 violations) | Preprint ready |
+| `009` | [Certified 4-Bit Sparse Attention and Billion-Scale Vector Screening](preprints/009-certified-gpu-attention-and-bigann/) | `BIGANN-1B` on one 80 GB H100 (10,000/10,000 exact at 359.5 QPS); exact sparse top-k `B = 4 x 1M` LLM serving (not dense attention) | [v1 DOI](https://doi.org/10.5281/zenodo.25538545) |
+| `010` | [History-Independent Vector Indexes and Verifiable Deletion](preprints/010-history-independent-vector-indexes/) | Canonical Merkle root independent of insert/delete order, up to 1,000,000 vectors | [v1 DOI](https://doi.org/10.5281/zenodo.25538779) |
+| `011` | [The Ouroboros Bifurcation in Prefix-Cache Serving](preprints/011-ouroboros-prefix-cache-bifurcation/) | Exact fold geometry, 1.26x–7.47x eviction paradox (262k traces), and static concurrency cap (0/48 collapses, 0.060% cost; concurrent cap proof credited) | [v1 DOI](https://doi.org/10.5281/zenodo.25538885) |
+| `012` | [Exact Key+Value Softmax Certificates](preprints/012-softmax-certificates-subfp8-paging/) | 52.6%–57.2% of FP8-KV on calibrated synthetic heads (0/3,426 checks); real Qwen2.5-7B A100 certifies 6.1%–6.8% deterministically (0/1,792 violations) | [v1 DOI](https://doi.org/10.5281/zenodo.25538934) |
 
 ## Quickstart
 
@@ -73,10 +73,10 @@ The analytic proofs in these papers have not been peer reviewed. Lean 4 checks t
 
 ## Citation
 
-Cite the v3 DOI for the version you read. The Concept DOI always resolves to the latest version.
+All 14 papers have permanent Zenodo DOIs. Cite the version DOI for the version you read; the Concept DOI always resolves to the latest version.
 
 <details>
-<summary>BibTeX for the live Zenodo v3 papers</summary>
+<summary>BibTeX for all 14 Zenodo-archived papers</summary>
 
 ```bibtex
 @misc{kurz2026tracerepairmrgrid,
@@ -99,7 +99,7 @@ Cite the v3 DOI for the version you read. The Concept DOI always resolves to the
   publisher    = {Zenodo},
   doi          = {10.5281/zenodo.25509164},
   url          = {https://doi.org/10.5281/zenodo.25509164},
-  note         = {Concept DOI: 10.5281/zenodo.25500823}
+  note         = {Concept DOI: 10.5281/zenodo.25500823; repository: https://github.com/jameskurz-filecoin/storage-research}
 }
 @misc{kurz2026mrgridchar2,
   author       = {Kurz, James},
@@ -110,7 +110,128 @@ Cite the v3 DOI for the version you read. The Concept DOI always resolves to the
   publisher    = {Zenodo},
   doi          = {10.5281/zenodo.25509194},
   url          = {https://doi.org/10.5281/zenodo.25509194},
-  note         = {Concept DOI: 10.5281/zenodo.25495424}
+  note         = {Concept DOI: 10.5281/zenodo.25495424; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026seekoptimalmsr,
+  author       = {Kurz, James},
+  title        = {Seek-Optimal Byte-Field {MSR} and {Mosaic} Array Codes: Exact Combinatorial Limits, Pure-Kernel {Lean} 4 Proofs, and Bare-Metal {NVMe/GFNI} Evaluation},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25526006},
+  url          = {https://doi.org/10.5281/zenodo.25526006},
+  note         = {Concept DOI: 10.5281/zenodo.25526005; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026zeromigrationtrace,
+  author       = {Kurz, James},
+  title        = {Zero-Migration Direct-Helper Trace Repair: {SIMD} Silicon Performance, the Bandwidth-{I/O}-Seek Trilemma, and \texttt{libtrace\_repair}},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25528444},
+  url          = {https://doi.org/10.5281/zenodo.25528444},
+  note         = {Concept DOI: 10.5281/zenodo.25528443; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026twowidtherasure,
+  author       = {Kurz, James},
+  title        = {Nine Reversals and Two-Width Optimality: Exact Permutohedron Capacity Laws for Erasure Coding on Skewed Failure Domains},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25531571},
+  url          = {https://doi.org/10.5281/zenodo.25531571},
+  note         = {Concept DOI: 10.5281/zenodo.25531570; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026durabilityceiling,
+  author       = {Kurz, James},
+  title        = {The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field {MR} Grids},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25533548},
+  url          = {https://doi.org/10.5281/zenodo.25533548},
+  note         = {Concept DOI: 10.5281/zenodo.25533547; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026hamrpmds,
+  author       = {Kurz, James},
+  title        = {Cloud-Format {HAMR} Density Scaling via Byte-Field {GF(256)} {PMDS} Codes},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25537448},
+  url          = {https://doi.org/10.5281/zenodo.25537448},
+  note         = {Concept DOI: 10.5281/zenodo.25537447; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026flashwalimits,
+  author       = {Kurz, James},
+  title        = {Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25538346},
+  url          = {https://doi.org/10.5281/zenodo.25538346},
+  note         = {Concept DOI: 10.5281/zenodo.25538345; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026provednines,
+  author       = {Kurz, James},
+  title        = {Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25538407},
+  url          = {https://doi.org/10.5281/zenodo.25538407},
+  note         = {Concept DOI: 10.5281/zenodo.25538406; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026cert4gpu,
+  author       = {Kurz, James},
+  title        = {{Cert4}: Certified 4-Bit Exact Sparse {GPU} Attention Serving and Single-{GPU} Billion-Scale Vector Screening},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25538545},
+  url          = {https://doi.org/10.5281/zenodo.25538545},
+  note         = {Concept DOI: 10.5281/zenodo.25538544; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026shiann,
+  author       = {Kurz, James},
+  title        = {Strongly History-Independent Approximate Nearest Neighbor Search: Navigating Nets, Opaque-Handle Separations, and Cryptographically Auditable Erasure},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25538779},
+  url          = {https://doi.org/10.5281/zenodo.25538779},
+  note         = {Concept DOI: 10.5281/zenodo.25538778; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026ouroboros,
+  author       = {Kurz, James},
+  title        = {The {Ouroboros} Bifurcation: Exact Fold Catastrophes, Concurrency Capping, and the Eviction Paradox in Disaggregated {LLM} Prefix-Cache Serving},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25538885},
+  url          = {https://doi.org/10.5281/zenodo.25538885},
+  note         = {Concept DOI: 10.5281/zenodo.25538884; repository: https://github.com/jameskurz-filecoin/storage-research}
+}
+@misc{kurz2026softmaxcert,
+  author       = {Kurz, James},
+  title        = {Exact Key+Value Softmax Certificates: Sub-{FP8} {HBM} Attention Paging with Deterministic Error and Argmax Guarantees},
+  year         = {2026},
+  month        = dec,
+  version      = {v1},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25538934},
+  url          = {https://doi.org/10.5281/zenodo.25538934},
+  note         = {Concept DOI: 10.5281/zenodo.25538933; repository: https://github.com/jameskurz-filecoin/storage-research}
 }
 ```
 
