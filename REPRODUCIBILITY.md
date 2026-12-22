@@ -48,7 +48,7 @@ Note: Infinite-family theorems (Theorems 1, 2, and 3) are proved analytically wi
 | **Theorem 5** (4,112 Baer sublines, 1,820 tag sets, 79b universal LB, computer-assisted 82/84b $\mathrm{Aut}(Z)$-orbit elimination, 110/110/110b witnesses across 66/66 pairs and 744 basis codewords) | `python3 verifiers/trace_repair/verify_anchor_and_mrlrc.py` | Live recompute | `EXHAUSTIVE affine-plane (LB=84b) ... 8,228 Aut(Z)-orbits = ALL 8,679,535 labeled candidates ... -> 0 valid pairs` and `site{0,1,2} ... WAN=110b, 66/66 pairs rank 8, 248/248 binary basis codewords bit-exact [PASS]` |
 | **Companion SIMD Codecs, ISA-L `RS(20,16)`, and Lean 4.20.0** (`bench_normone_68b.c`, `bench_trace_repair_simd.c`, `verify_lb_theorem.py`, `TraceRepair.lean`) | `bash verifiers/verify_all.sh` (Stages 1, 7, 8) | Live C/Python + static Lean audit (live `lean` if on `PATH`) | `[PASS] Stage 7` and `[PASS] Stage 8` (bit-exact SHA-256 + 1-bit flip negative controls; `TraceRepair.lean`: 10 theorems, standard axioms only, 0 `sorry`) |
 
-### Paper `001a` (v2): *An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes*
+### Paper `001a` (v3): *An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes*
 
 The main theorems of `001a` (growing-prime $q(m,n,1,1,1)=n^{1+o(1)}$ for fixed $m \ge 4$, fixed-characteristic lower bounds, and Appendix A $h \ge 2$ bounds) are analytic proofs; the repository provides supporting finite witnesses and pure-kernel Lean 4 formalizations of selected algebraic lemmas:
 
@@ -57,7 +57,7 @@ The main theorems of `001a` (growing-prime $q(m,n,1,1,1)=n^{1+o(1)}$ for fixed $
 | Odd-prime rank-1 ($T_{4\times 6}/\mathbb{F}_{257}$) and $h=2$ ($T_{3\times 5}/\mathbb{F}_{29}$) finite witnesses | `verifiers/mr_grid/verify_grid_constructions.c` (Stage 5) | Live recompute | Full $H_E$ Gaussian elimination (`0` failures) |
 | Binomial degree-drop, group-algebra lifting, coupled-support $m=4$ slice-rank algebraic lemmas | `lean/mr_grid_v437/` (`MRGrid1ACore.lean`, `MRGridV2Theorems.lean`) | Static audit (live `lake build` + `leanchecker` when `lake` is on `PATH`) | Pure-kernel Lean 4.37.1 (`0` `sorry`, `0` custom axioms) |
 
-### Paper `001b` (v2): *Characteristic-Two Maximally Recoverable Grid Codes over Small Fields*
+### Paper `001b` (v3): *Characteristic-Two Maximally Recoverable Grid Codes over Small Fields*
 
 | Result in `001b/paper.pdf` | Verifier / Module | CI Mode | Verification Scope |
 | :--- | :--- | :--- | :--- |

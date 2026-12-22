@@ -2,9 +2,16 @@
 
 Material releases, manuscript splits, corrections, and Zenodo DOI updates are recorded below in reverse chronological order.
 
+## 2026-12-22 (Zenodo Version 3 Archival for `001a`, `001b`, and `001c`)
+
+- **All three preprints archived as Zenodo Version 3 (`v3`) with bit-for-bit MD5 parity to commit `deef05f`:**
+  - `001a` v3: [`10.5281/zenodo.25509164`](https://doi.org/10.5281/zenodo.25509164) (Concept DOI `10.5281/zenodo.25500823`; v2 `25502606`).
+  - `001b` v3: [`10.5281/zenodo.25509194`](https://doi.org/10.5281/zenodo.25509194) (Concept DOI `10.5281/zenodo.25495424`; v2 `25501121`; includes both 22 pp. full preprint and 6 pp. ISIT 2027 companion).
+  - `001c` v3: [`10.5281/zenodo.25509271`](https://doi.org/10.5281/zenodo.25509271) (Concept DOI `10.5281/zenodo.25495472`; v2 `25504008`; includes both 28 pp. full preprint and 6 pp. ISIT 2027 companion).
+
 ## 2026-12-21 (Version 3: `001c` Infinite-Family Optimality & Universal Cloud Packaging)
 
-- **`001c` Version 3 prepared (28 pp. full + 6 pp. strict 5+1 ISIT 2027 cut; Concept DOI `10.5281/zenodo.25495472`, ahead of Zenodo v3 archival):**
+- **`001c` Version 3 (28 pp. full + 6 pp. strict 5+1 ISIT 2027 cut; Zenodo v3 DOI `10.5281/zenodo.25509271`, Concept DOI `10.5281/zenodo.25495472`):**
   - Retitled to *Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes*, decoupling the pure coding-theory and finite-geometry paper cleanly from companion SIMD/wide-stripe systems artifacts.
   - Upgraded the finite $s=4$ ($P_1^* = 60$, $67 \le \mathrm{Total}_{\text{2-stage}} \le 68$) result to an **all-$s$ exact theorem** ($s \ge 3$): computer-free proof of $P_1^*(s) = (2s-1)2^{s-1}+s$ and $B_{\mathrm{unt}}^*(s) = (2s-1)2^{s-1}-s$ via $Q^+(3,q)$ two-regulus rigidity and an explicit four-line trace-adjoint map $\Gamma(u^2+u+\varepsilon\sqrt{\delta}) = u^2+\varepsilon\theta$.
   - Added **Proposition 3.1** (computer-assisted, $s \in \{3,4,5,6\}$): bivariate mixed-alphabet support-enumerator Delsarte LP separation verifying both the row-space enumerator $A_{i,j}$ and the complementary null-space enumerator $C_{i,j}$ (distance $\ge 4$), ordered-support integrality under $S_{m_1}\times S_{m_2}$, and flattened binary Griesmer bounds (`13, 30, 63, 128`), proving $Q^+(3,q)$ geometry strictly beats this LP hierarchy.
