@@ -860,11 +860,18 @@ header .jumps a[aria-current="true"]::after {
 }
 
 .hero-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin-bottom: 24px;
   color: var(--ink-3);
   font-family: var(--mono);
   font-size: 0.8125rem;
   line-height: 1.5;
+}
+
+.hero-kicker > span {
+  white-space: nowrap;
 }
 
 .opening h1 {
@@ -890,13 +897,19 @@ header .jumps a[aria-current="true"]::after {
 .byline {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 24px;
+  align-items: baseline;
+  gap: 6px 18px;
   margin-top: 36px;
   padding-top: 14px;
   border-top: 1px solid var(--rule-strong);
   color: var(--ink-2);
   font-family: var(--sans);
   font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.byline > * {
+  white-space: nowrap;
 }
 
 .byline :is(strong, b) {
@@ -1025,47 +1038,20 @@ main > section.strip {
 }
 
 
-/* 08  Verification ribbon
-   ========================================================================== */
-
-.verification {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 32px;
-  margin-block: 40px 0;
-  padding: 14px 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-  color: var(--ink-2);
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  line-height: 1.6;
-  font-variant-numeric: tabular-nums;
-  list-style: none;
-}
-
-main > section.verification {
-  padding-block: 14px;
-}
-
-.verification + section {
-  border-top: 0;
-}
-
-.verification > * {
-  margin: 0;
-}
-
-.verification :is(strong, b) {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-
-/* 09  Flagship specimens
-   Expected card children, in order: badge, stat, h3, body, foot.
+/* 08  Flagship labels & specimens
+   Expected card children, in order: label, stat, h3, body, foot.
    Row gaps stay at zero so the subgrid tracks line up across a pair of cards.
    ========================================================================== */
+
+.specimen-label {
+  display: block;
+  color: var(--pillar-accent);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
 
 .specimen-grid {
   display: grid;
@@ -1118,22 +1104,33 @@ main > section.verification {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px 20px;
-  margin: 28px 0 20px;
+  gap: 12px 16px;
+  margin: 22px 0 20px;
   color: var(--pillar-accent);
   font-family: var(--mono);
-  font-size: clamp(2.25rem, 4.6vw, 3.125rem);
+  font-size: clamp(2rem, 4vw, 2.75rem);
   font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.045em;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 
+.specimen-stat .stat-phrase {
+  font-family: var(--sans);
+  font-size: clamp(1.55rem, 2.8vw, 2.15rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
 .specimen-stat :is(small, .unit) {
+  display: block;
+  margin-top: 6px;
   color: var(--ink-2);
-  font-size: 0.8125rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.35;
   letter-spacing: 0;
 }
 
@@ -1723,10 +1720,32 @@ h2.pillar-title {
 }
 
 h3.paper-title {
-  margin-top: 14px;
-  font-size: clamp(1.1875rem, 2.2vw, 1.4375rem);
-  line-height: 1.25;
-  letter-spacing: -0.016em;
+  margin-top: 10px;
+  font-size: clamp(1.25rem, 2.3vw, 1.5rem);
+  line-height: 1.24;
+  letter-spacing: -0.018em;
+}
+
+.paper-formal-title,
+.drawer-formal-title,
+.catalog-formal-title {
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.catalog-formal-title {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+}
+
+.catalog-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .paper-title a {
@@ -2580,7 +2599,7 @@ body > footer pre,
   }
 
   .byline {
-    flex-direction: column;
+    gap: 6px 14px;
     margin-top: 28px;
   }
 
@@ -2603,11 +2622,6 @@ body > footer pre,
   .strip > :nth-child(even) {
     padding: 16px 0 24px;
     border-left: 0;
-  }
-
-  .verification {
-    flex-direction: column;
-    gap: 4px;
   }
 
   .specimen {
@@ -2816,13 +2830,13 @@ body > footer pre,
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   1. AI Assistance & Verification Boundary
+   1. About this release / AI Assistance & Scope Note
    -------------------------------------------------------------------------- */
 
 .ai-boundary {
   box-sizing: border-box;
   max-width: 46rem;
-  margin: 2rem 0;
+  margin: 2.5rem 0 0;
   padding: 0.25rem 0 0.25rem 1.25rem;
   border: 0;
   border-left: 3px solid var(--rule-strong);
@@ -2877,69 +2891,6 @@ body > footer pre,
 
 .ai-boundary a:hover {
   text-decoration-color: currentColor;
-}
-
-/* --------------------------------------------------------------------------
-   2. Maturity and verification tiers
-   -------------------------------------------------------------------------- */
-
-.tier-zenodo,
-.tier-lean,
-.tier-verifier {
-  --tier-accent: var(--ink-2);
-  display: inline-block;
-  box-sizing: border-box;
-  max-width: 100%;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--rule);
-  border-left: 4px solid var(--tier-accent);
-  border-radius: 0;
-  background: var(--surface-2);
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.4;
-  letter-spacing: 0;
-  text-transform: none;
-  vertical-align: middle;
-}
-
-/* Cobalt: archived on Zenodo */
-.tier-zenodo {
-  --tier-accent: #2457d6;
-}
-
-/* Deep teal: hardware measurements and Lean 4 proofs */
-.tier-lean {
-  --tier-accent: #0f8270;
-}
-
-/* Ochre: deterministic verifier */
-.tier-verifier {
-  --tier-accent: #a06c14;
-}
-
-@supports (color: color-mix(in srgb, red 50%, blue)) {
-  .tier-zenodo {
-    --tier-accent: color-mix(in srgb, #2f66f0 78%, var(--ink));
-  }
-
-  .tier-lean {
-    --tier-accent: color-mix(in srgb, #0f9480 78%, var(--ink));
-  }
-
-  .tier-verifier {
-    --tier-accent: color-mix(in srgb, #b67a16 78%, var(--ink));
-  }
-
-  .tier-zenodo,
-  .tier-lean,
-  .tier-verifier {
-    border-color: color-mix(in srgb, var(--tier-accent) 32%, var(--rule));
-    border-left-color: var(--tier-accent);
-    background: color-mix(in srgb, var(--tier-accent) 8%, var(--surface));
-  }
 }
 
 /* --------------------------------------------------------------------------

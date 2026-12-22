@@ -208,7 +208,7 @@
   }
 
   function titleButton(paper) {
-    var button = el("button", "catalog-title", paper.title);
+    var button = el("button", "catalog-title", paper.plainTitle || paper.title);
     button.type = "button";
     button.dataset.openPaper = paper.num;
     return button;
@@ -219,6 +219,9 @@
     cell.dataset.label = heading;
     if (/title|paper|manuscript/i.test(heading)) {
       cell.appendChild(titleButton(paper));
+      if (paper.plainTitle && paper.title) {
+        cell.appendChild(el("p", "catalog-formal-title", paper.title));
+      }
       if (paper.headlineMetric) {
         cell.appendChild(el("p", "takeaway", paper.headlineMetric));
       }
@@ -226,12 +229,10 @@
       cell.textContent = paper.pillar;
     } else if (/audience|reader|for/i.test(heading)) {
       cell.textContent = paper.audiences.join(", ");
-    } else if (/status|access|tier/i.test(heading)) {
-      var badge = el("span", paper.tierClass || (paper.zenodoUrl ? "tier-zenodo" : "tier-verifier"), paper.status);
-      cell.appendChild(badge);
-      var links = el("div");
+    } else if (/link|access/i.test(heading)) {
+      var links = el("div", "catalog-links");
       if (paper.zenodoUrl) {
-        var z = el("a", "", "Zenodo v3");
+        var z = el("a", "", "Zenodo DOI");
         z.href = paper.zenodoUrl;
         z.target = "_blank";
         z.rel = "noopener";
@@ -266,7 +267,7 @@
       ? $$("thead th", directory).map(function (th) { return cleanText(th.textContent); })
       : [];
     if (body && !headings.length) {
-      headings = ["#", "Manuscript", "Pillar", "Audience", "Pages", "Status & Links"];
+      headings = ["#", "Manuscript", "Theme", "Audience", "Pages", "Links"];
     }
     var list = body || $(".rows", directory) || directory.appendChild(el("div", "rows"));
 
@@ -283,7 +284,7 @@
         title.appendChild(titleButton(paper));
         row.appendChild(el("span", "digits", paper.num));
         row.appendChild(title);
-        row.appendChild(el("p", "quiet", [paper.pillar, paper.status, paper.pages].join(" · ")));
+        row.appendChild(el("p", "quiet", [paper.pillar, paper.pages].join(" · ")));
         if (paper.headlineMetric) { row.appendChild(el("p", "digits", paper.headlineMetric)); }
       }
       list.appendChild(row);
@@ -311,7 +312,7 @@
       });
     });
 
-    var state = { pillar: "", audience: "", status: "", query: "" };
+    var state = { pillar: "", audience: "", query: "" };
     var search = $("#catalog-search");
     var count = $("#result-count");
     var reset = $("#reset-filters");
@@ -367,7 +368,7 @@
     function matches(paper) {
       var words = state.query.split(" ").filter(Boolean);
       var haystack = [
-        paper.num, paper.title, paper.pillar, paper.audiences.join(" "), paper.status,
+        paper.num, paper.plainTitle || "", paper.title, paper.pillar, paper.audiences.join(" "),
         paper.headlineMetric, paper.soWhat, paper.keyFindings.join(" "), paper.scope
       ].join(" ").toLowerCase();
       var pillarMatch = !state.pillar || paper.pillarId === state.pillar ||
@@ -375,8 +376,7 @@
       var audienceMatch = !state.audience || paper.audiences.some(function (audience) {
         return audience.toLowerCase() === state.audience;
       });
-      var statusMatch = !state.status || paper.status.toLowerCase() === state.status;
-      return pillarMatch && audienceMatch && statusMatch && words.every(function (word) {
+      return pillarMatch && audienceMatch && words.every(function (word) {
         return haystack.indexOf(word) !== -1;
       });
     }
@@ -394,12 +394,12 @@
           ? total + " papers"
           : shown + " of " + total + " papers" + (shown ? "" : ". Try a broader search.");
       }
-      setVisible(reset, Boolean(state.pillar || state.audience || state.status || state.query));
+      setVisible(reset, Boolean(state.pillar || state.audience || state.query));
     }
 
     $$("[data-filter]").forEach(function (node) {
       var facet = node.dataset.filter;
-      if (facet === "pillar" || facet === "audience" || facet === "status") { register(facet, node); }
+      if (facet === "pillar" || facet === "audience") { register(facet, node); }
     });
 
     if (search) {
@@ -412,7 +412,7 @@
 
     if (reset) {
       reset.addEventListener("click", function () {
-        state.pillar = state.audience = state.status = state.query = "";
+        state.pillar = state.audience = state.query = "";
         if (search) { search.value = ""; }
         update();
         if (search) { search.focus(); }
@@ -467,33 +467,33 @@
 
     parts.body = el("div", "drawer-content");
     parts.meta = el("div", "paper-meta");
-    parts.status = el("span", "status-ready");
     parts.pages = el("span", "");
     parts.audiences = el("span", "");
-    parts.meta.appendChild(parts.status);
     parts.meta.appendChild(parts.pages);
     parts.meta.appendChild(parts.audiences);
 
     parts.title = el("h2", "drawer-title");
     parts.title.id = "drawer-title";
+    parts.formalTitle = el("p", "drawer-formal-title");
     parts.metric = el("p", "metric");
     parts.soWhat = el("p", "paper-sowhat");
     parts.findings = el("ul");
     parts.scope = el("p");
     parts.findingsSection = section("Key verified findings", parts.findings);
-    parts.scopeSection = section("Scope", parts.scope);
+    parts.scopeSection = section("Scope and limits", parts.scope);
     [
       parts.meta,
       parts.title,
+      parts.formalTitle,
       parts.metric,
-      section("What breaks and why it matters", parts.soWhat),
+      section("Why it matters", parts.soWhat),
       parts.findingsSection,
       parts.scopeSection
     ].forEach(function (node) { parts.body.appendChild(node); });
 
     var links = el("div", "paper-links");
-    parts.zenodo = link("Zenodo v3 DOI");
-    parts.github = link("GitHub repository");
+    parts.zenodo = link("Zenodo DOI");
+    parts.github = link("Paper & code on GitHub");
     links.appendChild(parts.zenodo);
     links.appendChild(parts.github);
     parts.body.appendChild(links);
@@ -535,11 +535,11 @@
     currentNum = paper.num;
     drawer.dataset.pillar = paper.pillarId;
     parts.kicker.textContent = "Paper " + paper.num + " · " + paper.pillar;
-    parts.status.textContent = paper.status;
-    parts.status.className = paper.tierClass || (paper.zenodoUrl ? "tier-zenodo" : "tier-verifier");
     parts.pages.textContent = paper.pages;
     parts.audiences.textContent = paper.audiences.join(" · ");
-    parts.title.textContent = paper.title;
+    parts.title.textContent = paper.plainTitle || paper.title;
+    parts.formalTitle.textContent = paper.title;
+    setVisible(parts.formalTitle, Boolean(paper.plainTitle && paper.title));
     parts.metric.textContent = paper.headlineMetric;
     setVisible(parts.metric, Boolean(paper.headlineMetric));
     parts.soWhat.textContent = paper.soWhat;
