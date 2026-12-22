@@ -1,0 +1,857 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.68in,top=0.65in,bottom=0.68in]{geometry}
+\usepackage{amsmath,amsthm,mathtools}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage[compact]{titlesec}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\definecolor{linkblue}{HTML}{1A4E8A}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linkblue,
+  citecolor=linkblue,
+  urlcolor=linkblue,
+  pdftitle={Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees},
+  pdfauthor={James Kurz}
+}
+
+% Compact vertical rhythm suitable for a 12-14 page NeurIPS/ICML submission
+\linespread{0.93}
+\setlength{\abovedisplayskip}{3.5pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{3.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt minus 1pt}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 1pt}
+\setlength{\intextsep}{5pt plus 1pt minus 1pt}
+\setlength{\parskip}{1pt}
+
+% Exact theorem numbering aligned across text and figures: Lemma 0, Theorems 1-8
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\setcounter{lemma}{-1}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\norm}[1]{\left\| #1 \right\|}
+\newcommand{\abs}[1]{\left| #1 \right|}
+\newcommand{\ip}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\pos}[1]{\left(#1\right)_+}
+\newcommand{\negp}[1]{\left(#1\right)_-}
+\newcommand{\calU}{\mathcal{U}}
+\newcommand{\calP}{\mathcal{P}}
+\newcommand{\calY}{\mathcal{Y}}
+\DeclareMathOperator{\argmax}{arg\,max}
+\DeclareMathOperator{\vol}{vol}
+
+\title{\vspace{-1.2em}\textbf{Exact Key+Value Softmax Certificates:\\Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees}}
+
+\author{
+  James Kurz\\
+  Filecoin Foundation\\
+  \texttt{james@fil.org}
+}
+
+\date{\vspace{-1.4em}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Long-context transformer inference is bottlenecked by key-value (KV) cache capacity in high-bandwidth memory (HBM). Sub-FP8 quantized caches and heuristic paging cut HBM footprints without deterministic guarantees on attention error or next-token identity, whereas certified value-only residual paging retains exact BF16 keys (staying above FP8-KV). We develop the theory and algorithms for deterministic joint key-box and value-ball softmax certification under two-tier HBM/cold paging. Building on Charnes--Cooper lifting, Dinkelbach root finding, and Karnik--Mendel switch points, we characterize the convex reachable output set and prove five results: (1) exact directional support and $\ell_\infty$ Chebyshev centers via $O(n)$ median prune-and-search after $O(nd)$ projections; (2) NP-hardness of exact $\ell_2$ worst-case radius and Chebyshev-radius computation via Max-Cut; (3) fast sound $\ell_2$ certificates with triangle and spectral bounds, proven approximation gaps, and closed-form fetch priorities; (4) per-profile fetch bounds matching within a factor of 13 in tail mass in the unclipped product-of-balls model, yielding the Zipf-$\alpha$ bit-width threshold $b^* = \log_2(\chi\alpha/(\alpha-1))$; and (5) partition-free exact argmax certification for linear readouts in one $O(n)$ pass per unpruned competitor with additive fetch gains. Across exhaustive $2^n$ vertex checks, 1,296 long-context runs ($n \le 16{,}384$), and 1,680 argmax checks, we record 0 violations, $0.71\,\mathrm{ms}$ CPU root finding and $0.018\,\mathrm{ms}$ argmax passes at $n=16{,}384$, and certified 4+4-bit footprints of 52.6\%--57.2\% of FP8-KV on sink-heavy and retrieval heads, while characterizing the diffuse-head precision cliff.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Serving autoregressive transformers at context lengths from $16\text{K}$ to $1\text{M}$ tokens shifts decode latency from compute to memory bandwidth and high-bandwidth memory (HBM) capacity \citep{dao2022flashattention,kwon2023pagedattention}. Standard BF16 KV caches store $32d$ bits per token per KV head ($16d$ bits for keys, $16d$ bits for values); FP8 KV caches halve this to $16d$ bits per token, while sub-FP8 quantizers such as KIVI \citep{liu2024kivi}, KVQuant \citep{hooper2024kvquant}, and query-aware page selectors such as QUEST \citep{tang2024quest} further compress HBM state at the cost of uncertified approximation error. When a rare long-range retrieval key is mis-ranked or a value residual aligns unfavorably across thousands of tokens, uncertified schemes silently alter attention outputs and next-token predictions.
+
+A natural remedy is two-tier certified paging: retain a compact quantized KV representation in HBM together with per-token error envelopes, keep exact BF16 KV vectors in cold host DRAM or NVMe storage, and selectively fetch a small subset $S \subseteq \{1,\dots,n\}$ of exact tokens per query until a deterministic worst-case certificate passes. The exact-key value-only specialization of this framework (retaining exact BF16 keys in HBM while quantizing values with per-token $\ell_2$ residual radii, corresponding to $h_i = 0$ in \cref{thm:l2cert}) guarantees zero-violation deterministic $\ell_2$ certification (\cref{sec:qwen_a100}), but keeping BF16 keys resident fixes a $50\%$ BF16 floor ($100\%$ of FP8-KV) before storing quantized values or metadata, preventing total resident HBM from falling below FP8-KV.
+
+Breaking the FP8-KV barrier with a deterministic guarantee requires quantizing \emph{both} keys and values in HBM. Doing so introduces a fundamental nonlinearity: key quantization perturbs attention logits $s_i = \ip{q}{k_i}/\sqrt{d}$ inside intervals $[L_i, U_i]$, which exponentiate into an axis-aligned weight box $w_i = e^{s_i} \in [a_i, b_i]$ coupled across all $n$ tokens through the softmax partition function $Z = \sum_{j=1}^n w_j$, while value quantization places each true value $v_i$ inside an $\ell_2$ ball $B_2(\hat{v}_i, e_i)$. This joint setting raises five core questions: whether exact directional and $\ell_\infty$ certification admit linear-time algorithms; whether exact $\ell_2$ certification is tractable in general dimension $d$; how tightly fast sound $\ell_2$ bounds approximate the true worst-case radius; how many cold fetches and key bits are necessary and sufficient for an arbitrary attention profile $p$; and whether exact argmax identity can be certified directly without computing the softmax denominator.
+
+\paragraph{Prior Art and Attribution.}
+Our directional solver builds directly on classical foundations in fractional programming and interval-weighted averages. The lifted simplex representation $p_i = t w_i$ ($t = 1/\sum_j w_j$) in \cref{lem:convexity} is an instance of the Charnes--Cooper linear-fractional transformation \citep{charnes1962programming}. The parametric root characterization $F(\lambda) = \max_w \sum_i w_i(g_i - \lambda) = 0$ in \cref{thm:directional} follows Dinkelbach's parametric method \citep{dinkelbach1967nonlinear}, and the single-threshold switch-point structure of $\max_{w \in \prod [a_i, b_i]} \sum_i w_i g_i / \sum_i w_i$ is the classical Karnik--Mendel (KM) algorithm for centroids of interval type-2 fuzzy sets \citep{karnik2001centroid,wu2009enhanced}. Recent concurrent preprints also study runtime error bounds and provable compression for quantized attention and decoding (\cref{sec:related}); whereas those methods derive conservative sufficient upper bounds, our contributions establish the complete \emph{exact} fractional-programming, complexity-theoretic, and paging-theoretic picture for joint key-box and value-ball softmax attention:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Joint key+value directional exactness and $O(n)$ switch-point solver (\cref{lem:convexity,thm:directional}):} We extend interval-weighted averages to joint exponentiated logit boxes coupled with $\ell_2$ value balls, give exact infinitesimal and finite token-collapse sensitivity bounds, solve the $\ell_\infty$ Chebyshev center exactly in $O(nd)$ time, and show that median-based prune-and-search locates the exact switch-point root in $O(n)$ real-RAM operations once $O(nd)$ directional projections are computed (improving over $O(n \log n)$ sort-based KM).
+  \item \textbf{NP-hardness of exact $\ell_2$ certification (\cref{thm:nphard}):} We prove via a Max-Cut reduction that deciding whether the worst-case $\ell_2$ error $E(c) \ge \tau$ or the Chebyshev radius $\min_c E(c) \ge \tau$ is NP-hard even when values are exact ($e_i = 0$). This rules out any polynomial-time exact $\ell_2$ certificate for general $d$ unless $\mathrm{P}=\mathrm{NP}$.
+  \item \textbf{Sound $\ell_2$ certificates with proven gap (\cref{thm:l2cert}):} Centering at the weight midpoint $c = \sum_i m_i \hat{v}_i / \sum_i m_i$ yields a unique parametric root $\lambda$ under both triangle ($N_{\mathrm{tri}}$) and Cauchy--Schwarz spectral ($N_{\mathrm{spec}} \le N_{\mathrm{tri}}$) bounds, strictly generalizing exact-key value-only certification ($h=0 \implies \lambda = \sum_i p_i e_i$). We prove an $e=0$ approximation gap of $(\pi d / 2)^{1/2}(\sum_i m_i / \sum_i a_i)$ and derive a closed-form relaxation with fetch priority $\sigma_i = h_i\norm{\hat{v}_i - c}_2 + b_i e_i$.
+  \item \textbf{Matching per-profile fetch complexity and bit-width cliff (\cref{thm:fetch_upper,thm:fetch_lower,thm:bitwidth}):} In the unclipped product-of-balls certification model, top-$\hat{w}_i$ fetching certifies error $\tau$ whenever tail mass $P_{>m} \le \theta$, while every always-correct algorithm (adaptive or randomized) requires $P_{>|S|} \le 13\theta$ on an adversarial instance with the \emph{exact same} attention profile $p$. For Zipf-$\alpha$ attention ($\alpha > 1$), this characterizes a bit-width threshold $b^* = \log_2(\chi\alpha/(\alpha-1))$ separating $o(n)$ from $\Omega(n)$ worst-case fetches in the interval+ball model, together with a finite-$(n,d,\tau)$ sufficient precision bound. We also prove an information-theoretic lower bound for arbitrary HBM encodings under block-local adaptive fetching (\cref{thm:arbitrary_hbm}) via Ball's cube-slicing theorem \citep{ball1986cube}, explicitly delineating the cross-block encoding obstruction.
+  \item \textbf{Partition-free exact argmax certification (\cref{thm:argmax}):} For a final linear readout head (including residual stream and positive RMSNorm scaling), candidate token $w$ strictly beats competitor $w'$ across every consistent $(K,V)$ if and only if a single separable linear sum $N_{w'} = \sum_i [a_i (x_i)_+ - b_i (x_i)_-] > 0$. No softmax partition function or root finder is required, fetch gains are strictly additive, and \cref{thm:l2cert} prunes $89.7\%$ to $99.7\%$ of competitors before running the linear pass.
+  \item \textbf{Empirical validation, wall-clock measurements, and honest limits (\cref{sec:experiments,sec:limitations}):} Across exhaustive $2^n$ vertex checks ($n \in \{10,11,12\}$), 1,296 calibrated long-context attention evaluations ($n \in \{1024, 4096, 16384\}$, $d \in \{64, 128\}$), and 1,680 argmax checks, we record \textbf{0 violations}. On sink-heavy and sparse retrieval heads at $n=4096$--$16384$, 4-bit K + 4-bit V certified paging achieves $52.6\%$--$57.2\%$ of FP8-KV HBM at $\tau = 0.05$ with $0.52\%$--$2.84\%$ cold fetches; on diffuse heads ($\alpha = 1.25$), 4-bit keys hit the predicted \cref{thm:bitwidth} cliff ($135.5\%$--$139.3\%$ of FP8-KV) until upgraded to 5-bit keys ($89.7\%$--$96.7\%$). Single-threaded CPU latencies at $n = 16{,}384$ are $0.706\,\mathrm{ms}$ for $O(n)$ switch-point root finding (faster than $0.814\,\mathrm{ms}$ sort-based KM) and $0.018\,\mathrm{ms}$ per partition-free argmax pass.
+\end{itemize}
+
+\section{Problem Setup and Uncertainty Model}
+\label{sec:setup}
+
+Consider a single attention head attending from a decode query $q \in \R^d$ over $n$ cached tokens with true keys $k_1, \dots, k_n \in \R^d$ and true values $v_1, \dots, v_n \in \R^d$. The true attention logits, unnormalized weights, probabilities, and exact output vector are
+\begin{equation}
+  s_i = \frac{\ip{q}{k_i}}{\sqrt{d}}, \qquad
+  w_i = e^{s_i}, \qquad
+  p_i = \frac{w_i}{\sum_{j=1}^n w_j}, \qquad
+  y = \sum_{i=1}^n p_i v_i \in \R^d.
+\end{equation}
+To maintain numerical stability in finite precision, all logits may be shifted by a common scalar $s_{\mathrm{ref}}$ without altering $p_i$ or $y$.
+
+\paragraph{Two-Tier Certified KV Representation.}
+In HBM, we store quantized key proxies $\hat{k}_i$, quantized value proxies $\hat{v}_i$, and compact error metadata yielding valid per-token logit intervals $[L_i, U_i]$ and Euclidean value radii $e_i \ge 0$ such that
+\begin{equation}
+  s_i \in [L_i, U_i], \qquad \norm{v_i - \hat{v}_i}_2 \le e_i \qquad \forall i \in \{1,\dots,n\}.
+\end{equation}
+Setting $a_i = e^{L_i}$ and $b_i = e^{U_i}$ gives the positive weight box $w \in \prod_{i=1}^n [a_i, b_i]$, with weight midpoints $m_i = (a_i + b_i)/2$ and half-widths $h_i = (b_i - a_i)/2$. When the logit interval is symmetric around an estimated logit $\hat{s}_i = \ip{q}{\hat{k}_i}/\sqrt{d}$ with radius $\gamma_i \ge 0$, we have $L_i = \hat{s}_i - \gamma_i$, $U_i = \hat{s}_i + \gamma_i$, $\hat{w}_i = e^{\hat{s}_i}$, $a_i = \hat{w}_i e^{-\gamma_i}$, $b_i = \hat{w}_i e^{\gamma_i}$, $m_i = \hat{w}_i \cosh \gamma_i$, and $h_i = \hat{w}_i \sinh \gamma_i$.
+
+\paragraph{Quantizer Convention and Explicit Overflow Accounting.}
+For concreteness in bit-width analysis, we use a uniform $b$-bit \emph{midpoint} quantizer on a bounded interval $[-R_k, R_k]$ per key coordinate: the domain is partitioned into $2^b$ equal bins of width $2R_k / 2^b$, and each bin reconstructs to its midpoint. Every coordinate in $[-R_k, R_k]$ satisfies $|k_{ij} - \hat{k}_{ij}| \le R_k 2^{-b}$, giving the sharp H\"older logit radius
+\begin{equation}
+  \gamma = \Gamma \cdot 2^{-b}, \qquad \Gamma = \frac{\norm{q}_1 R_k}{\sqrt{d}}.
+  \label{eq:quant_gamma}
+\end{equation}
+We note two conventions explicitly: (i) an endpoint-inclusive uniform grid with $2^b$ levels on $[-R_k, R_k]$ instead has half-width $R_k / (2^b - 1)$; (ii) if any coordinate exceeds $[-R_k, R_k]$, soundness requires adding the exact overflow $|k_{ij}| - R_k$ to the coordinate error bound (or setting $R_k$ to the exact per-group maximum, as in our experiments). Likewise, $\Gamma = \norm{q}_1 R_k / \sqrt{d}$ scales as $\Theta(\sqrt{d})$ specifically when $\norm{q}_1 = \Theta(d)$ and $R_k = \Theta(1)$ (constant per-coordinate magnitude), rather than universally across all query norms. For an $\ell_2$ key ball $\norm{k_i - \hat{k}_i}_2 \le \delta_i$, Cauchy--Schwarz yields $L_i, U_i = \hat{s}_i \pm \norm{q}_2 \delta_i / \sqrt{d}$; because each token's key error is independent across $i$, the product box $\prod_i [a_i, b_i]$ is exact for independent key balls.
+
+\paragraph{Cold Fetching and Unclipped Product Uncertainty Set.}
+Cold storage holds exact BF16 $(k_i, v_i)$. Fetching token $i \in S$ collapses its uncertainty completely: $a_i = b_i = w_i$, $h_i = 0$, $\hat{v}_i = v_i$, and $e_i = 0$. Given a fetched set $S \subseteq \{1,\dots,n\}$, the \emph{unclipped product-of-balls} uncertainty set consistent with HBM metadata and fetched tokens is
+\begin{equation}
+  \calU_S = \prod_{i \in S} \{(w_i, v_i)\} \times \prod_{i \notin S} \Big( [a_i, b_i] \times B_2(\hat{v}_i, e_i) \Big),
+\end{equation}
+where $B_2(\hat{v}_i, e_i) = \{v \in \R^d : \norm{v - \hat{v}_i}_2 \le e_i\}$. The reachable attention output set is defined as $\calY_S = \{\sum_i w_i v_i / \sum_j w_j : (w, v) \in \calU_S\}$. For any output estimate $c \in \R^d$, its worst-case Euclidean error is $E(c) = \sup_{y \in \calY} \norm{y - c}_2$, where we suppress the subscript $S$ whenever $[a,b]$ and $e$ already reflect fetched tokens.
+
+\section{Directional Certification, \texorpdfstring{$\ell_2$}{l2} NP-Hardness, and Sound \texorpdfstring{$\ell_2$}{l2} Bounds}
+\label{sec:geometry}
+
+We first show that despite the nonlinear softmax denominator, the reachable output set $\calY$ is convex and admits an exact directional support function via Charnes--Cooper lifting, Dinkelbach's root identity, and the Karnik--Mendel switch-point theorem. We then prove that exact Euclidean certification is NP-hard in general dimension $d$, and construct our fast sound $\ell_2$ certificate.
+
+\subsection{Convexity and Exact Directional Support Function}
+
+\begin{lemma}[Convexity of the reachable output set]
+\label{lem:convexity}
+Let $\calP = \{p \in \Delta^{n-1} : \exists\, t > 0,\; t a_i \le p_i \le t b_i \text{ for all } i\}$. The reachable output set $\calY$ equals
+\begin{equation}
+  \calY = \left\{ \sum_{i=1}^n p_i \hat{v}_i + \rho \;:\; p \in \calP,\; \norm{\rho}_2 \le \sum_{i=1}^n p_i e_i \right\},
+\end{equation}
+and $\calY$ is a compact convex subset of $\R^d$.
+\end{lemma}
+
+\begin{proof}
+Since $a_i > 0$ for all $i$, setting $t = (\sum_{j=1}^n w_j)^{-1} > 0$ yields a bijection between $w \in \prod_i [a_i, b_i]$ and $(p, t)$ satisfying $p_i = t w_i$, $\sum_i p_i = 1$, and $t a_i \le p_i \le t b_i$. Hence $\calP$ is the linear projection onto $p$ of a compact polytope in $(p, t)$, following the Charnes--Cooper transformation \citep{charnes1962programming}, so $\calP$ is compact and convex. For fixed $p \in \calP$, the Minkowski sum $\sum_{i=1}^n p_i B_2(0, e_i)$ of Euclidean balls equals the single ball $B_2(0, \sum_{i=1}^n p_i e_i)$. If $(p, \rho)$ and $(p', \rho')$ are feasible and $\alpha \in [0,1]$, then $p_\alpha = \alpha p + (1-\alpha) p' \in \calP$ and $\norm{\alpha \rho + (1-\alpha)\rho'}_2 \le \alpha \sum_i p_i e_i + (1-\alpha)\sum_i p'_i e_i = \sum_i (p_\alpha)_i e_i$, proving convexity of $\calY$. Compactness follows from continuity of the attention map on compact $\calU$.
+\end{proof}
+
+\begin{theorem}[Exact primal-dual directional support and switch-point structure]
+\label{thm:directional}
+For any unit vector $u \in \R^d$ ($\norm{u}_2 = 1$), define the projected upper coefficients $g_i = \ip{u}{\hat{v}_i} + e_i$. Then the support function $h_{\calY}(u) = \max_{y \in \calY} \ip{u}{y}$ is the unique real root $\lambda^*$ of the continuous, strictly decreasing piecewise-linear function
+\begin{equation}
+  F(\lambda) = \sum_{i=1}^n \Big[ b_i \pos{g_i - \lambda} - a_i \pos{\lambda - g_i} \Big] = 0.
+  \label{eq:F_lambda}
+\end{equation}
+Equivalently, $h_{\calY}(u) = \min\{\lambda \in \R : F(\lambda) \le 0\}$. The maximum is attained at $v_i^* = \hat{v}_i + e_i u$ and the single-threshold box vertex $w_i^* = b_i$ if $g_i > \lambda^*$, $w_i^* = a_i$ if $g_i < \lambda^*$, and any $w_i^* \in [a_i, b_i]$ if $g_i = \lambda^*$.
+\end{theorem}
+
+\begin{proof}
+By \cref{lem:convexity}, for any fixed $p \in \calP$, maximizing $\ip{u}{\sum_i p_i \hat{v}_i + \rho}$ over $\norm{\rho}_2 \le \sum_i p_i e_i$ aligns $\rho = (\sum_i p_i e_i) u$, equivalently choosing $v_i = \hat{v}_i + e_i u$ for every $i$. This reduces the problem to the linear-fractional box program
+\begin{equation}
+  h_{\calY}(u) = \max_{w \in \prod_i [a_i, b_i]} \frac{\sum_{i=1}^n w_i g_i}{\sum_{i=1}^n w_i}.
+\end{equation}
+Since $\sum_i w_i \ge \sum_i a_i > 0$, the ratio is at most $\lambda$ for all feasible $w$ if and only if $\max_{w \in \prod_i [a_i, b_i]} \sum_{i=1}^n w_i (g_i - \lambda) \le 0$ \citep{dinkelbach1967nonlinear}. Because the box factorizes across tokens, this maximum separates into $\sum_{i=1}^n \max_{w_i \in [a_i, b_i]} w_i (g_i - \lambda) = F(\lambda)$, attained at $w_i = b_i$ when $g_i > \lambda$ and $w_i = a_i$ when $g_i < \lambda$ \citep{karnik2001centroid}. On every interval between consecutive breakpoints $g_{(k)}$, $F$ is affine with slope in $[-\sum_i b_i, -\sum_i a_i] \subset (-\infty, 0)$, with $F(\min_i g_i) \ge 0$ and $F(\max_i g_i) \le 0$. Thus $F(\lambda) = 0$ has a unique root $\lambda^* \in [\min_i g_i, \max_i g_i]$, and the maximizing vertex $w^*$ at $\lambda^*$ satisfies $\sum_i w_i^*(g_i - \lambda^*) = F(\lambda^*) = 0$, attaining $\sum_i w_i^* g_i / \sum_i w_i^* = \lambda^*$.
+\end{proof}
+
+\paragraph{Complexity Separation and Exact Consequences.}
+Computing the projections $g_i = \ip{u}{\hat{v}_i} + e_i$ from $d$-dimensional values costs $O(nd)$ arithmetic operations. Once $\{g_i\}_{i=1}^n$ are available, sorting by $g_i$ recovers the classical $O(n \log n)$ Karnik--Mendel switch-point pass (one prefix at $a_i$ and one suffix at $b_i$). Moreover, because $F(\lambda)$ is monotone and piecewise-linear with breakpoints $\{g_i\}$, evaluating $F$ at the median active breakpoint discards half the active tokens per step while accumulating fixed sums $C = \sum_{i \in F} w_i^* g_i$ and $D = \sum_{i \in F} w_i^*$. In the real-RAM model, this median prune-and-search finds $\lambda^*$ in $O(n)$ worst-case time (\cref{alg:prune_search}).
+
+\begin{algorithm}[t]
+\caption{Linear-time $O(n)$ median prune-and-search for the switch-point root $F(\lambda^*) = 0$}
+\label{alg:prune_search}
+\begin{algorithmic}[1]
+\REQUIRE Weight bounds $a, b \in \R_{>0}^n$ ($a_i \le b_i$), projected coefficients $g \in \R^n$.
+\STATE Initialize active index set $I \leftarrow \{1,\dots,n\}$, accumulators $C \leftarrow 0$, $D \leftarrow 0$.
+\WHILE{$I \neq \emptyset$}
+  \STATE Select median pivot $p \leftarrow \mathrm{median}(\{g_i : i \in I\})$ via linear-time selection.
+  \STATE Evaluate $f \leftarrow C - D p + \sum_{i \in I,\, g_i > p} b_i (g_i - p) + \sum_{i \in I,\, g_i \le p} a_i (g_i - p)$.
+  \IF{$f = 0$}
+    \RETURN $p$
+  \ELSIF{$f > 0$}
+    \STATE $M \leftarrow \{i \in I : g_i \le p\}$; \; $C \leftarrow C + \sum_{i \in M} a_i g_i$; \; $D \leftarrow D + \sum_{i \in M} a_i$; \; $I \leftarrow I \setminus M$.
+  \ELSE
+    \STATE $M \leftarrow \{i \in I : g_i \ge p\}$; \; $C \leftarrow C + \sum_{i \in M} b_i g_i$; \; $D \leftarrow D + \sum_{i \in M} b_i$; \; $I \leftarrow I \setminus M$.
+  \ENDIF
+\ENDWHILE
+\RETURN $C / D$
+\end{algorithmic}
+\end{algorithm}
+
+Two structural corollaries follow directly:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Exact $\ell_\infty$ Chebyshev center in $O(nd)$:} When $e_i$ bounds each coordinatewise value error $|v_{ij} - \hat{v}_{ij}| \le e_i$, applying \cref{thm:directional} to the $2d$ signed standard basis vectors $\pm e_j$ yields the exact coordinate range $[\mathrm{lo}_j, \mathrm{hi}_j]$ of $\calY$ in $O(nd)$ total time (no matrix-vector projections are needed since $\ip{e_j}{\hat{v}_i} = \hat{v}_{ij}$). The exact $\ell_\infty$ Chebyshev center is $c_j^* = \frac{1}{2}(\mathrm{lo}_j + \mathrm{hi}_j)$ with radius $\frac{1}{2}\max_j(\mathrm{hi}_j - \mathrm{lo}_j)$. For a general polyhedral norm with $F$ facets, evaluating the support function on all facets costs $O(Fnd)$ and finding the Chebyshev center additionally requires solving a linear program in $d+1$ variables with $F$ constraints.
+  \item \textbf{Exact token sensitivity and finite collapse bounds:} Let $Z^* = \sum_{i=1}^n w_i^*$. Away from ties ($g_i \neq \lambda^*$), the implicit function theorem on $F(\lambda^*) = 0$ yields exact derivatives
+  \begin{equation}
+    \frac{\partial h_{\calY}}{\partial b_i} = \frac{\pos{g_i - \lambda^*}}{Z^*}, \qquad
+    \frac{\partial h_{\calY}}{\partial a_i} = -\frac{\pos{\lambda^* - g_i}}{Z^*}, \qquad
+    \frac{\partial h_{\calY}}{\partial e_i} = \frac{w_i^*}{Z^*}.
+  \end{equation}
+  For a finite collapse of token $i$'s interval $[a_i, b_i]$ to exact weight $w_i$ (holding $g_i$ fixed), define $\Delta_i = \max_{w \in [a_i, b_i]} (w - w_i)(g_i - \lambda^*) \ge 0$. Since $F_{\mathrm{new}}(\lambda^*) = -\Delta_i$ and $F_{\mathrm{new}}$ has slope in $[-\sum_j b_j^{\mathrm{new}}, -\sum_j a_j^{\mathrm{new}}]$, the exact decrease satisfies
+  \begin{equation}
+    \frac{\Delta_i}{\sum_{j=1}^n b_j^{\mathrm{new}}} \;\le\; \lambda^* - \lambda_{\mathrm{new}}^* \;\le\; \frac{\Delta_i}{\sum_{j=1}^n a_j^{\mathrm{new}}}.
+  \end{equation}
+\end{itemize}
+
+\subsection{NP-Hardness of Exact \texorpdfstring{$\ell_2$}{l2} Certification}
+
+For any center $c \in \R^d$, the worst-case Euclidean error is $E(c) = \max_{\norm{u}_2 = 1} [h_{\calY}(u) - \ip{u}{c}]$, whose maximizer is always a halfspace-induced box vertex $\{i : \ip{u}{\hat{v}_i} + e_i > \lambda\}$. One might hope that the $O(n)$ fixed-direction solver lifts to an $O(n \log n)$ exact $\ell_2$ algorithm. We prove this is impossible when $d$ is part of the input unless $\mathrm{P} = \mathrm{NP}$.
+
+\begin{theorem}[Exact $\ell_2$ radius and Chebyshev-radius computation are NP-hard]
+\label{thm:nphard}
+Given weight intervals $[a_i, b_i] \subset \R_{>0}$, value vectors $\hat{v}_i \in \R^d$, center $c \in \R^d$, and rational threshold $\tau > 0$ (with $d$ part of the input), deciding whether $E(c) \ge \tau$ is NP-hard even when all value errors vanish ($e_i = 0$). Deciding whether the Euclidean Chebyshev radius $\min_{c \in \R^d} E(c) \ge \tau$ is equally NP-hard.
+\end{theorem}
+
+\begin{proof}
+We reduce from unweighted \textsc{Max-Cut} on a graph $G = (V, E_G)$ with $N = |V| \ge 2$ vertices and $d = |E_G| \ge 1$ edges. Let $B \in \{-1, 0, +1\}^{d \times N}$ be the oriented edge-vertex incidence matrix of $G$ (each row has one $+1$ and one $-1$ at the edge endpoints), and let $x_i = B e_i \in \R^d$ be the $i$-th column of $B$. For any sign vector $\sigma \in \{-1, +1\}^N$, edge $e = (i,j)$ contributes $(\sigma_i - \sigma_j)^2 = 4$ if cut and $0$ otherwise, so $\norm{B\sigma}_2^2 = \norm{\sum_{i=1}^N \sigma_i x_i}_2^2 = 4\,\mathrm{cut}(\sigma)$.
+
+Construct an attention instance with $n = 2N + 1$ tokens and $e_i = 0$ everywhere: for each vertex $i \in \{1,\dots,N\}$, introduce two tokens with values $+x_i$ and $-x_i$ and weight intervals $[1, 2]$; add one anchor token with value $0 \in \R^d$ and exact weight $[M, M]$ where $M = 5N^3$. Write the paired weights as $w_i^+, w_i^- \in [1, 2]$, and set $\delta_i = w_i^+ - w_i^- \in [-1, 1]$. Any feasible output $y \in \calY$ takes the form
+\begin{equation}
+  y = \frac{\sum_{i=1}^N \delta_i x_i}{Z} = \frac{B\delta}{Z}, \qquad Z = M + \sum_{i=1}^N (w_i^+ + w_i^-) \in [M + 2N,\; M + 4N].
+\end{equation}
+Every vector $\delta \in [-1, 1]^N$ is realizable (for instance, with $w_i^+ = 1 + \pos{\delta_i}$ and $w_i^- = 1 + \negp{\delta_i}$). Note carefully that while $Z$ depends on the paired weights, we only need convexity of the \emph{numerator} $\delta \mapsto \norm{B\delta}_2^2$ on $[-1, 1]^N$: its maximum over $[-1, 1]^N$ is attained at an extreme point $\sigma \in \{-1, +1\}^N$ and equals $4\,\mathrm{MC}(G)$, where $\mathrm{MC}(G) = \max_{\sigma \in \{\pm 1\}^N} \mathrm{cut}(\sigma) \in \{1, \dots, \lfloor N^2/2 \rfloor\}$. Sandwiching the denominator between $M + 2N$ and $M + 4N$ therefore yields
+\begin{equation}
+  \frac{4\,\mathrm{MC}(G)}{(M + 4N)^2} \;\le\; E(0)^2 = \max_{y \in \calY} \norm{y}_2^2 \;\le\; \frac{4\,\mathrm{MC}(G)}{(M + 2N)^2}.
+  \label{eq:maxcut_sandwich}
+\end{equation}
+For $M = 5N^3$ and $N \ge 2$, the ratio of upper to lower endpoints satisfies
+\begin{equation}
+  \frac{(M + 4N)^2}{(M + 2N)^2} = \left(1 + \frac{2N}{M + 2N}\right)^2 < 1 + \frac{5N}{M} = 1 + \frac{1}{N^2} < \frac{k}{k - 1}
+\end{equation}
+for every integer $k \in \{2, \dots, \lfloor N^2/2 \rfloor\}$. Consequently, the intervals $[4(k-1)/(M+4N)^2, 4(k-1)/(M+2N)^2]$ and $[4k/(M+4N)^2, 4k/(M+2N)^2]$ are strictly disjoint, so choosing a polynomial-bit rational threshold $\tau$ strictly between $2\sqrt{k-1}/(M+2N)$ and $2\sqrt{k}/(M+4N)$ satisfies $E(0) \ge \tau \iff \mathrm{MC}(G) \ge k$.
+
+Finally, swapping each vertex's $(+x_i, -x_i)$ pair maps $\calY$ onto $-\calY$. Because the minimum enclosing Euclidean ball of a compact set in $\R^d$ is unique, central symmetry ($\calY = -\calY$) forces its Chebyshev center to be $c^* = 0$, so $\min_c E(c) = E(0)$ and the Chebyshev radius decision problem is equally NP-hard.
+\end{proof}
+
+For fixed dimension $d$, enumerating halfspace sign patterns of $n$ points requires $O(n^d)$ support evaluations, which is infeasible at practical head dimensions $d \in \{64, 128\}$.
+
+\subsection{Fast Sound \texorpdfstring{$\ell_2$}{l2} Certificates and Fetch Priorities}
+
+To certify Euclidean error rapidly, we center the output at the \emph{weight-space midpoint} $c = (\sum_i m_i \hat{v}_i) / (\sum_i m_i)$ (not the logit midpoint) so that the zeroth-order residual vanishes identically.
+
+\begin{theorem}[Fast sound $\ell_2$ certificate and approximation gap]
+\label{thm:l2cert}
+Let $c = (\sum_{i=1}^n m_i \hat{v}_i) / (\sum_{i=1}^n m_i)$ and $z_i = \hat{v}_i - c$. Let $N \ge \max_{\delta \in [-1,1]^n} \norm{\sum_{i=1}^n h_i \delta_i z_i}_2$ be any valid numerator upper bound. Then $E(c) \le \lambda$, where $\lambda \ge 0$ is the unique root of the strictly increasing piecewise-linear equation
+\begin{equation}
+  G(\lambda) := \sum_{i=1}^n \Big[ a_i \pos{\lambda - e_i} - b_i \pos{e_i - \lambda} \Big] = N.
+  \label{eq:star}
+\end{equation}
+Two valid choices of $N$ are the triangle bound and the Cauchy--Schwarz spectral bound:
+\begin{equation}
+  N_{\mathrm{tri}} = \sum_{i=1}^n h_i \norm{z_i}_2, \qquad
+  N_{\mathrm{spec}} = \left[ N_{\mathrm{tri}} \cdot \lambda_{\max}\!\left( \sum_{i : z_i \neq 0} \frac{h_i}{\norm{z_i}_2} z_i z_i^\top \right) \right]^{1/2},
+\end{equation}
+which always satisfy $N_{\mathrm{spec}} \le N_{\mathrm{tri}}$. Moreover:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \emph{Value-only specialization:} When keys are exact ($h = 0$), \eqref{eq:star} reduces to $\lambda = \sum_{i=1}^n p_i e_i$.
+  \item \emph{Approximation gap ($e = 0$):} With $N = N_{\mathrm{tri}}$ and $e = 0$, the certificate $\lambda_{\mathrm{tri}} = N_{\mathrm{tri}} / \sum_i a_i$ satisfies
+  \begin{equation}
+    E(c) \;\le\; \lambda_{\mathrm{tri}} \;\le\; \sqrt{\frac{\pi d}{2}} \cdot \frac{\sum_{i=1}^n m_i}{\sum_{i=1}^n a_i} \cdot E(c).
+    \label{eq:gap}
+  \end{equation}
+  \item \emph{Closed-form relaxation and fetch priority:} For all $\lambda \ge 0$, every summand of \eqref{eq:star} is at least $a_i \lambda - b_i e_i$, yielding the explicit upper bound
+  \begin{equation}
+    \lambda \;\le\; \frac{\sum_{i=1}^n \sigma_i}{\sum_{i=1}^n a_i}, \qquad \sigma_i := h_i \norm{\hat{v}_i - c}_2 + b_i e_i.
+    \label{eq:closed_form}
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Parameterize any feasible weight vector as $w_i = m_i + h_i \delta_i$ with $\delta \in [-1, 1]^n$. By construction of $c$, $\sum_{i=1}^n m_i z_i = 0$, so $\sum_{i=1}^n w_i (\hat{v}_i - c) = \sum_{i=1}^n h_i \delta_i z_i$. By \cref{lem:convexity}, $E(c) \le \lambda$ holds if and only if for every $\delta \in [-1, 1]^n$,
+\begin{equation}
+  \norm{\sum_{i=1}^n h_i \delta_i z_i}_2 + \sum_{i=1}^n (m_i + h_i \delta_i) e_i \;\le\; \lambda \sum_{i=1}^n (m_i + h_i \delta_i),
+\end{equation}
+which rearranges to $\norm{\sum_i h_i \delta_i z_i}_2 + \sum_i h_i \delta_i (e_i - \lambda) \le \sum_i m_i (\lambda - e_i)$. Bounding the first term by $N$ and the second by $\sum_i h_i |\lambda - e_i|$ gives the sufficient condition
+\begin{equation}
+  N \;\le\; \sum_{i=1}^n \big( m_i (\lambda - e_i) - h_i |\lambda - e_i| \big) = \sum_{i=1}^n \Big[ a_i \pos{\lambda - e_i} - b_i \pos{e_i - \lambda} \Big] = G(\lambda),
+\end{equation}
+since $m_i - h_i = a_i$ and $m_i + h_i = b_i$. Because $G$ is continuous and strictly increasing with slope in $[\sum_i a_i, \sum_i b_i] \subset (0, \infty)$, the unique root $\lambda$ of \eqref{eq:star} is a sound upper bound on $E(c)$.
+
+For $N_{\mathrm{tri}}$, the triangle inequality gives $\norm{\sum_i h_i \delta_i z_i}_2 \le \sum_i h_i \norm{z_i}_2$. For $N_{\mathrm{spec}}$, let $u$ be any unit vector; applying Cauchy--Schwarz with nonnegative weights $\alpha_i = h_i \norm{z_i}_2$ gives
+\begin{equation}
+  \ip{u}{\sum_i h_i \delta_i z_i}^2 \le \left(\sum_{i : z_i \neq 0} \sqrt{\alpha_i} \cdot \sqrt{\alpha_i} \frac{|\ip{u}{z_i}|}{\norm{z_i}_2}\right)^2 \le \left(\sum_i \alpha_i\right) \left( u^\top \left[ \sum_{i : z_i \neq 0} \frac{h_i}{\norm{z_i}_2} z_i z_i^\top \right] u \right) \le N_{\mathrm{spec}}^2.
+\end{equation}
+Since $\lambda_{\max}(Q) \le \mathrm{tr}(Q) = \sum_i h_i \norm{z_i}_2 = N_{\mathrm{tri}}$, we always have $N_{\mathrm{spec}} \le N_{\mathrm{tri}}$.
+
+For the approximation gap at $e = 0$, draw $u$ uniformly on the unit sphere $S^{d-1}$. Using the standard spherical expectation $\E[|u_1|] \ge \sqrt{2/(\pi d)}$, we obtain
+\begin{equation}
+  \max_{\norm{u}_2=1} \sum_{i=1}^n h_i |\ip{u}{z_i}| \;\ge\; \E_u\!\left[\sum_{i=1}^n h_i |\ip{u}{z_i}|\right] \;\ge\; \sqrt{\frac{2}{\pi d}} \sum_{i=1}^n h_i \norm{z_i}_2 = \sqrt{\frac{2}{\pi d}}\, N_{\mathrm{tri}}.
+\end{equation}
+Let $u^*$ attain this maximum and put $\delta_i^* = \mathrm{sgn}(\ip{u^*}{z_i}) \in \{-1, +1\}$. Both $+\delta^*$ and $-\delta^*$ achieve the same numerator norm $\norm{\sum_i h_i \delta_i^* z_i}_2 \ge \sqrt{2/(\pi d)}\, N_{\mathrm{tri}}$, and at least one of them obeys $\sum_i h_i \delta_i^* \le 0$, giving denominator $Z \le \sum_i m_i$. Hence $E(c) \ge \sqrt{2/(\pi d)}\, N_{\mathrm{tri}} / \sum_i m_i$, proving \eqref{eq:gap}.
+
+Finally, since $a_i \pos{\lambda - e_i} - b_i \pos{e_i - \lambda} \ge a_i \lambda - b_i e_i$ holds for both $\lambda \ge e_i$ and $0 \le \lambda < e_i$ (as $b_i \ge a_i$), \eqref{eq:star} implies $(\sum_i a_i) \lambda - \sum_i b_i e_i \le N_{\mathrm{tri}}$, proving \eqref{eq:closed_form}.
+\end{proof}
+
+\paragraph{Computational Cost and Monotone Envelope.}
+Computing $c$, $\{z_i\}$, and $N_{\mathrm{tri}}$ costs $O(nd)$, after which solving \eqref{eq:star} by median prune-and-search costs $O(n)$ real-RAM operations. Computing $N_{\mathrm{spec}}$ via dense eigendecomposition of the $d \times d$ PSD matrix $Q$ costs $O(nd^2 + d^3)$, though a handful of power iterations (paired with a rigorous Gershgorin or Lanczos upper bound on $\lambda_{\max}(Q)$) reduces this to $O(t \cdot nd)$. Notice also that while the true reachable set $\calY_S$ shrinks monotonically as tokens are fetched (making the true Chebyshev radius monotone), re-centering $c$ after each fetch can occasionally cause the relaxation $\lambda$ to fluctuate slightly; keeping the best certified pair $(c, \lambda)$ seen so far guarantees monotonicity at zero extra cost. For symmetric logit radii $\gamma_i$, the fetch priority takes the explicit form $\sigma_i = \hat{w}_i (\sinh \gamma_i \cdot \norm{\hat{v}_i - c}_2 + e^{\gamma_i} e_i)$, unifying key and value uncertainty into a single score.
+
+\section{Matching Per-Profile Fetch Complexity and Bit-Width Thresholds}
+\label{sec:fetch}
+
+We now determine how many cold fetches are sufficient and necessary to certify Euclidean error $\tau$ for an arbitrary true attention distribution $p = (p_1, \dots, p_n)$, and characterize the resulting bit-width phase transition. Throughout this section, consider uniform logit radius $\gamma \ge 0$, uniform value radius $e \ge 0$, and bounded value proxies $\norm{\hat{v}_i}_2 \le R$ (with true values $\norm{v_i}_2 \le R$). Let $P_{>m} = \sum_{j=m+1}^n p_{(j)}$ denote the true attention tail mass outside the top $m$ tokens by true probability, and define
+\begin{equation}
+  \theta^{-1} \;:=\; (e^{2\gamma} - 1)\!\left(1 + \frac{R}{\tau}\right) + e^{2\gamma} \frac{e}{\tau}.
+  \label{eq:theta}
+\end{equation}
+
+\subsection{Matching Upper and Lower Bounds in the Unclipped Product-of-Balls Model}
+
+\begin{theorem}[Fetch upper bound]
+\label{thm:fetch_upper}
+Fetching the top $m$ tokens by HBM weight proxy $\hat{w}_i = e^{\hat{s}_i}$ and outputting the post-fetch weight-midpoint center $c_S$ certifies $E(c_S) \le \tau$ via \eqref{eq:closed_form} whenever $P_{>m} \le \theta$.
+\end{theorem}
+
+\begin{proof}
+Let $W = \sum_{i=1}^n w_i$ be the true partition sum and $S$ be the top-$m$ set by $\hat{w}_i$. Because $\hat{w}_i \le e^{\gamma} w_i$ for every $i$ and $S$ maximizes $\sum_{i \in S} \hat{w}_i$ over all size-$m$ subsets, the complementary set $S^c$ satisfies
+\begin{equation}
+  \sum_{i \in S^c} \hat{w}_i \;\le\; \sum_{j=m+1}^n \hat{w}_{(j)}^{\mathrm{true}} \;\le\; e^{\gamma} W P_{>m},
+\end{equation}
+where $(j)$ indexes tokens in decreasing order of true weight $w_i$. For every $i \in S^c$, since $c_S$ lies in the convex hull of $\{\hat{v}_j\}$ and $\norm{\hat{v}_j}_2 \le R$, we have $\norm{\hat{v}_i - c_S}_2 \le 2R$. Using $2 e^{\gamma} \sinh\gamma = e^{2\gamma} - 1$, the numerator of \eqref{eq:closed_form} satisfies
+\begin{equation}
+  \sum_{i \in S^c} \sigma_i
+  = \sum_{i \in S^c} \hat{w}_i \big( \sinh\gamma \cdot \norm{\hat{v}_i - c_S}_2 + e^{\gamma} e \big)
+  \;\le\; W P_{>m} \big[ (e^{2\gamma} - 1) R + e^{2\gamma} e \big].
+\end{equation}
+For the denominator, $a_i = w_i$ on $S$, and on $S^c$ we have $w_i - a_i \le (e^{\gamma} - e^{-\gamma}) \hat{w}_i = 2 \sinh\gamma \cdot \hat{w}_i$, so
+\begin{equation}
+  \sum_{i=1}^n a_i = W - \sum_{i \in S^c} (w_i - a_i) \;\ge\; W \big(1 - (e^{2\gamma} - 1) P_{>m}\big).
+\end{equation}
+When $P_{>m} \le \theta$, the denominator factor is strictly positive because $(e^{2\gamma}-1)\theta < 1$, and dividing numerator by denominator yields $\sum_{i \in S^c} \sigma_i / \sum_{i=1}^n a_i \le P_{>m} [(e^{2\gamma}-1)R + e^{2\gamma} e] / (1 - (e^{2\gamma}-1) P_{>m}) \le \tau$, which rearranges identically to $P_{>m} \theta^{-1} \le 1$.
+\end{proof}
+
+\begin{remark}[One-round vs.\ sequential fetching]
+\cref{thm:fetch_upper} analyzes a sequential rule that uses revealed exact weights $w_i$ on $S$ to evaluate $\sum_{i=1}^n a_i$. A strictly one-round HBM-only stopping rule replacing $\sum_{i \in S} w_i$ by $\sum_{i \in S} a_i^{\mathrm{init}}$ requires the stronger tail condition $P_{>m}[(e^{2\gamma}-1)R + e^{2\gamma} e] \le \tau e^{-2\gamma}$.
+\end{remark}
+
+We now show that \cref{thm:fetch_upper} is optimal up to a universal constant factor of $13$ in tail mass for \emph{every} attention distribution $p$, under the same unclipped product-of-balls certification requirement $\calU_S$ used by our certificates.
+
+\begin{theorem}[Matching per-profile lower bound in the unclipped product-of-balls model]
+\label{thm:fetch_lower}
+Let $p \in \Delta^{n-1}$ be any attention profile with $p_{(1)} \le 3/4$, and let $\tau \le R/16$. Consider any algorithm (adaptive or randomized) that inspects HBM metadata $\{([L_i, U_i], \hat{v}_i, e)\}_{i=1}^n$ (with $U_i - L_i = 2\gamma$ and $\norm{\hat{v}_i}_2 \le R$), adaptively fetches a subset $S$ of exact tokens, and halts only when the unclipped product-of-balls reachable set $\calY_S$ has Euclidean Chebyshev radius at most $\tau$. There exists a valid instance with true attention profile $p$ on which every such always-correct algorithm must fetch at least
+\begin{equation}
+  m_{\min} \;=\; \min\big\{ m \in \{0,\dots,n\} : P_{>m} \le 13\theta \big\}
+\end{equation}
+tokens.
+\end{theorem}
+
+\begin{proof}
+Set $E = e^{2\gamma} - 1 \ge 0$ and fix any unit vector $u \in \R^d$. Construct an instance with true attention weights $w_i = p_i$ ($\sum_i w_i = 1$) as follows: place every true logit at the bottom of its HBM interval ($L_i = \ln p_i$, $U_i = \ln p_i + 2\gamma$, so $a_i = p_i$ and $b_i = e^{2\gamma} p_i$), and assign exact values $v_i = \hat{v}_i = \eta_i R u$ with signs $\eta_i \in \{-1, +1\}$ partitioned so that the positive and negative total masses satisfy $\pi_+ = \sum_{\eta_i = +1} p_i \ge 1/4$ and $\pi_- = \sum_{\eta_i = -1} p_i \ge 1/4$. Such a partition always exists: if $p_{(1)} \ge 1/4$, put token $(1)$ in the positive class (leaving $\pi_- = 1 - p_{(1)} \ge 1/4$); otherwise greedily add tokens to the positive class until $\pi_+ \in [1/4, 1/2)$.
+
+Suppose a run halts with fetched set $S$, leaving unfetched true mass $P = \sum_{i \notin S} p_i = P_+ + P_-$. We lower-bound the width of $\calY_S$ along direction $u$ via two admissible perturbations inside $\calU_S$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \emph{Key-box perturbation:} Holding $v_i = \hat{v}_i$, raising all unfetched positive weights from $p_i$ to $e^{2\gamma} p_i$ shifts $\ip{u}{y}$ upward by $2R \cdot \pi_- E P_+ / (1 + E P_+)$. Raising all unfetched negative weights instead shifts $\ip{u}{y}$ downward by $2R \cdot \pi_+ E P_- / (1 + E P_-)$. At least one of $P_+, P_-$ is at least $P/2$. Setting $x = E P / 2$ and using $\pi_\pm \ge 1/4$, the diameter of $\calY_S$ along $u$ is at least $2R \cdot \frac{1}{4} \frac{x}{1+x}$, so the Chebyshev radius is at least $\frac{R}{4}\frac{x}{1+x}$. Requiring radius $\le \tau$ gives $R x \le 4\tau(1 + x)$, i.e., $P^{-1} \ge E(\frac{R}{8\tau} - \frac{1}{2})$. Since $\tau \le R/16$, $\frac{R}{8\tau} - \frac{1}{2} \ge \frac{3}{32}\frac{R}{\tau}$, yielding
+  \begin{equation}
+    A := \frac{E R}{\tau} \;\le\; \frac{32}{3}\, P^{-1}.
+    \label{eq:lb_key}
+  \end{equation}
+  \item \emph{Unclipped value-ball perturbation:} Raising all unfetched weights to $b_i = e^{2\gamma} p_i$ gives unfetched attention mass $e^{2\gamma} P / (1 + E P)$. Perturbing all unfetched values by $+e u$ vs.\ $-e u$ inside $B_2(\hat{v}_i, e)$ changes $\ip{u}{y}$ by $\pm e \cdot e^{2\gamma} P / (1 + E P)$, so the radius of $\calY_S$ is at least $e \cdot e^{2\gamma} P / (1 + E P)$. Requiring this to be $\le \tau$ yields
+  \begin{equation}
+    e^{2\gamma}\frac{e}{\tau} \;\le\; P^{-1} + E.
+    \label{eq:lb_val}
+  \end{equation}
+\end{enumerate}
+Since $\tau \le R/16$, we have $E \le A / 16$. Substituting \eqref{eq:lb_key} into $E \le \frac{1}{16}\frac{32}{3} P^{-1} = \frac{2}{3} P^{-1}$ and combining with \eqref{eq:lb_val} gives $e^{2\gamma} e / \tau \le \frac{5}{3} P^{-1}$, and therefore
+\begin{equation}
+  \theta^{-1} = E + A + e^{2\gamma}\frac{e}{\tau} \;\le\; \frac{17}{16} A + e^{2\gamma}\frac{e}{\tau} \;\le\; \left(\frac{17}{16}\cdot\frac{32}{3} + \frac{5}{3}\right) P^{-1} = 13\, P^{-1}.
+\end{equation}
+Hence $P \le 13\theta$. Because $P \ge P_{>|S|}$ holds for every halting set $S$ regardless of random coins or adaptive choices, any always-correct run must satisfy $|S| \ge m_{\min}$.
+\end{proof}
+
+\begin{remark}[Bounded-value clipping caveat]
+\label{rem:clipping}
+\cref{thm:fetch_lower} applies specifically to algorithms that certify against the unclipped product of balls $\calU_S$ (the exact uncertainty model used by \cref{thm:directional,thm:l2cert,thm:fetch_upper}). If an algorithm additionally intersects every value ball $B_2(\hat{v}_i, e)$ with the global norm ball $B_2(0, R)$ (exploiting prior knowledge $\norm{v_i}_2 \le R$), then \cref{thm:fetch_lower} does not hold verbatim when $e \gg R$: for instance, at $n = 100$, uniform $p_i = 1/100$, $\gamma = 0$, $R = 1$, $\tau = 1/16$, and $e = 100$, we have $\theta = 0.000625$ and $13\theta = 0.008125$ (demanding $100$ unclipped fetches), whereas fetching any $94$ tokens and zeroing the remaining $6$ guarantees error $\le R \cdot 0.06 = 0.06 < 1/16$. In the practical quantized regime $e \ll R$ (e.g., $e/R \le 1/16$ at 4 bits), clipping alters the lower-bound radius only slightly: in our $n=1000$ worked check below (\cref{sec:worked_zipf}), the 9-fetch adversarial radius drops only from $0.0549$ (unclipped) to $0.0506$ (clipped to $[-1,1]$), still exceeding $\tau = 0.05$ and forcing at least 10 fetches.
+\end{remark}
+
+\subsection{Zipf Scaling and the Bit-Width Phase Transition}
+
+For Zipf-$\alpha$ attention $p_{(i)} = i^{-\alpha} / H_{n,\alpha}$ with $\alpha > 1$ and $H_{n,\alpha} = \sum_{i=1}^n i^{-\alpha}$, integral comparison gives $P_{>m} \le \frac{m^{1-\alpha}}{(\alpha-1)H_{n,\alpha}}$ and $P_{>m} \ge \frac{(m+1)^{1-\alpha} - (n+1)^{1-\alpha}}{(\alpha-1)H_{n,\alpha}}$. Combining with \cref{thm:fetch_upper,thm:fetch_lower} yields
+\begin{equation}
+  \big(13(\alpha-1)H_{n,\alpha}\theta + (n+1)^{1-\alpha}\big)^{-1/(\alpha-1)} - 1 \;\le\; m \;\le\; \left\lceil \big((\alpha-1)H_{n,\alpha}\theta\big)^{-1/(\alpha-1)} \right\rceil,
+  \label{eq:zipf_m}
+\end{equation}
+so $m = \Theta(\theta^{-1/(\alpha-1)})$ until saturation at $\Theta(n)$. This yields a sharp key bit-width threshold.
+
+\begin{theorem}[Bit-width phase transition and finite-$(n,d,\tau)$ sufficiency]
+\label{thm:bitwidth}
+Consider Zipf-$\alpha$ attention ($\alpha > 1$) under $b$-bit coordinatewise midpoint key quantization on $[-R_k, R_k]$ with $\gamma = \Gamma 2^{-b}$ from \eqref{eq:quant_gamma}. Because Zipf logits span $\alpha \ln n$, write $2\Gamma = \chi \alpha \ln n$ with geometric overhead factor $\chi \ge 1$, so $e^{2\gamma} = n^{\chi \alpha 2^{-b}}$. Define the critical bit-width
+\begin{equation}
+  b^* \;:=\; \log_2\!\left(\frac{\chi \alpha}{\alpha - 1}\right).
+  \label{eq:bstar}
+\end{equation}
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \emph{Asymptotic sufficiency (quantized keys):} For fixed $\alpha > 1$, $\chi \ge 1$, $R/\tau$, and $e/\tau$, any fixed bit-width $b > b^*$ guarantees worst-case certified fetches $m = O(n^{\chi \alpha 2^{-b}/(\alpha-1)}) = o(n)$ via \cref{thm:fetch_upper}.
+  \item \emph{Matching asymptotic necessity (interval and unclipped-ball model):} Under $\tau \le R/16$ and $p_{(1)} \le 3/4$, in the abstract interval and unclipped-ball model with logit radius $\gamma = \frac{1}{2}\chi\alpha (\ln n) 2^{-b}$, worst-case fetches are $o(n)$ \emph{if and only if} $b > b^*$; any fixed $b \le b^*$ forces $m = \Omega(n)$.
+  \item \emph{Finite-$(n,d,\tau)$ sufficiency:} Given a fetch budget $m \le \lfloor \rho n \rfloor$, whenever $(\alpha - 1) H_{n,\alpha} \lfloor \rho n \rfloor^{\alpha - 1} > e/\tau$, key precision $b$ suffices to certify error $\tau$ within $\lfloor \rho n \rfloor$ fetches if
+  \begin{equation}
+    2^b \;\ge\; \frac{2\Gamma}{\ln\!\left[ \dfrac{1 + R/\tau + (\alpha - 1) H_{n,\alpha} \lfloor \rho n \rfloor^{\alpha - 1}}{1 + R/\tau + e/\tau} \right]}.
+    \label{eq:finite_b}
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+With $e^{2\gamma} = n^{\beta}$ where $\beta = \chi \alpha 2^{-b}$, \eqref{eq:theta} gives $\theta^{-1} = \Theta(n^{\beta})$ for fixed $R/\tau$ and $e/\tau$. By \eqref{eq:zipf_m}, \cref{thm:fetch_upper} requires at most $O(\theta^{-1/(\alpha-1)}) = O(n^{\beta / (\alpha-1)})$ fetches, which is $o(n)$ whenever $\beta < \alpha - 1$, equivalently $2^b > \chi\alpha/(\alpha-1)$, i.e., $b > b^*$. Conversely, when $\tau \le R/16$ and $p_{(1)} \le 3/4$, \cref{thm:fetch_lower} gives $m + 1 \ge (13(\alpha-1)H_{n,\alpha}\theta + (n+1)^{1-\alpha})^{-1/(\alpha-1)}$. If $b \le b^*$, then $\beta \ge \alpha - 1$, so $\theta = O(n^{1-\alpha})$ and $m = \Omega(n)$. For part (3), requiring $\theta^{-1} \le (\alpha - 1) H_{n,\alpha} \lfloor \rho n \rfloor^{\alpha - 1}$ ensures $P_{>\lfloor \rho n \rfloor} \le \theta$; substituting $\theta^{-1} = (e^{2\gamma} - 1)(1 + R/\tau) + e^{2\gamma} e/\tau$ and solving for $e^{2\gamma} = \exp(2\Gamma 2^{-b})$ yields \eqref{eq:finite_b} whenever the logarithmic argument strictly exceeds $1$, i.e., $(\alpha - 1) H_{n,\alpha} \lfloor \rho n \rfloor^{\alpha - 1} > e/\tau$.
+\end{proof}
+
+\begin{remark}[Open gap between independent intervals and shared coordinatewise key quantizers]
+Part (2) of \cref{thm:bitwidth} is an exact characterization for the abstract interval+unclipped-ball model with radius $\gamma = \Gamma 2^{-b}$. Proving matching necessity for \emph{shared coordinatewise-quantized key matrices} remains open: \cref{thm:fetch_lower} places every true logit at the bottom of its interval, which at the tight boundary $\chi = 1$ would push the maximum logit's upper interval endpoint outside $[-\Gamma, \Gamma]$. Likewise, \eqref{eq:finite_b} is a sufficient finite-$n$ precision bound, not a proof of minimum necessary integer bit-width.
+\end{remark}
+
+\paragraph{HBM Memory Accounting Against FP8-KV.}
+FP8-KV stores $16nd$ bits per KV head without any error certificate. Our scheme stores $(b_k + b_v)nd$ bits for quantized keys and values, $16n$ bits for FP16 per-token value radii, and $32md$ bits for a BF16 fetch buffer holding $m$ exact cold $(k_i, v_i)$ pairs. Total HBM bits beat FP8-KV strictly whenever $m < \rho n$ with
+\begin{equation}
+  \rho = \frac{16 - b_k - b_v - 16/d}{32}.
+  \label{eq:rho_budget}
+\end{equation}
+At $b_k = b_v = 4$ and $d = 64$, this gives $\rho = 0.2421875$ (24.2\% fetch budget); at $b_k = 5, b_v = 4$ and $d = 64$, $\rho = 0.2109375$ (21.1\%). Crucially, \cref{thm:bitwidth} predicts an honest precision cliff on diffuse heads: at $\alpha = 1.2$ and $\chi = 2.8$, $b^* = \log_2(2.8 \cdot 1.2 / 0.2) \approx 4.070$, so 4-bit keys fail asymptotically while 5-bit keys succeed. For $\alpha \le 1$, no fixed $b$ yields $o(n)$ worst-case fetches.
+
+\subsection{Worked Analytical Check: \texorpdfstring{$n = 1000$, $d = 64$, $4+4$ Bits, $\tau = 0.05$}{n = 1000, d = 64, 4+4 Bits, tau = 0.05}}
+\label{sec:worked_zipf}
+
+To anchor the analytical formulas numerically, take $n = 1000$, $d = 64$, Zipf $\alpha = 2$ ($H_{1000,2} = 1.643935$, $p_{(1)} = 0.608297$), $R = 1$, and 4-bit midpoint values on $[-1/8, 1/8]$ per coordinate ($e = \sqrt{64} \cdot \frac{1}{8} \cdot 2^{-4} = 1/16$). Here FP8-KV uses $1{,}024{,}000$ bits and the break-even fetch budget is $\lfloor \rho n \rfloor = 242$ tokens.
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \emph{Best geometry ($\chi = 1$, $\Gamma = \ln 1000 = 6.9078$):} $\gamma = 0.4317$, $e^{2\gamma} = 2.3714$, $\theta^{-1} = 31.763$, $\theta = 0.03148$. Fetching $m = 19$ tokens achieves $P_{>19} = 0.03058 \le \theta$, using $566{,}912$ total bits (\textbf{$55.36\%$ of FP8-KV}). The finite sufficient threshold \eqref{eq:finite_b} is $2.235$ bits. On the adversarial lower-bound instance ($v_1 = +u$, $v_{j>1} = -u$), leaving out token 1 incurs error $\ge 0.178$, and after fetching tokens 1--9 the unclipped range is $[0.1107, 0.2206]$ (radius $0.0549 > 0.05$, and $0.0506 > 0.05$ even if clipped to $[-1, 1]$), forcing $\ge 10$ fetches vs.\ our $19$.
+  \item \emph{Gaussian-like $3\sigma$-clipped keys ($\Gamma = 19.2$):} $\gamma = 1.2$, $e^{2\gamma} = 11.023$, $\theta^{-1} = 224.27$, $\theta = 0.004459$. Fetching $m = 120$ tokens achieves $P_{>120} = 0.004440 \le \theta$, using $773{,}760$ total bits (\textbf{$75.56\%$ of FP8-KV}). The finite sufficient threshold \eqref{eq:finite_b} is $3.710$ bits, so 4 bits is the smallest integer satisfying this sufficient bound.
+\end{itemize}
+
+\subsection{Information-Theoretic Lower Bound for Arbitrary HBM Encodings}
+
+Can an arbitrary (non-interval) $B$-bit HBM summary substantially beat our scheme under $m$ fetches? We prove a lower bound for \emph{block-local} adaptive fetching algorithms and state the cross-block obstruction explicitly.
+
+\begin{theorem}[Block-local arbitrary-encoding lower bound]
+\label{thm:arbitrary_hbm}
+Let $d \ge 2$ and $1 \le m \le n/2$. Suppose an encoder compresses $(K, V)$ into an arbitrary $B$-bit HBM state $M$, and a decoder answers any query $q$ to $\ell_2$ accuracy $\tau$ using $M$ and at most $m$ adaptive fetches restricted to tokens whose keys match the queried cluster (block-local fetching). Then in the worst case,
+\begin{equation}
+  B \;\ge\; \left\lfloor \frac{n}{2m} \right\rfloor d \log_2\!\left( \frac{R}{5.85\,\tau\sqrt{m}} \right).
+  \label{eq:ball_lb}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Partition $2m \lfloor n/(2m) \rfloor$ tokens into $K = \lfloor n/(2m) \rfloor$ blocks of size $2m$. Since $d \ge 2$, choose $K$ distinct unit vectors $x_1, \dots, x_K \in S^{d-1}$ and assign key $k_i = x_j$ to every token in block $j$. Draw all value coordinates i.i.d.\ uniformly on $[-a, a]$ with $a = R/\sqrt{d}$ (so $\norm{v_i}_2 \le R$), letting $X_j \in Q^{2m}$ denote block $j$'s value vectors where $Q = [-a, a]^d$. Because $X_1, \dots, X_K$ are mutually independent, subadditivity of mutual information gives
+\begin{equation}
+  B \;\ge\; H(M) \;\ge\; I(M; X_1, \dots, X_K) = \sum_{j=1}^K I(M; X_j \mid X_{<j}) \;\ge\; \sum_{j=1}^K I(M; X_j).
+\end{equation}
+For block $j$, consider queries $q = \beta x_j$ with $\beta \to \infty$, whose exact attention output approaches the block mean $\frac{1}{2m} \sum_{t=1}^{2m} V_{j,t}$ with vanishing leakage. Under block-local fetching, given $M = m_0$, the adaptive decoder reads $m$ tokens $F_j = (V_{j,i_1}, \dots, V_{j,i_m})$ inside block $j$, leaving $m$ unfetched vectors $U_j$ in canonical index order. Because the adaptive fetch sequence $(i_1, \dots, i_m)$ is deterministically determined by $(M, F_j)$, the map $X_j \mapsto (F_j, U_j)$ is a piecewise coordinate permutation (unit Jacobian) given $M$, so differential entropy satisfies
+\begin{equation}
+  h(X_j \mid M) = h(F_j \mid M) + h(U_j \mid M, F_j) \;\le\; m \log_2 \vol(Q) + h(U_j \mid M, F_j).
+\end{equation}
+Conditioned on $(M, F_j)$, certifying $\ell_2$ error $\tau$ for $\beta \to \infty$ forces the unfetched sum $Z = \sum_{u \in U_j} u$ to lie in a deterministic ball $B_d(c(M, F_j), 2m\tau)$. Factoring $U_j \leftrightarrow (Z, U_j^{(-1)})$ (unit Jacobian shear) gives $h(U_j \mid M, F_j) = h(Z \mid M, F_j) + h(U_j^{(-1)} \mid M, F_j, Z)$. First, $h(Z \mid M, F_j) \le \log_2 \vol(B_d(2m\tau))$. Second, for any fixed $z$, the support $\{u^{(-1)} \in Q^{m-1} : z - \sum u^{(-1)} \in Q\}$ has Lebesgue volume exactly $\vol(Q)^m \cdot p_Z(z)$, where $p_Z$ is the density of the sum of $m$ i.i.d.\ $\mathrm{Unif}(Q)$ vectors; hence $h(U_j^{(-1)} \mid M, F_j, Z) \le m \log_2 \vol(Q) + \log_2 \norm{p_Z}_\infty$. Subtracting from $h(X_j) = 2m \log_2 \vol(Q)$ yields
+\begin{equation}
+  I(M; X_j) \;\ge\; -\log_2\!\Big( \norm{p_Z}_\infty \cdot \vol(B_d(2m\tau)) \Big).
+\end{equation}
+By Ball's cube-slicing theorem \citep{ball1986cube}, each independent coordinate of $Z$ (a sum of $m$ i.i.d.\ $\mathrm{Unif}([-a,a])$ variables) has maximum density at most $\sqrt{2/m} / (2a) = \sqrt{2d}/(2R\sqrt{m})$. Combining with $\vol(B_d(r)) \le (2\pi e / d)^{d/2} r^d$ gives
+\begin{equation}
+  \norm{p_Z}_\infty \cdot \vol(B_d(2m\tau)) \;\le\; \left( \frac{\sqrt{2d}}{2R\sqrt{m}} \sqrt{\frac{2\pi e}{d}} \cdot 2m\tau \right)^d = \left( \frac{2\sqrt{\pi e}\,\tau\sqrt{m}}{R} \right)^d.
+\end{equation}
+Since $2\sqrt{\pi e} \approx 5.8446 < 5.85$, summing over $K = \lfloor n/(2m) \rfloor$ blocks yields \eqref{eq:ball_lb}.
+\end{proof}
+
+\begin{remark}[Scope and cross-block obstruction]
+\cref{thm:arbitrary_hbm} is tight up to constants for the block-mean query family (storing exact block means uses $\Theta((n/m)d \log(R/\tau))$ bits), but becomes vacuous once $m \gtrsim (R / (5.85\tau))^2$ and does not rule out unrestricted decoders that fetch \emph{outside} the queried block. Indeed, for independent fair bitstrings $X_1, X_2$ encoded as $M = X_1 \oplus X_2$, one has $I(M; X_1) = 0$ yet $H(X_1 \mid M, X_2) = 0$, so cross-block reads can unlock information about $X_1$ through $M$. Establishing an unrestricted data-structure lower bound that matches 4+4-bit quantization across richer query families remains open.
+\end{remark}
+
+\section{Partition-Free Exact Argmax Certification}
+\label{sec:argmax}
+
+In greedy decoding, the user cares about next-token identity $\argmax_{w'} \ip{W_{w'}}{y + r}$ rather than an isotropic Euclidean tolerance $\tau$ on $y$. When the attention output reaches the vocabulary logits linearly (as in the final attention block preceding the unembedding matrix $W \in \R^{V \times d}$, with arbitrary residual stream $r \in \R^d$ and positive RMSNorm scaling), exact argmax certification eliminates both the softmax denominator and root finding altogether.
+
+\begin{theorem}[Partition-free exact argmax certification]
+\label{thm:argmax}
+Let $W \in \R^{V \times d}$ be the unembedding matrix, $r \in \R^d$ be a known residual vector, and $w \in \{1,\dots,V\}$ be a candidate winner. For any competitor $w' \neq w$, define the margin direction $g = W_w - W_{w'}$ and per-token lower margins
+\begin{equation}
+  x_i \;:=\; \ip{g}{\hat{v}_i + r} - \norm{g}_2 e_i.
+\end{equation}
+Then $w$ strictly beats $w'$ for every consistent $(K, V) \in \calU$ \emph{if and only if}
+\begin{equation}
+  N_{w'} \;:=\; \sum_{i=1}^n \Big[ a_i \pos{x_i} - b_i \negp{x_i} \Big] \;>\; 0,
+  \label{eq:argmax_N}
+\end{equation}
+where $\negp{x} = \max(-x, 0)$. The argmax is deterministically certified as $w$ if and only if $N_{w'} > 0$ holds for all $w' \neq w$. Furthermore, positive rescaling by a final RMSNorm factor does not change the sign of $N_{w'}$.
+\end{theorem}
+
+\begin{proof}
+Since $\sum_{i=1}^n p_i = 1$, we have $\ip{g}{y + r} = \sum_{i=1}^n p_i \ip{g}{v_i + r}$. Minimizing over $v_i \in B_2(\hat{v}_i, e_i)$ aligns each perturbation against $g$, yielding $\min_{v} \ip{g}{v_i + r} = x_i$. Thus $w$ strictly beats $w'$ for all $(K, V) \in \calU$ if and only if
+\begin{equation}
+  \min_{w \in \prod_i [a_i, b_i]} \frac{\sum_{i=1}^n w_i x_i}{\sum_{i=1}^n w_i} \;>\; 0.
+\end{equation}
+Because the denominator $\sum_{i=1}^n w_i \ge \sum_{i=1}^n a_i > 0$ is strictly positive everywhere on the box, the ratio's sign matches the numerator's sign. Minimizing the numerator separates across tokens: $\min_{w_i \in [a_i, b_i]} w_i x_i = a_i \pos{x_i} - b_i \negp{x_i}$, whose sum is exactly $N_{w'}$. Positive scaling by RMSNorm preserves strict positivity.
+\end{proof}
+
+\paragraph{Algorithmic Properties: Additive Gains, Pruning, and Multi-Head Extension.}
+\cref{thm:argmax} brings four systems advantages over isotropic $\ell_2$ certification:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Zero root finding, one linear pass:} Given the projected values $\hat{v}_i^\top g$ ($O(nd)$ per unpruned competitor), testing $N_{w'} > 0$ is a single $O(n)$ multiply-accumulate pass with no sorting, no median selection, and no partition-function normalization.
+  \item \textbf{Exact additivity of fetch gains:} Fetching token $i$ reveals exact $(w_i, v_i)$ and increases $N_{w'}$ by the exact nonnegative gain $\Delta N_{w'}(i) = w_i \ip{g}{v_i + r} - [a_i \pos{x_i} - b_i \negp{x_i}] \ge 0$, independently of which other tokens are fetched. For a single dominant competitor $w'$, the smallest certifying fetch set in hindsight is therefore the top tokens ranked by $\Delta N_{w'}(i)$.
+  \item \textbf{Fast competitor pruning via \cref{thm:l2cert}:} Before running \eqref{eq:argmax_N} over a large vocabulary $V$, any competitor $w'$ satisfying $\ip{g}{c + r} > \norm{g}_2 \lambda$ (where $c$ and $\lambda$ come from one head-level evaluation of \cref{thm:l2cert}) is already certified to lose and can be skipped in $O(d)$ time. As measured in \cref{sec:experiments}, this prunes $89.7\%$ to $99.7\%$ of vocabulary competitors at $2\%$ cold fetches.
+  \item \textbf{Multiple heads:} When $H$ heads sum linearly into the final residual stream ($y = \sum_{h=1}^H O_h y^{(h)} + r$), the worst-case margin separates additively across heads as $\sum_{h=1}^H \min_{y^{(h)} \in \calY^{(h)}} \ip{O_h^\top g}{y^{(h)}} + \ip{g}{r} > 0$, where each head requires one directional root from \cref{thm:directional} (because each head has its own softmax denominator $Z^{(h)}$).
+\end{enumerate}
+
+\section{Empirical Verification, Systems Memory Tradeoffs, and Latency}
+\label{sec:experiments}
+
+We implement all algorithms in our Python/NumPy benchmark (\texttt{eval\_\allowbreak certified\_\allowbreak kv.py}) across four suites: (1) exhaustive verification against all $2^n$ box vertices for $n \in \{10, 11, 12\}$; (2) calibrated multi-head long-context HBM and fetch benchmarks for $n \in \{1024, 4096, 16384\}$ and $d \in \{64, 128\}$; (3) partition-free exact argmax certification over $V = 256$ readout competitors; and (4) single-threaded CPU wall-clock microbenchmarks separating $O(nd)$ projections from $O(n)$ switch-point and argmax passes. Every test checks soundness against exact FP64 softmax over unquantized $(K, V)$ using outward-safe FP16-modeled value radii ($1.001\times$ residual norm $+ 10^{-7}$) and exact max-clipped key bounds plus a $10^{-12}$ logit margin.
+
+\subsection{Exhaustive \texorpdfstring{$2^n$}{2\^{}n} Box-Vertex Verification}
+
+\cref{tab:exhaustive} summarizes our brute-force verification against all $2^n$ corners of the weight box $\prod_{i=1}^n [a_i, b_i]$ (seed \texttt{20261222}). Across 450 random instances at $n \in \{10, 11, 12\}$ (up to 4,096 vertices per instance, mixing exact fetched tokens and intervals), \cref{alg:prune_search} matches brute-force exact directional optima to at most $6.66 \times 10^{-16}$, $\ell_\infty$ coordinate extrema match to $8.88 \times 10^{-16}$, and \cref{thm:argmax} agrees on $450/450$ signs with zero disagreements. Across 600 Theorem~\ref{thm:l2cert} evaluations (300 boxes $\times$ zero and nonzero value radii), both $N_{\mathrm{tri}}$ and $N_{\mathrm{spec}}$ record $0$ unsound cases, and the maximum observed ratio of $\lambda_{\mathrm{tri}}$ to the theoretical $e=0$ gap bound \eqref{eq:gap} is $0.716 \le 1$. All 63 random graph instances ($N \in \{2,\dots,6\}$) satisfy the exact Max-Cut sandwich \eqref{eq:maxcut_sandwich}.
+
+\begin{table}[t]
+\centering
+\caption{Exhaustive brute-force verification against all $2^n$ box vertices (FP64, seed \texttt{20261222}). Every theorem passes with zero soundness failures and machine-epsilon agreement.}
+\label{tab:exhaustive}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Verification Check & Instances & Space / Trial & Result \\
+\midrule
+Theorem~\ref{thm:directional} ($O(n)$ vs.\ $2^n$ vertices, $n=10$) & 150 & 1,024 vertices & Max err $6.66 \times 10^{-16}$, 0 fails \\
+Theorem~\ref{thm:directional} ($O(n)$ vs.\ $2^n$ vertices, $n=11$) & 150 & 2,048 vertices & Max err $4.44 \times 10^{-16}$, 0 fails \\
+Theorem~\ref{thm:directional} ($O(n)$ vs.\ $2^n$ vertices, $n=12$) & 150 & 4,096 vertices & Max err $4.44 \times 10^{-16}$, 0 fails \\
+Exact $\ell_\infty$ coordinate ranges ($n \in \{10,11,12\}$) & 450 & $\le 4{,}096$ vertices & Max err $8.88 \times 10^{-16}$ \\
+Theorem~\ref{thm:argmax} numerator sign vs.\ $\min_w p^\top x$ & 450 & $\le 4{,}096$ vertices & \textbf{0 / 450 disagreements} \\
+Theorem~\ref{thm:l2cert} ($\lambda_{\mathrm{tri}}, \lambda_{\mathrm{spec}}$, $e=0$ and $e>0$, $n=10$) & 600 & 1,024 vertices & \textbf{0 / 600 unsound} (gap $\le 0.716$) \\
+Theorem~\ref{thm:nphard} Max-Cut radius sandwich ($N=2\dots 6$) & 63 & $\le 4{,}096$ vertices & \textbf{63 / 63 sandwiches passed} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Long-Context HBM Footprint vs.\ FP8-KV Across Head Regimes}
+
+Because no raw transformer KV tensor dumps are stored on the local test machine, we construct a calibrated multi-head long-context benchmark spanning $n \in \{1024, 4096, 16384\}$ and $d \in \{64, 128\}$ across three realistic attention entropy profiles modeled after empirical Qwen2.5-7B long-context head behavior:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Sink-Heavy ($\alpha = 2.0$, entropy $\approx 1.64$ nats):} Models attention-sink and sharp recency heads.
+  \item \textbf{Sparse Retrieval ($\alpha = 1.65$ + 4 distant needle peaks, entropy $\approx 2.67$ nats):} Models needle-in-a-haystack retrieval heads with concentrated long-range peaks.
+  \item \textbf{Diffuse / Broad ($\alpha = 1.25$, entropy $\approx 4.36$--$4.82$ nats):} Models broad averaging heads near the \cref{thm:bitwidth} bit-width cliff.
+\end{itemize}
+Keys are generated to match each head's target logit spectrum exactly with controlled orthogonal key variance (representing rotated or calibrated key bases), and values combine 8 latent semantic directions with isotropic noise normalized to $\norm{v_i}_2 \le 1$. We sweep key+value midpoint bit-widths $(b_k, b_v) \in \{(3,3), (4,4), (5,4), (6,6)\}$ and tolerances $\tau \in \{0.05, 0.10\}$, fetching tokens sequentially in descending order of $\sigma_i = h_i \norm{\hat{v}_i - c}_2 + b_i e_i$ until \eqref{eq:star} certifies $\lambda_{\mathrm{tri}} \le \tau$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{fig1_hbm_vs_fp8_pareto.pdf}
+\caption{Total HBM footprint (resident quantized KV + FP16 radii + BF16 fetch buffer, as a percentage of uncertified FP8-KV) versus certified cold-fetch fraction $|S|/n$ at $n = 4096$, $d = 64$, for (a) $\tau = 0.05$ and (b) $\tau = 0.10$. Across all 1,296 long-context checks we observe \textbf{0 certificate violations}. On sink-heavy and sparse retrieval heads, 4+4-bit and 5+4-bit paging operate deep inside the sub-FP8 certified region ($52.6\%$--$59.4\%$ of FP8-KV); on diffuse heads ($\alpha=1.25$), 4+4-bit keys cross the Theorem~\ref{thm:bitwidth} cliff ($139.3\%$ at $\tau=0.05$), whereas 5+4-bit keys recover sub-FP8 footprints ($96.7\%$ at $\tau=0.05$, $68.8\%$ at $\tau=0.10$).}
+\label{fig:pareto}
+\end{figure}
+
+\cref{fig:pareto} and \cref{tab:long_context} present the complete results across all 1,296 long-context certificate evaluations, with \textbf{0 Theorem~\ref{thm:l2cert} violations and 0 Theorem~\ref{thm:directional} violations}. Three main empirical findings emerge:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Sub-FP8 certified HBM with $o(n)$ fetches on sink-heavy and retrieval heads:} At $n = 4096$, $d = 64$, and $\tau = 0.05$, 4-bit K + 4-bit V certifies with just $1.17\%$ cold fetches on sink-heavy heads (\textbf{$53.9\%$ of FP8-KV}) and $2.84\%$ on retrieval heads (\textbf{$57.2\%$ of FP8-KV}). Scaling context length $16\times$ from $n = 1024 \to 4096 \to 16384$ confirms the predicted $o(n)$ decay: sink-heavy 4+4-bit fetches fall from $3.24\% \to 1.17\% \to \mathbf{0.52\%}$ (HBM $58.0\% \to 53.9\% \to \mathbf{52.6\%}$ of FP8-KV), and retrieval fetches fall from $6.18\% \to 2.84\% \to \mathbf{1.00\%}$ (HBM $63.9\% \to 57.2\% \to \mathbf{53.6\%}$ of FP8-KV). Raising head dimension to $d = 128$ ($n=4096$) increases $\gamma$ only slightly (from $1.91$ to $2.13$ nats on sink-heavy 4+4b), keeping certified HBM at $53.9\%$ (sink-heavy) and $58.0\%$ (retrieval) of FP8-KV.
+  \item \textbf{Honest confirmation of the diffuse-head precision cliff:} On diffuse heads ($\alpha = 1.25$), 4+4-bit paging at $\tau = 0.05$ requires $43.9\%$ fetches at $n=4096$ ($42.0\%$ at $n=16384$), inflating total HBM to $139.3\%$ ($135.5\%$) of FP8-KV. Adding a single key bit (\textbf{5-bit K + 4-bit V}) halves the logit radius $\gamma$ from $1.30 \to 0.65$ nats, cutting diffuse fetches to $19.4\%$ at $n=4096$ ($16.0\%$ at $n=16384$) and bringing total HBM strictly below FP8-KV ($96.7\%$ at $4\text{K}$, $89.7\%$ at $16\text{K}$ for $\tau = 0.05$; $68.8\%$ and $65.9\%$ at $\tau = 0.10$). This matches \cref{thm:bitwidth}'s sharp transition around $b^* \approx 4$ and motivates heterogeneous per-head bit allocation in practice.
+  \item \textbf{Comparison against exact-key value-only certification ($h_i = 0$):} Under the exact-key specialization of \cref{thm:l2cert} ($h_i = 0$, retaining BF16 keys plus 4-bit quantized values and FP16 per-token value radii), resident HBM cannot fall below the exact-key floor: at $d = 128$, exact BF16 keys ($256\,\mathrm{B/tok}$) plus 4-bit values and metadata ($78.0\,\mathrm{B/tok}$) already require $334.0\,\mathrm{B/tok}$ modeled packed payload ($65.2\%$ of BF16, or \textbf{$130.5\%$ of FP8-KV}) even before cold fetch buffering (verified directly with $0$ violations across $1{,}792$ head-queries at $8\text{K}$ and $16\text{K}$ on \texttt{Qwen2.5-7B-Instruct} in \cref{tab:qwen_a100}, and across our exhaustive $2^n$ and $h=0$ verifier checks in \texttt{eval\_certified\_kv.py}). Jointly quantizing keys eliminates this $100\%$ FP8-KV exact-key floor, cutting total HBM by more than $2\times$ on sharp and retrieval heads while preserving deterministic guarantees. Conversely, we emphasize honestly that on uncalibrated real Qwen2.5-7B keys (where high query effective dimension yields unaligned 4-bit H\"older logit radii $> 3$ nats even after spectral preconditioning), worst-case deterministic key radii remain large on diffuse heads and require either 5--6 key bits, query-metric preconditioning, or higher cold fetch budgets.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Long-context certified paging results across context length $n$, head dimension $d$, head regime, and bit-width (1,296 total checks, \textbf{0 violations}). HBM footprint is reported as \% of FP8-KV ($16nd$ bits) including quantized K+V, FP16 radii, and BF16 fetch buffer. Bold entries beat FP8-KV with a deterministic $\tau = 0.05$ guarantee.}
+\label{tab:long_context}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+& & & & \multicolumn{2}{c}{$\tau = 0.05$} & \multicolumn{2}{c}{$\tau = 0.10$} & Median \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+$(n, d)$ & Regime & Config & $\bar{\gamma}$ (nats) & Fetch $|S|/n$ & HBM/FP8 & Fetch $|S|/n$ & HBM/FP8 & $\lambda_{\mathrm{tri}}/\mathrm{err}$ \\
+\midrule
+$(1024, 64)$ & Sink-Heavy & K4V4 & 1.60 & 3.24\% & \textbf{58.0\%} & 1.50\% & \textbf{54.6\%} & $3.44\times$ \\
+$(4096, 64)$ & Sink-Heavy & K3V3 & 3.81 & 14.66\% & \textbf{68.4\%} & 8.58\% & \textbf{56.2\%} & $3.13\times$ \\
+$(4096, 64)$ & Sink-Heavy & K4V4 & 1.91 & 1.17\% & \textbf{53.9\%} & 0.54\% & \textbf{52.6\%} & $3.26\times$ \\
+$(4096, 64)$ & Sink-Heavy & K5V4 & 0.95 & 0.42\% & \textbf{58.6\%} & 0.19\% & \textbf{58.2\%} & $5.28\times$ \\
+$(4096, 64)$ & Sink-Heavy & K6V6 & 0.48 & 0.16\% & \textbf{76.9\%} & 0.08\% & \textbf{76.7\%} & $8.00\times$ \\
+$(16384, 64)$ & Sink-Heavy & K4V4 & 2.38 & 0.52\% & \textbf{52.6\%} & 0.24\% & \textbf{52.1\%} & $2.85\times$ \\
+$(4096, 128)$ & Sink-Heavy & K4V4 & 2.13 & 1.55\% & \textbf{53.9\%} & 0.70\% & \textbf{52.2\%} & $2.80\times$ \\
+\midrule
+$(1024, 64)$ & Retrieval & K4V4 & 1.41 & 6.18\% & \textbf{63.9\%} & 2.40\% & \textbf{56.4\%} & $6.33\times$ \\
+$(4096, 64)$ & Retrieval & K4V4 & 1.72 & 2.84\% & \textbf{57.2\%} & 1.00\% & \textbf{53.6\%} & $5.72\times$ \\
+$(4096, 64)$ & Retrieval & K5V4 & 0.86 & 0.77\% & \textbf{59.4\%} & 0.32\% & \textbf{58.4\%} & $10.26\times$ \\
+$(16384, 64)$ & Retrieval & K4V4 & 1.88 & 1.00\% & \textbf{53.6\%} & 0.33\% & \textbf{52.2\%} & $4.96\times$ \\
+$(4096, 128)$ & Retrieval & K4V4 & 1.86 & 3.61\% & \textbf{58.0\%} & 1.28\% & \textbf{53.3\%} & $5.68\times$ \\
+\midrule
+$(4096, 64)$ & Diffuse & K4V4 & 1.30 & 43.88\% & 139.3\% & 20.45\% & \textbf{92.5\%} & $9.30\times$ \\
+$(4096, 64)$ & Diffuse & K5V4 & 0.65 & 19.42\% & \textbf{96.7\%} & 5.47\% & \textbf{68.8\%} & $17.28\times$ \\
+$(4096, 64)$ & Diffuse & K6V6 & 0.32 & 3.62\% & \textbf{83.8\%} & 0.69\% & \textbf{78.0\%} & $26.97\times$ \\
+$(16384, 64)$ & Diffuse & K4V4 & 1.53 & 41.99\% & 135.5\% & 18.94\% & \textbf{89.4\%} & $8.84\times$ \\
+$(16384, 64)$ & Diffuse & K5V4 & 0.77 & 15.95\% & \textbf{89.7\%} & 4.04\% & \textbf{65.9\%} & $15.97\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Certificate Tightness and Partition-Free Argmax Certification}
+
+\cref{fig:tightness_argmax}(a) plots the sound $\ell_2$ certificate radius $\lambda_{\mathrm{tri}}$ against the realized FP64 error $\norm{y - c}_2$ across 288 individual query-prefix evaluations ($n=1024, d=64$, K4V4 and K5V4 across fetch fractions $1\%$--$25\%$). All 288 points lie strictly above the soundness diagonal ($0$ violations), with median tightness $\lambda_{\mathrm{tri}} / \norm{y - c}_2$ ranging from $2.8\times$--$3.4\times$ on sink-heavy heads to $5.0\times$--$10.3\times$ on retrieval heads (reflecting high-dimensional cancellation that deterministic worst-case bounds cannot assume). Replacing $N_{\mathrm{tri}}$ with the Cauchy--Schwarz spectral bound $N_{\mathrm{spec}}$ tightens $\lambda$ by $45.0\%$ on average (mean ratio $\lambda_{\mathrm{spec}} / \lambda_{\mathrm{tri}} = 0.550$) with zero violations.
+
+\cref{fig:tightness_argmax}(b) evaluates \cref{thm:argmax} on a final linear readout head with $V = 256$ candidate vocabulary tokens and an additive residual stream $r$ ($n = 4096, d = 64$, 40 queries per regime $\times$ 2 bit-widths $\times$ 7 fetch budgets = 1,680 total argmax checks). We record \textbf{0 / 1,680 argmax violations}. At just $2\%$ cold fetch, \cref{thm:l2cert} prunes $98.5\%$ (K4V4) to $99.7\%$ (K5V4) of the 255 competitors on sink-heavy heads and $89.7\%$ to $98.5\%$ on retrieval heads, leaving fewer than 4 competitors for the linear \eqref{eq:argmax_N} pass on sink-heavy heads. Exact argmax certification reaches $55.0\%$ (K4V4) and $87.5\%$ (K5V4) at $2\%$ fetch on sink-heavy heads (rising to $92.5\%$ and $100\%$ at $16\%$ fetch), and $67.5\%$ at $2\%$ fetch ($92.5\%$ at $16\%$) on retrieval K5V4. Notably, \cref{thm:argmax} certifies exact next-token winners even before the isotropic $\ell_2$ ball passes $\tau = 0.05$: on diffuse K5V4 at $16\%$ fetch, $0\%$ of queries satisfy $\lambda_{\mathrm{tri}} \le 0.05$, yet $30.0\%$ already certify exact argmax via the directional margin test \eqref{eq:argmax_N}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{fig2_certificate_tightness_and_argmax.pdf}
+\caption{(a) Sound $\ell_2$ certificate radius $\lambda_{\mathrm{tri}}$ (\cref{thm:l2cert}) versus realized FP64 error $\norm{y - c}_2$ across 288 query-prefix evaluations ($n=1024, d=64$): all points lie strictly above the $y=x$ soundness boundary (0 violations), and the spectral bound $N_{\mathrm{spec}}$ tightens $\lambda$ by $45.0\%$ on average. (b) Exact argmax certification rate (\cref{thm:argmax}) versus cold-fetch fraction $|S|/n$ ($n=4096, d=64, V=256$ competitors, 0 / 1,680 violations). At $2\%$ fetch on sink-heavy 5+4-bit heads, \cref{thm:l2cert} prunes $99.7\%$ of competitors and \cref{thm:argmax} certifies $87.5\%$ of exact argmax tokens.}
+\label{fig:tightness_argmax}
+\end{figure}
+
+\subsection{CPU Wall-Clock Latency Microbenchmarks}
+
+\cref{tab:wallclock} reports single-threaded CPU wall-clock latencies (NumPy 2.0 on Apple Silicon, \texttt{OPENBLAS\_NUM\_THREADS=1}, $d = 64$, median and P90 over 60--200 runs after warmup), explicitly separating the $O(nd)$ directional projection cost from the $O(n)$ root-finding and argmax passes.
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Sub-millisecond root finding up to $n = 16{,}384$:} At $n = 4096$, \cref{alg:prune_search} runs in $0.213\,\mathrm{ms}$ and \cref{thm:l2cert} root-finding in $0.212\,\mathrm{ms}$. At $n = 16{,}384$, $O(n)$ median prune-and-search runs in $\mathbf{0.706\,\mathrm{ms}}$, overtaking $O(n \log n)$ sort-based Karnik--Mendel ($\mathbf{0.814\,\mathrm{ms}}$) as $n$ scales (at $n \le 4096$, NumPy's compiled C-level \texttt{np.sort}/\texttt{np.argsort} quicksort/introsort routine has lower Python-loop overhead, whereas $O(n)$ prune-and-search wins at long context lengths).
+  \item \textbf{Microsecond partition-free argmax pass:} The separable linear test \eqref{eq:argmax_N} runs in $\mathbf{0.003\,\mathrm{ms}}$ at $n=1024$, $\mathbf{0.007\,\mathrm{ms}}$ at $n=4096$, and $\mathbf{0.018\,\mathrm{ms}}$ ($18\,\mu\mathrm{s}$) at $n=16{,}384$ ($39\times$ faster than root finding), and the $O(nd)$ directional projection $\hat{V} g$ takes only $0.033\,\mathrm{ms}$ at $n=16{,}384$. Even on a single CPU thread, verifying 4 unpruned competitors at $16\text{K}$ context adds barely $0.2\,\mathrm{ms}$ total.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Single-threaded CPU wall-clock latency (milliseconds, median / P90, $d=64$) separating $O(nd)$ projection work from $O(n)$ switch-point root finding, Theorem~\ref{thm:l2cert} $(\star)$ solving, and Theorem~\ref{thm:argmax} partition-free passes.}
+\label{tab:wallclock}
+\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Context $n$ & Projection & \cref{alg:prune_search} & Sort KM & \cref{thm:l2cert} $(\star)$ & \cref{thm:argmax} Pass & Full \cref{thm:l2cert} \\
+& $O(nd)$ & $O(n)$ & $O(n \log n)$ & Root $O(n)$ & $O(n)$ & (incl.\ norms) \\
+\midrule
+$1{,}024$  & 0.004 / 0.004 & 0.113 / 0.130 & 0.028 / 0.031 & 0.115 / 0.129 & \textbf{0.003} / 0.004 & 0.187 / 0.206 \\
+$4{,}096$  & 0.010 / 0.013 & 0.213 / 0.230 & 0.096 / 0.130 & 0.212 / 0.249 & \textbf{0.007} / 0.007 & 0.444 / 0.582 \\
+$16{,}384$ & 0.033 / 0.039 & \textbf{0.706} / 0.887 & 0.814 / 0.992 & \textbf{0.691} / 0.992 & \textbf{0.018} / 0.019 & 1.777 / 2.039 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Real-Model Validation on 28-Layer Qwen2.5-7B-Instruct (NVIDIA A100)}
+\label{sec:qwen_a100}
+
+To test how our certification bounds behave on real transformer activations beyond synthetic profiles, we evaluate Qwen2.5-7B-Instruct ($28$ layers, $28$ query heads, $4$ KV heads with $7$:1 GQA, $d = 128$; BF16 KV $= 512\,\mathrm{B}$ per token per KV head, FP8-KV $= 256\,\mathrm{B}$) on an NVIDIA A100-SXM4-80GB GPU over raw WikiText-2 (\texttt{wikitext-2-raw-v1}) prefixes of length $n \in \{8{,}192, 16{,}384\}$. Query-metric calibration uses a disjoint $1{,}024$-token slice (offset $65{,}536$), while prefix evaluation starts at offset $0$. Memory percentages in \cref{tab:qwen_a100} report \emph{modeled packed payload bytes} per token per KV head (quantized weights, per-token scales/radii, and exact hot-row overhead), separate from PyTorch/CUDA tensor allocator overhead since quantization is simulated in FP32/FP64. Specifically, $64\text{B}$ eigenbasis keys plus 4-bit values and metadata occupy $144.13\,\mathrm{B}$ ($28.15\%$ of BF16) quantized-only; adding $M=128$ exact BF16 hot rows yields $152.13\,\mathrm{B}$ ($29.71\%$) at $8\text{K}$ and $148.13\,\mathrm{B}$ ($28.93\%$) at $16\text{K}$, adding $M=256$ at $16\text{K}$ yields $152.13\,\mathrm{B}$ ($29.71\%$), and adding $2\%$ static sink pinning plus $M=128$ at $8\text{K}$ yields the $157.22\,\mathrm{B}$ ($30.71\%$) receipt budget. We run two complementary evaluations: (A) per-head attention error certification across four representative layers $\{0, 9, 18, 27\}$ ($4 \times 28$ heads $\times 16$ decode queries $= 1{,}792$ head-queries per context length), and (B) \emph{teacher-forced suffix evaluation} across all $28$ layers over $256$ consecutive ground-truth suffix tokens ($128$ calibration, $128$ held-out test per context length).
+
+\begin{table}[t]
+\centering
+\caption{Real-model validation on \texttt{Qwen2.5-7B-Instruct} ($28$ layers, $d=128$, NVIDIA A100-SXM4-80GB, WikiText-2). Memory columns list \emph{modeled packed payload} (\% of $512\,\mathrm{B}$ BF16 per token per KV head, distinct from PyTorch allocator overhead); $157.22\,\mathrm{B}$ ($30.71\%$) specifically denotes $8\text{K}$ with $M=128$ plus $2\%$ static pinning. Part~A evaluates $1{,}792$ head-queries at relative $\ell_2$ threshold $\tau=5\%$; the adaptive top-$M$ Bernstein rows ($18.64\%$, $30.97\%$) report \emph{empirical acceptance rates} under adaptive selection (distinct from formal non-adaptive Bernstein, which accepts $3.01\%$ at $M=128$). Part~B performs \emph{teacher-forced suffix evaluation} ($128$ test tokens): direct $W_O$ sums per-layer spectral bounds rather than nonlinear cross-layer Jacobian propagation; split-conformal rows report both empirical acceptance and drift-bound exceedance rate alongside $0/128$ accepted-token argmax errors.}
+\label{tab:qwen_a100}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Scope & Configuration (Modeled Packed Payload) & $n$ & Mean $\gamma$ & Realized & Accept / Cert. & Exceed & Argmax Err \\
+\midrule
+Part~A & Exact-K + 4-bit V, $M=0$ ($334.0\,\mathrm{B}, 65.2\%$) & $8{,}192$ & $0.00$ & $54.46\%$ & $16.18\%$ (det.) & $0$ & -- \\
+(per-head, & Exact-K + 4-bit V, $M=0$ ($334.0\,\mathrm{B}, 65.2\%$) & $16{,}384$ & $0.00$ & $59.15\%$ & $15.29\%$ (det.) & $0$ & -- \\
+$1{,}792$ q., & 4-bit K+V H\"older box ($144.1\,\mathrm{B}, 28.2\%$) & $8{,}192$ & $21.35$ & $14.29\%$ & $0.17\%$ (det.) & $0$ & -- \\
+$\tau=5\%$) & 4-bit K+V H\"older box ($144.1\,\mathrm{B}, 28.2\%$) & $16{,}384$ & $27.85$ & $12.95\%$ & $0.00\%$ (det.) & $0$ & -- \\
+ & Eigenbasis $64\text{B}$ K + V4 + $M{=}128$ ($152.1\,\mathrm{B}, 29.7\%$) & $8{,}192$ & $3.06$ & $95.81\%$ & $6.75\%$ (det.) & $0$ & -- \\
+ & Eigenbasis $64\text{B}$ K + V4 + $M{=}128$ ($148.1\,\mathrm{B}, 28.9\%$) & $16{,}384$ & $3.42$ & $92.91\%$ & $6.14\%$ (det.) & $0$ & -- \\
+ & Same ($148.1\,\mathrm{B}, 28.9\%$), Split-MSB Bern.\ ($\delta=10^{-3}$) & $16{,}384$ & -- & $63.95\%$ & $3.01\%$ (formal) & $0$ & -- \\
+ & Same ($148.1\,\mathrm{B}, 28.9\%$), AdaptiveTopM Bern.\ ($\delta=10^{-3}$) & $16{,}384$ & -- & $99.11\%$ & $18.64\%$ (emp.) & $0$ & -- \\
+ & Same + $M{=}256$ ($152.1\,\mathrm{B}, 29.7\%$), AdaptiveTopM ($\delta=10^{-3}$) & $16{,}384$ & -- & $99.78\%$ & $30.97\%$ (emp.) & $0$ & -- \\
+\midrule
+Part~B & Layer 27 only ($152.1\,\mathrm{B}, 29.7\%$), sum-$W_O$ proxy & $8{,}192$ & -- & $100.00\%$ & $0.00\%$ (det.) & -- & $0/128$ \\
+(teacher- & Layer 27 only, split-conformal ($\delta=0.05$) & $8{,}192$ & -- & $100.00\%$ & $17.19\%$ (emp.) & $10.16\%$ & $0/128$ \\
+forced, & All $28$ layers ($152.1\,\mathrm{B}, 29.7\%$), sum-$W_O$ proxy & $8{,}192$ & -- & $99.22\%$ & $0.00\%$ (det.) & -- & $0/128$ \\
+$128$ test & All $28$ layers, split-conformal ($\delta=0.05 / 0.01$) & $8{,}192$ & -- & $99.22\%$ & $16.41\% / 5.47\%$ & $7.81\% / 0.00\%$ & $0/128$ \\
+tokens) & All $28$ layers ($148.1\,\mathrm{B}, 28.9\%$), sum-$W_O$ proxy & $16{,}384$ & -- & $100.00\%$ & $0.00\%$ (det.) & -- & $0/128$ \\
+ & All $28$ layers, split-conformal ($\delta=0.05 / 0.01$) & $16{,}384$ & -- & $100.00\%$ & $21.88\% / 11.72\%$ & $24.22\% / 3.12\%$ & $0/128$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\cref{tab:qwen_a100} reports exact A100 measurements and confirms three structural findings predicted by our theory:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Zero deterministic violations, honest sub-FP8 boundary, and adaptive vs.\ non-adaptive Bernstein:} Every deterministic scheme records $0$ violations across all $1{,}792$ head-queries. At the same time, real \texttt{Qwen2.5-7B-Instruct} heads directly exhibit the precision cliff of \cref{thm:bitwidth}: naive 4-bit H\"older boxes suffer mean logit radii of $21.35$--$27.85$ nats ($0.00\%$--$0.17\%$ certified at $\tau=5\%$; Hadamard rotation worsens H\"older radii to $29.90$--$35.55$ nats, $0.00\%$ certified), and exact BF16 keys with 4-bit uniform values without exact hot rows certify only $15.29\%$--$16.18\%$ ($54.46\%$--$59.15\%$ realized within $5\%$). Aligning key quantization to a query-metric eigenbasis ($64\text{B}$ keys + 4-bit values + $M=128$ exact hot rows; $152.13\,\mathrm{B}$ / $29.71\%$ of BF16 at $8\text{K}$ and $148.13\,\mathrm{B}$ / $28.93\%$ at $16\text{K}$, or $157.22\,\mathrm{B}$ / $30.71\%$ with $2\%$ static pinning at $8\text{K}$) cuts worst-case mean logit radius by $7.0\times$--$8.1\times$ ($3.06$ nats at $8\text{K}$, $3.42$ nats at $16\text{K}$) and lifts realized within-$5\%$ accuracy to $92.91\%$--$95.81\%$ ($97.49\%$ with $2\%$ static sink pinning, and $99.89\%$ with 6-bit values), yet strict worst-case deterministic certification caps at $6.14\%$--$6.75\%$ ($25.45\%$ at $128\text{B}$ / 8-bit keys). The exact geometric reason is that real queries span high effective rank ($r_{\mathrm{eff}} = 45.28$ mean, range $20.01$--$60.86$), creating a $\sqrt{r_{\mathrm{eff}}} \approx 6.7\times$ worst-case alignment gap amplified exponentially by $e^{\gamma_i}$. Relaxing the per-head bound to a high-probability ($\delta=10^{-3}$) aggregate Bernstein test requires the fetched set $S$ to be chosen \emph{independently} of stochastic rounding randomness: under strictly non-adaptive split-MSB selection at $16\text{K}$ ($M=128$), formal acceptance is $3.01\%$ ($0$ violations). Using adaptive top-$M$ selection over the quantized scores (\texttt{AdaptiveTopM}) is not covered by the non-adaptive Bernstein theorem and is therefore reported strictly as an \emph{empirical acceptance rate}, yielding $18.64\%$ ($M=128$) and $30.97\%$ ($M=256$) with $0$ observed violations in this audit.
+  \item \textbf{Teacher-forced 28-layer argmax fidelity, sum-$W_O$ proxy, and split-conformal non-exchangeability:} In teacher-forced suffix evaluation, compressing \emph{all $28$ layers} simultaneously preserves realized next-token argmax on $99.22\%$ of tokens at $n=8{,}192$ ($100.0\%$ when compressing only Layer~27) and $98.83\%$ across all $256$ tokens ($100.0\%$ on the $128$ held-out test tokens) at $n=16{,}384$. Summing the per-layer direct $W_O$ spectral proxy $\sum_{\ell,h}\|W_{O,\ell,h}\|_2 B_{\ell,h}$ (which aggregates layerwise head bounds linearly rather than propagating full nonlinear MLP/RMSNorm Jacobians across depth) certifies $0.00\%$ of tokens, reflecting the depth-compounding limit in \cref{sec:limitations}. Applying split-conformal calibration over the readout top-2 logit margin accepts $16.41\%$ ($8\text{K}$) and $21.88\%$ ($16\text{K}$) of held-out tokens at nominal $\delta=0.05$ ($5.47\%$ and $11.72\%$ at nominal $\delta=0.01$). Crucially, consecutive calibration and test tokens drawn sequentially from a single document do \emph{not} satisfy strict exchangeability: on all-layer $16\text{K}$, the empirical \emph{drift-bound exceedance rate} reaches $24.22\%$ at nominal $\delta=0.05$ and $3.12\%$ at nominal $\delta=0.01$ ($7.81\%$ and $0.00\%$ on all-layer $8\text{K}$; $10.16\%$ on Layer-27 $8\text{K}$), exceeding nominal $\delta$ due to within-document distribution shift. We therefore clearly distinguish the drift-bound exceedance rate from the realized accepted-token argmax error rate, which remains $0/128$ across every tested $\delta \in \{0.05, 0.02, 0.01\}$ because readout margins absorb residual drift even when the conformal drift quantile is exceeded.
+  \item \textbf{Scope discipline:} These A100 measurements cover single-document WikiText-2 teacher-forced continuation on one 7B GQA model ($1{,}792$ head-queries across $4$ layers in Part~A; $128$ calibration $+ 128$ held-out test tokens across all $28$ layers in Part~B) with modeled packed payload accounting; broad multi-task, exchangeable multi-document conformal calibration, multi-model, and custom bit-packed kernel latency studies remain future work.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Heuristic KV Compression and Two-Tier Attention Paging.}
+Memory-efficient inference engines such as FlashAttention \citep{dao2022flashattention} and PagedAttention \citep{kwon2023pagedattention} eliminate HBM fragmentation and materialize attention tiles in SRAM, while sub-FP8 KV quantizers including KIVI \citep{liu2024kivi} and KVQuant \citep{hooper2024kvquant} and query-aware page selectors such as QUEST \citep{tang2024quest} reduce HBM capacity pressure heuristically without deterministic worst-case output guarantees.
+
+\paragraph{Concurrent Work on Certified Quantized Attention.}
+A rapid wave of 2025--2026 papers pursues provable error bounds for quantized or sparse KV caches and certifiable LLM decoding. Calver \citep{calver2026runtime} introduces runtime-certified bounded-error quantized attention over a two-tier GPU (INT8-K, INT4-V) and host-RAM (FP16) cache, combining two-term online per-head bounds (attention-distribution distortion plus value reconstruction error) with a deterministic FP16 fallback ladder. Wei et~al.~\citep{wei2026witcert} (\emph{WitCert}) construct a provably sound runtime upper bound on total-variation distance for KV-cache quantization using deterministic Cauchy--Schwarz and RoPE band-norm witnesses alongside probabilistic certificates, machine-checked in Lean~4 and deployed for meter-driven gating in SGLang. Liu et~al.~\citep{liu2025csvdecode} (\emph{CSV-Decode}) apply centroid-plus-radius geometric upper bounds to certify exact top-$k$ predictions and $\varepsilon$-accurate softmax over sub-vocabulary projections. Lesens et~al.~\citep{lesens2025kqsvd} (\emph{KQ-SVD}) compress the KV cache via optimal low-rank factorizations equipped with closed-form attention-fidelity bounds. Three additional late-2026 works expand this certification landscape from distinct angles: Xie and Alanwar \citep{xie2026eviction} prove an impossibility theorem showing that no estimator computable from a deterministic value-blind eviction rule can consistently estimate its own eviction error, and replace deterministic tails with Poisson sampling to produce survey-sampling variance error certificates ($96\%$--$99\%$ empirical coverage); Ashok and Lua \citep{ashok2026certified} construct exact-arithmetic per-head certificates bounding omitted attention mass for sparse head-block KV routing; and an anonymous ICLR 2027 OpenReview submission on retained-state KV certificates (\emph{Quantize the Keys, Audit the Values} \citep{anon2026quantize}) computes deterministic query-by-query attention-output error upper bounds from retained compressed KV state by coupling coarse per-channel key bounds with adaptive 2-bit value-refinement pages.
+
+Because these methods certify distinct uncertainty sets and distortion objectives (decoupled attention-plus-value error budgets \citep{calver2026runtime}, total-variation distance \citep{wei2026witcert}, sub-vocabulary centroid-radius top-$k$ \citep{liu2025csvdecode}, low-rank SVD attention fidelity \citep{lesens2025kqsvd}, randomized eviction variance \citep{xie2026eviction}, sparse omitted-mass routing \citep{ashok2026certified}, and retained-state multi-bit value refinement \citep{anon2026quantize}), they are not directly ordered by a single tightness hierarchy. Our work complements this literature along four distinct axes tailored to the joint exponentiated key-box and $\ell_2$ value-ball model: (1) we characterize the \emph{exact} worst-case directional support function of the joint reachable output set via Charnes--Cooper lifting, Dinkelbach root finding, and Karnik--Mendel switch points (\cref{lem:convexity,thm:directional}, matching exhaustive $2^n$ vertex search to $6.66 \times 10^{-16}$ in $O(n)$ root-finding time); (2) we prove that exact $\ell_2$ worst-case radius and Chebyshev-radius computation are NP-hard via Max-Cut (\cref{thm:nphard}), rigorously explaining why polynomial-time Euclidean certificates must relax the joint box and proving explicit approximation gaps for our midpoint triangle and spectral relaxations (\cref{thm:l2cert}); (3) we establish matching per-profile cold-fetch upper and lower bounds (within a factor of $13$ in tail mass under the unclipped product-of-balls model), derive the Zipf-$\alpha$ bit-width cliff $b^* = \log_2(\chi\alpha/(\alpha-1))$ explaining diffuse-head breakdown (confirmed on real 28-layer \texttt{Qwen2.5-7B-Instruct} activations in \cref{sec:qwen_a100}), and prove a Ball cube-slicing lower bound for arbitrary block-local HBM encodings (\cref{thm:fetch_upper,thm:fetch_lower,thm:bitwidth,thm:arbitrary_hbm}); and (4) for linear greedy-decoding readouts, we derive a partition-free exact argmax certificate (\cref{thm:argmax}) that eliminates softmax normalization and root finding completely, runs in $0.018\,\mathrm{ms}$ at $n = 16{,}384$, and yields strictly additive token-fetch gains.
+
+\section{Limitations, Finite-Precision Soundness, and Multi-Layer Scope}
+\label{sec:limitations}
+
+Rigorous deployment of deterministic attention certificates requires stating four practical boundaries plainly.
+
+\paragraph{Single-Layer vs.\ Multi-Layer Error Compounding.}
+Theorems~\ref{thm:directional}, \ref{thm:l2cert}, and \ref{thm:argmax} certify a \emph{single} attention layer (or a final attention layer whose output enters the vocabulary logits linearly alongside a known residual stream and positive RMSNorm scaling). In a deep $L$-layer transformer, certifying $\norm{\hat{y}^{(\ell)} - y^{(\ell)}}_2 \le \tau_\ell$ independently at each layer $\ell < L$ does \emph{not} by itself guarantee an unperturbed final token without propagating bounds through subsequent nonlinear MLPs, LayerNorms, residual additions, and downstream $Q/K/V$ projections. Under worst-case Lipschitz propagation across depth, layerwise perturbations compound multiplicatively as $\prod_{\ell=1}^L (1 + L_{\mathrm{block},\ell})$, which can explode over $L \ge 28$ layers unless either: (i) intermediate layers run at tight budgets $\tau_\ell$ with exact or high-precision residual propagation, (ii) certification is applied selectively to the final attention block(s) (or retrieval-critical layers) where the readout map is linear, or (iii) multi-layer guarantees are relaxed to high-probability concentration bounds rather than worst-case deterministic boxes. Moreover, matching an autoregressive token at step $t$ does not make upstream quantized KV caches exact at step $t+1$ unless exact cold KV entries are also maintained for future queries.
+
+\paragraph{Diffuse Heads and Grouped-Query Attention (GQA).}
+As established by \cref{thm:bitwidth} and confirmed empirically in \cref{tab:long_context}, heads with flat attention tails ($\alpha \approx 1$) or large unaligned key-query dynamic range ($\chi \gg 1$) cannot achieve sub-FP8 deterministic certification at 4 bits. Practical serving systems should allocate precision heterogeneously across heads (e.g., 4+4 bits on sink/recency/retrieval heads and 5+4 or 6+6 bits on diffuse heads). Under $G$:1 Grouped-Query Attention, certifying all $G$ query heads sharing one KV head requires fetching the union of their cold sets $S = \bigcup_{g=1}^G S_g$, which increases cold I/O by roughly $2\times$--$3\times$ in practice and tightens the effective fetch budget $\rho$.
+
+\paragraph{Outward Rounding in Floating-Point Arithmetic.}
+Our mathematical proofs hold in exact real arithmetic, and our Python verification checks consistency in IEEE-754 FP64 with conservative outward margins on $e_i$ and $\gamma_i$. Turning a floating-point implementation into a machine-verified hardware certificate requires directed (outward) rounding for $a_i = \lfloor e^{L_i} \rfloor_{\downarrow}$, $b_i = \lceil e^{U_i} \rceil_{\uparrow}$, $e_i$, norms $\norm{\hat{v}_i - c}_2$, and all running sums (e.g., via IEEE-754 \texttt{FE\_UPWARD}/\texttt{FE\_DOWNWARD} modes or integer fixed-point interval arithmetic), plus accounting for any transcendental $\exp(\cdot)$ ulp error.
+
+\paragraph{Open Theoretical Questions.}
+Two theoretical questions remain open: (1) constructing a shared coordinatewise-quantized key matrix that achieves the matching \cref{thm:bitwidth} lower bound simultaneously with a Zipf profile (closing the gap between abstract independent logit intervals and coordinate quantizers), and (2) proving an unrestricted arbitrary-HBM-encoding lower bound that handles cross-block adaptive reads without the block-local restriction of \cref{thm:arbitrary_hbm}.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We have established an algorithmic and complexity-theoretic foundation for deterministic joint key-and-value softmax certification in two-tier KV paging. By combining Charnes--Cooper lifting, Dinkelbach/Karnik--Mendel switch-point optimization, a Max-Cut NP-hardness proof for exact $\ell_2$ certification, fast sound triangle and spectral $\ell_2$ certificates, matching per-profile fetch bounds in the unclipped product-of-balls model, and partition-free exact argmax certification, we show both \emph{when} sub-FP8 HBM attention paging delivers 100\% deterministic guarantees ($52.6\%$--$59.4\%$ of FP8-KV on sink-heavy and retrieval heads with $o(n)$ cold fetches and sub-millisecond verification) and \emph{where} worst-case precision cliffs arise on diffuse heads and deep multi-layer stacks.
+
+\begin{thebibliography}{17}
+\setlength{\itemsep}{2pt}
+
+\bibitem[Anonymous(2026)]{anon2026quantize}
+Anonymous Authors.
+\newblock Quantize the keys, audit the values: Retained-state certificates for {KV}-cache compression.
+\newblock \emph{Anonymous ICLR 2027 submission, OpenReview}, \url{https://openreview.net/forum?id=ezYCsakKyn}, 2026.
+
+\bibitem[Ashok and Lua(2026)]{ashok2026certified}
+Shriraghav Ashok and Moses Lua.
+\newblock Certified continuation and the contraction spectrum: Output-certified head--block routing for long-context decoding.
+\newblock In \emph{NeurIPS 2026 Workshop on Optimization and Decision Intelligence (ODI)}, OpenReview, \url{https://openreview.net/forum?id=qas58udFE9}, 2026.
+
+\bibitem[Ball(1986)]{ball1986cube}
+Keith Ball.
+\newblock Cube slicing in $\mathbb{R}^n$.
+\newblock \emph{Proceedings of the American Mathematical Society}, 97(3):465--473, 1986.
+
+\bibitem[Calver(2026)]{calver2026runtime}
+Dean Calver.
+\newblock Runtime-certified bounded-error quantized attention.
+\newblock \emph{arXiv preprint arXiv:2605.20868}, May 2026.
+
+\bibitem[Charnes and Cooper(1962)]{charnes1962programming}
+Abraham Charnes and William~W. Cooper.
+\newblock Programming with linear fractional functionals.
+\newblock \emph{Naval Research Logistics Quarterly}, 9(3--4):181--186, 1962.
+
+\bibitem[Dao et~al.(2022)]{dao2022flashattention}
+Tri Dao, Daniel~Y. Fu, Stefano Ermon, Atri Rudra, and Christopher R{\'e}.
+\newblock {FlashAttention}: Fast and memory-efficient exact attention with {IO}-awareness.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2022.
+
+\bibitem[Dinkelbach(1967)]{dinkelbach1967nonlinear}
+Werner Dinkelbach.
+\newblock On nonlinear fractional programming.
+\newblock \emph{Management Science}, 13(7):492--498, 1967.
+
+\bibitem[Hooper et~al.(2024)]{hooper2024kvquant}
+Coleman Hooper, Sehoon Kim, Hiva Mohammadzadeh, Michael~W. Mahoney, Yakun~Sophia Shao, Kurt Keutzer, and Amir Gholami.
+\newblock {KVQuant}: Towards 10 million context length {LLM} inference with {KV} cache quantization.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2024.
+
+\bibitem[Karnik and Mendel(2001)]{karnik2001centroid}
+Nilesh~N. Karnik and Jerry~M. Mendel.
+\newblock Centroid of a type-2 fuzzy set.
+\newblock \emph{Information Sciences}, 132(1--4):195--220, 2001.
+
+\bibitem[Kwon et~al.(2023)]{kwon2023pagedattention}
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody~Hao Yu, Joseph~E. Gonzalez, Hao Zhang, and Ion Stoica.
+\newblock Efficient memory management for large language model serving with {PagedAttention}.
+\newblock In \emph{Proceedings of the 29th Symposium on Operating Systems Principles (SOSP)}, pages 611--626, 2023.
+
+\bibitem[Lesens et~al.(2025)]{lesens2025kqsvd}
+Damien Lesens, Beheshteh~T. Rakhshan, and Guillaume Rabusseau.
+\newblock {KQ-SVD}: Compressing the {KV} cache with provable guarantees on attention fidelity.
+\newblock \emph{arXiv preprint arXiv:2512.05916}, December 2025.
+
+\bibitem[Liu et~al.(2024)]{liu2024kivi}
+Zirui Liu, Jiayi Yuan, Hongye Jin, Shaochen Zhong, Zhaozhuo Xu, Vladimir Braverman, Beidi Chen, and Xia Hu.
+\newblock {KIVI}: A tuning-free asymmetric 2bit quantization for {KV} cache.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2024.
+
+\bibitem[Liu et~al.(2025)]{liu2025csvdecode}
+Dong Liu, Shu Wang, Yanxuan Yu, Haisheng Wang, and Ben Lengerich.
+\newblock {CSV-Decode}: Certifiable sub-vocabulary decoding for efficient large language model inference.
+\newblock \emph{arXiv preprint arXiv:2511.21702}, November 2025.
+
+\bibitem[Tang et~al.(2024)]{tang2024quest}
+Jiaming Tang, Yilong Zhao, Kan Zhu, Guangxuan Xiao, Baris Kasikci, and Song Han.
+\newblock {Quest}: Query-aware sparsity for efficient long-context {LLM} inference.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2024.
+
+\bibitem[Wei et~al.(2026)]{wei2026witcert}
+Fanzhe Wei, Li Liu, Ziyang Wang, and Chenyu Wang.
+\newblock {WitCert}: Sound runtime risk observability and gating for {KV}-cache quantization.
+\newblock \emph{arXiv preprint arXiv:2607.28699}, July 2026.
+
+\bibitem[Wu and Mendel(2009)]{wu2009enhanced}
+Dongrui Wu and Jerry~M. Mendel.
+\newblock Enhanced {Karnik--Mendel} algorithms.
+\newblock \emph{IEEE Transactions on Fuzzy Systems}, 17(4):923--934, 2009.
+
+\bibitem[Xie and Alanwar(2026)]{xie2026eviction}
+Peng Xie and Amr Alanwar.
+\newblock Error certificates for {KV}-cache eviction via randomized design.
+\newblock \emph{arXiv preprint arXiv:2607.21475}, July 2026.
+
+\end{thebibliography}
+
+\appendix
+
+\section{Worked Low-Dimensional Sanity Checks}
+\label{app:checks}
+
+To provide concrete, hand-verifiable illustrations of \cref{lem:convexity,thm:directional,thm:l2cert,thm:argmax}, we record three exact low-dimensional checks verified numerically in our test suite.
+
+\paragraph{1. Two Tokens (Scalar, $d=1$).}
+Let $a = (1, 1)$, $b = (2, 2)$, $\hat{v} = (0, 1)$. With $e = (0, 0)$, the reachable interval is $\calY = [1/3, 2/3]$, giving exact Chebyshev center $1/2$ and exact radius $E(1/2) = 1/6$. The weight-midpoint certificate \eqref{eq:star} yields $\lambda_{\mathrm{tri}} = (0.5 \cdot 0.5 + 0.5 \cdot 0.5)/(1 + 1) = 0.25 \ge 1/6$ (actual ratio $1.5$, safely within the \eqref{eq:gap} upper bound $\sqrt{\pi/2}\cdot (3/2) \approx 1.88$). With $e = (0.1, 0)$, \cref{thm:directional} yields exact maximum $(0.1 \cdot 1 + 1 \cdot 2)/3 = 0.7000$ and exact minimum $(-0.1 \cdot 2 + 0 \cdot 2 + 1 \cdot 1)/3 = 0.2667$, so the exact Chebyshev center shifts to $0.4833 \neq 0.5$ with radius $0.2167$.
+
+\paragraph{2. Three Tokens (Scalar Tie Structure, $d=1$).}
+Let $\hat{v} = (0, 1, 3)$, $a = (1, 1, 1)$, $b = (2, 2, 3)$, $e = 0$. For the maximum, \cref{thm:directional} gives $\lambda^* = 2$ at $w^* = (1, 1, 3)$ (ratio $10/5 = 2$); raising token 2 from $1$ to $2$ lowers the ratio to $11/6 < 2$, confirming $g_2 = 1 < \lambda^*$. For the minimum, $\lambda_{\min}^* = 1$ at $w = (2, 1, 1)$ (ratio $4/4 = 1$); raising token 2 gives $5/5 = 1$, confirming the predicted tie at $g_2 = \lambda_{\min}^*$.
+
+\paragraph{3. Three Tokens in $\R^2$ (Hexagon Geometry and Argmax).}
+Let $\hat{v}_1 = (0,0)$, $\hat{v}_2 = (1,0)$, $\hat{v}_3 = (0,1)$, $a = (1,1,1)$, $b = (2,2,2)$, $e = 0$. The reachable set $\calY$ is a convex hexagon with vertices $(1/4, 1/2)$, $(1/2, 1/4)$, $(2/5, 2/5)$, $(1/4, 1/4)$, $(1/5, 2/5)$, $(2/5, 1/5)$. Its exact Euclidean Chebyshev center is $(3/8, 3/8)$ with radius $\sqrt{2}/8 \approx 0.1768$. The weight-midpoint output $c = (1/3, 1/3)$ has true worst-case error $E(c) \approx 0.1863$, while \cref{thm:l2cert} certifies $\lambda_{\mathrm{spec}} \approx 0.2704$ and $\lambda_{\mathrm{tri}} \approx 0.3270$, respecting $E(c^*) < E(c) < \lambda_{\mathrm{spec}} < \lambda_{\mathrm{tri}}$. Under linear readout rows $W_1 = (1, 0)$ and $W_2 = (0, 1)$, we have $g = (1, -1)$ and $x = (0, 1, -1)$. Before fetching, \cref{thm:argmax} gives $N_2 = 1 - 2 = -1 \le 0$ (not certified, matching the flipping vertex $(1/4, 1/2)$). Fetching tokens 2 and 3 with revealed exact weights $w_2 = 2, w_3 = 1$ yields $N_2 = 2 - 1 = 1 > 0$, certifying class 1 without ever fetching token 1.
+
+\section{Complete Argmax Receipts and Outward-Rounding Checklist}
+\label{app:tables}
+
+\cref{tab:full_argmax} reports the full partition-free exact argmax certification rates across all 7 fetch budgets, 3 head regimes, and both bit-widths at $n = 4096$, $d = 64$, $V = 256$ (seed \texttt{20261224}, 1,680 checks, 0 violations), alongside the corresponding isotropic $\ell_2$ certification rate at $\tau = 0.05$.
+
+\begin{table}[t]
+\centering
+\caption{Exact argmax certification rate (\cref{thm:argmax}) vs.\ isotropic $\ell_2$ ($\tau=0.05$) certification rate across cold-fetch fractions $|S|/n$ ($n=4096$, $d=64$, $V=256$, 40 queries/cell, \textbf{0 / 1,680 argmax violations}). Also shows the fraction of 255 competitors pruned by \cref{thm:l2cert} at 2\% fetch.}
+\label{tab:full_argmax}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llrrrrrrrr@{}}
+\toprule
+Regime & Config & Pruned@2\% & 0\% & 0.5\% & 1\% & 2\% & 4\% & 8\% & 16\% \\
+\midrule
+Sink-Heavy & K4V4 (Argmax) & 98.5\% & 0.0\% & 17.5\% & 45.0\% & 55.0\% & 80.0\% & 82.5\% & 92.5\% \\
+Sink-Heavy & K4V4 ($\ell_2 \le 0.05$) & -- & 0.0\% & 0.0\% & 40.0\% & 100.0\% & 100.0\% & 100.0\% & 100.0\% \\
+Sink-Heavy & K5V4 (Argmax) & 99.7\% & 0.0\% & 40.0\% & 62.5\% & 87.5\% & 92.5\% & 95.0\% & 100.0\% \\
+Sink-Heavy & K5V4 ($\ell_2 \le 0.05$) & -- & 0.0\% & 90.0\% & 100.0\% & 100.0\% & 100.0\% & 100.0\% & 100.0\% \\
+\midrule
+Retrieval & K4V4 (Argmax) & 89.7\% & 0.0\% & 5.0\% & 17.5\% & 30.0\% & 50.0\% & 62.5\% & 75.0\% \\
+Retrieval & K4V4 ($\ell_2 \le 0.05$) & -- & 0.0\% & 0.0\% & 0.0\% & 22.5\% & 100.0\% & 100.0\% & 100.0\% \\
+Retrieval & K5V4 (Argmax) & 98.5\% & 0.0\% & 22.5\% & 50.0\% & 67.5\% & 77.5\% & 82.5\% & 92.5\% \\
+Retrieval & K5V4 ($\ell_2 \le 0.05$) & -- & 0.0\% & 2.5\% & 100.0\% & 100.0\% & 100.0\% & 100.0\% & 100.0\% \\
+\midrule
+Diffuse & K4V4 (Argmax) & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 5.0\% \\
+Diffuse & K4V4 ($\ell_2 \le 0.05$) & -- & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% \\
+Diffuse & K5V4 (Argmax) & 9.6\% & 0.0\% & 0.0\% & 0.0\% & 2.5\% & 7.5\% & 15.0\% & 30.0\% \\
+Diffuse & K5V4 ($\ell_2 \le 0.05$) & -- & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Outward-Rounding Checklist for Machine-Level Soundness.}
+To convert the real-arithmetic certificates of \cref{thm:directional,thm:l2cert,thm:argmax} into machine-level deterministic guarantees on GPU or CPU hardware, an implementation must enforce outward rounding at every step:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Logit intervals:} Compute $\hat{s}_i$ in FP32/FP64 with directed dot-product error margin $\varepsilon_{\mathrm{dot}}$, and set $L_i^{\mathrm{out}} = \lfloor \hat{s}_i - \gamma_i - \varepsilon_{\mathrm{dot}} \rfloor_{\downarrow}$ and $U_i^{\mathrm{out}} = \lceil \hat{s}_i + \gamma_i + \varepsilon_{\mathrm{dot}} \rceil_{\uparrow}$.
+  \item \textbf{Exponentiated box bounds:} Compute $a_i^{\mathrm{out}} = \lfloor \exp(L_i^{\mathrm{out}} - s_{\mathrm{ref}}) \rfloor_{\downarrow} \cdot (1 - \varepsilon_{\exp})$ and $b_i^{\mathrm{out}} = \lceil \exp(U_i^{\mathrm{out}} - s_{\mathrm{ref}}) \rceil_{\uparrow} \cdot (1 + \varepsilon_{\exp})$, where $\varepsilon_{\exp}$ bounds the transcendental library's maximum relative error ($\le 1\,\mathrm{ulp}$ in FP64).
+  \item \textbf{Value radii, center error, and norms:} Store $e_i$ as an upward-rounded FP16/BF16 upper bound on $\norm{v_i - \hat{v}_i}_2$. In \cref{thm:l2cert}, because the floating-point center $\hat{c} \approx (\sum_i m_i^{\mathrm{out}} \hat{v}_i)/(\sum_i m_i^{\mathrm{out}})$ incurs rounding error, the exact midpoint identity $\sum_i m_i^{\mathrm{out}} (\hat{v}_i - c) = 0$ leaves a nonzero residual $r_c = \sum_i m_i^{\mathrm{out}} (\hat{v}_i - \hat{c})$. Compute an upward-rounded upper bound $\varepsilon_{\mathrm{mid}} \ge \norm{r_c}_2$ (via outward interval summation of $m_i^{\mathrm{out}}(\hat{v}_i - \hat{c})$), round $h_i = \lceil (b_i^{\mathrm{out}} - a_i^{\mathrm{out}})/2 \rceil_{\uparrow}$, $\norm{\hat{v}_i - \hat{c}}_2$, and $N_{\mathrm{tri}}^{\mathrm{out}} = \lceil \varepsilon_{\mathrm{mid}} + \sum_i h_i \norm{\hat{v}_i - \hat{c}}_2 \rceil_{\uparrow}$ upward, and verify $G^{\mathrm{out}}(\lambda) \ge N_{\mathrm{tri}}^{\mathrm{out}}$ using downward-rounded left-hand sums.
+  \item \textbf{Argmax test:} In \cref{thm:argmax}, compute $x_i^{\mathrm{out}} = \lfloor \ip{g}{\hat{v}_i + r} \rfloor_{\downarrow} - \lceil \norm{g}_2 e_i \rceil_{\uparrow}$, evaluate $N_{w'}^{\mathrm{out}} = \sum_i [a_i^{\mathrm{out}} \pos{x_i^{\mathrm{out}}} - b_i^{\mathrm{out}} \negp{x_i^{\mathrm{out}}}]$ with downward rounding, and certify $w$ only if $N_{w'}^{\mathrm{out}} > 0$.
+\end{enumerate}
+
+\end{document}

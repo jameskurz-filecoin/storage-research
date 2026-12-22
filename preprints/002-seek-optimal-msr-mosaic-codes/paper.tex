@@ -1,0 +1,852 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{9pt plus 2pt minus 2pt}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=teal!60!black,
+  urlcolor=blue!55!black,
+  pdftitle={Seek-Optimal Byte-Field MSR and Mosaic Array Codes: Exact Combinatorial Limits, Pure-Kernel Lean 4 Proofs, and Bare-Metal NVMe/GFNI Evaluation},
+  pdfauthor={James Kurz}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Rmin}{\mathcal{R}}
+\newcommand{\codeid}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\us}{\,\mu\mathrm{s}}
+\newcommand{\ms}{\,\mathrm{ms}}
+\newcommand{\KiB}{\,\mathrm{KiB}}
+\newcommand{\MiB}{\,\mathrm{MiB}}
+\newcommand{\GBs}{\,\mathrm{GB/s}}
+
+\title{\textbf{Seek-Optimal Byte-Field MSR and Mosaic Array Codes:\\
+Exact Combinatorial Limits, Pure-Kernel Lean~4 Proofs,\\
+and Bare-Metal NVMe/GFNI Evaluation}}
+
+\author{James Kurz\\
+Filecoin Foundation\\
+\texttt{james@fil.org}}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Optimal-access Minimum-Storage Regenerating (MSR) codes, such as Clay codes, attain the repair bandwidth cut-set bound but scatter helper reads across many non-contiguous disk extents. Prior approaches leave worst-case extents unimproved under reflected Gray ordering (G-Clay), inflate sub-packetization or field size for zero skip cost, or trade repair bytes and escalate to $\F_{2^{16}}$ on wide stripes (LESS). We present a unified combinatorial, formal, and systems framework for seek-optimal byte-field MSR and near-MSR Mosaic array codes. For coordinate-slice MSR codes with $\ell = r^g$, we prove four structural theorems: a universal lower bound $\Rmin(r,g) \ge \lceil(r^g - 1 + g)/(rg)\rceil$ ruling out zero-skip repair for $r,g \ge 2$; a serpentine ordering achieving $\Rmin(r,2) = \lfloor r/2\rfloor + 1$ for all $r \ge 2$; a ternary $\pm 1$ Gray lower bound $\lceil(3^g-1)/(2g)\rceil$ separating $g \in \{3,4,5\}$ with an asymptotic $1.5\times$ gap between bounds; and a directed Eulerian backbone and slack inequality for $r \ge 2g, g \ge 3$ verified on $11/11$ layouts up to $161{,}051$ words, plus a $10$-case small-$r$ atlas ($1.50\times$--$4.76\times$ fewer extents than reflected G-Clay). For fixed-layout MDS array codes, we prove universal one-run Boundary-Arch ($P_{\max}\ge 91$) and two-run ($P_{\max}\ge 78$, conditional $P_{\mathrm{mean}}\ge 77.85$) cut-set obstructions at $[20,16], \alpha=16$ and a parametric $(n,k,\alpha,d)$ converse. Pure-kernel Lean~4 proofs span $4{,}982$ lines and $222$ theorems (zero \texttt{sorry}, zero custom axioms). Six frozen $\F_{256}$ (\texttt{0x11b}) Mosaic codes and a native-GFNI $[12,9], \ell=27$ Clay codec ($220/220$ MDS, $25.43\GBs$ decode) achieve $1.36\times$--$2.45\times$ dual-Gen5 NVMe helper-read gains up to $\mathrm{QD}=32$, $1.29\times$ cold-SSD speedup over LESS on Zen~5, and $1.55\times$--$3.56\times$ on M4~Pro at $[20,16], 64\MiB$.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Large-scale distributed storage clusters rely on Maximum Distance Separable (MDS) erasure codes to sustain durability at low storage overhead. Classical Reed-Solomon (RS) codes over $\F_{256}$ minimize storage overhead at $n/k$, yet reconstructing a single failed chunk requires reading and transferring $k$ full surviving chunks across the cluster. Dimakis et al.~\cite{Dimakis2010} proved that vector MDS codes with sub-packetization $\alpha$ can reduce single-node repair bandwidth to the Minimum-Storage Regenerating (MSR) cut-set bound of $(n-1)\alpha / r$ symbols (where $r = n - k$), a factor of $r$ less per helper than RS. Subsequent algebraic constructions by Ye and Barg~\cite{YeBarg2017}, Butterfly codes~\cite{PamiesJuarez2016}, and Clay (Coupled-Layer) codes~\cite{Vajha2018} brought optimal-access MSR codes into practical byte-field storage engines.
+
+In deployment, however, minimizing total bytes read does not suffice to minimize end-to-end repair latency. All-node optimal-access MSR codes require exponential sub-packetization $\alpha \ge r^{\min(k-1,\lceil (n-1)/r \rceil)}$ (Balaji and Kumar~\cite{BalajiKumar2018,BalajiKumar2022}; the $k-1$ cap matters at $k=2$, as shown by an explicit $[4,2], \alpha=2$ XOR code~\cite{Kurz2026TraceSystems}, while wide-stripe coordinate-slice constructions with $g$ groups operate at $\ell = r^g$). Reading a repair slice of size $\ell/r$ from each helper under a naive lexicographic on-disk layout shatters a single helper read into up to $r^{g-1}$ non-contiguous disk extents (for instance, $9$ runs at $g=3$, $27$ runs at $g=4$, and $64$ runs at $r=4, g=4$). On both nearline HDDs and modern PCIe Gen5 NVMe SSDs under direct I/O (\texttt{O\_DIRECT}), excessive command and seek fragmentation inflates latency and degrades throughput.
+
+Three lines of prior work have attempted to reconcile repair bandwidth with contiguous disk access, each leaving a sharp structural gap:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \emph{Sub-chunk Gray reordering (G-Clay~\cite{Ma2024}):} Reordering Clay sub-chunks with a reflected $r$-ary Gray code lowers \emph{average} disk seeks, yet we show that the tested reflected Gray ordering leaves the \emph{worst-case} helper extent count unimproved ($9$ at $(3,3)$, $27$ at $(3,4)$, $64$ at $(4,4)$, $81$ at $(3,5)$). (While G-Clay's codebase also supports balanced Gray-code choices, even coordinate-balanced $\pm 1$ ternary Gray codes~\cite{FlahiveBose2007,Flahive2008,Mutze2023} obey a lower bound exceeding $\Rmin(3,g)$ at $g \in \{3,4,5\}$ and lying asymptotically $1.5\times$ above the universal averaging lower bound.)
+\item \emph{Zero-skip MDS array codes~\cite{Zhang2024,YuanGe2026}:} Recent algebraic constructions achieve contiguous (one-run, zero-skip) helper reads, but only by enlarging sub-packetization well beyond $r^g$, restricting to specific constant-repair-matrix families, or requiring exponential characteristic-two field sizes that preclude byte-level SIMD instructions.
+\item \emph{Low-subpacketization RS-layered codes (LESS~\cite{Cheng2026}):} LESS achieves strictly one contiguous run per helper with small sub-packetization $\alpha \le r$, yielding strong small-I/O performance. However, LESS trades away substantial repair bytes relative to the MSR floor (for example, $7.00$ shards vs.\ $4.75$ MSR shards on $[20,16]$) and, in its published parameterization at $r = \alpha = 4$, escalates from $\F_{2^8}$ to $\F_{2^{16}}$ once $n > 16$, forcing a fallback from byte-table SIMD kernels to slower 16-bit arithmetic on wide stripes such as $[20,16]$.
+\end{enumerate}
+
+\subsection{Contributions}
+
+This paper resolves both the exact combinatorial limits of contiguous helper access and the practical systems trade-off surface across byte-field MSR and near-MSR Mosaic array codes. Specifically, we make four contributions:
+
+\begin{enumerate}[leftmargin=1.5em,itemsep=3pt]
+\item \textbf{Minimax Extent Theory for Coordinate-Slice MSR Codes (Section~\ref{sec:msr-theory}).} For any optimal-access coordinate-slice MSR geometry with $\ell = r^g$ subpackets, we prove four structural theorems:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+\item \emph{Theorem~\ref{thm:universal-lb} (Universal Lower Bound):} Every permutation $\pi$ of $[r]^g$ satisfies $\Rmin(r,g) \ge \lceil(r^g - 1 + g)/(rg)\rceil$, proving zero-skip ($1$-run) coordinate-slice repair impossible at $\ell = r^g$ for all $r, g \ge 2$.
+\item \emph{Theorem~\ref{thm:g2-serpentine} (Exact Resolution for $g = 2$):} A closed-form two-row serpentine-strip ordering attains $\Rmin(r,2) = \lfloor r/2\rfloor + 1$ for every integer $r \ge 2$.
+\item \emph{Theorem~\ref{thm:ternary-impossibility} (Ternary $\pm 1$ Gray Lower Bound and Separation):} Any $\pm 1$ ternary Gray code on $P_3^{\square g}$ (even coordinate-balanced) incurs at least $\lceil(3^g - 1)/(2g)\rceil$ worst-case runs for all $g \ge 1$. This proves strict separation from $\Rmin(3,g)$ for the established optimal cases $g \in \{3, 4, 5\}$ ($5 > 4$, $10 > 7$, $25 > 17$), showing non-adjacent $0 \leftrightarrow 2$ transitions in $K_3^{\square g}$ mandatory there, and establishes an asymptotic $1.5\times$ gap between the $\pm 1$ Gray floor and the universal averaging lower bound.
+\item \emph{Theorem~\ref{thm:euler-tour} and Proposition~\ref{prop:euler-verified} (Directed Eulerian Backbone, Slack Inequality, and Verified Family for $r \ge 2g, g \ge 3$):} We prove a directed Eulerian backbone with uniform $2r^{g-2}$ slice load and the exact slack inequality $(g-1)g < g(r-1)$ for all $r \ge 2g, g \ge 3$, and verify $11/11$ explicit directed Euler-tour + integral-flow layouts from $(6,3)$ through $(11,5)$ ($161{,}051$ words) in $0.355\,\mathrm{s}$ (stating universal constructive attainment for all $r \ge 2g, g \ge 3$ as an open conjecture).
+\end{itemize}
+In the practical small-$r$ Clay regime $2 \le r < 2g$, we present a $10$-case exact minimax atlas hitting the lower bound in $10/10$ cases, cutting worst-case extents $1.50\times$--$4.76\times$ ($2.00\times$--$4.76\times$ for $\ell \ge 16$) relative to the tested reflected-Gray G-Clay ordering.
+
+\item \textbf{Universal Fixed-Layout Cut-Set Converses for General MDS Array Codes (Section~\ref{sec:converses}).} Dropping all coordinate-slice, Vandermonde, and constant-repair-matrix assumptions, we prove unconditional obstructions for arbitrary linear MDS array codes with fixed per-helper physical layouts:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+\item \emph{Theorem~\ref{thm:boundary-arch} (Boundary-Arch One-Run Obstruction):} Coupling $(W=5, W=6)$ sliding windows yields a pure-integer certificate ruling out $P_{\max} \le 90$ pages ($5.625$ shards) for zero-skip $[20,16], \alpha=16$ MDS codes (forcing $P_{\max} \ge 91$), plus exact rational certificates tightening $13$ general $(n,k,r,\alpha)$ shapes.
+\item \emph{Theorem~\ref{thm:two-run} (Universal $\le 2$-Run Obstruction and Matching-Deletion Mean Bound):} Via consecutive-pair overlap counting and a matching-deletion analysis of the sole exceptional tuple $D=8, u=(6,6,6,6)$, we prove $P_{\max} \ge 78$ unconditionally and $P_{\max} \le 81 \implies P_{\mathrm{mean}} \ge 77.85$ for $\le 2$-run $[20,16], \alpha=16$ codes, extending across $14$ wide-stripe shapes via cyclic two-run windows.
+\item \emph{Theorem~\ref{thm:parametric} (Parametric $(n,k,\alpha,d)$ Fixed-Layout Converse):} We establish unconditional single-node, all-node sum, MSR ratio, and universal pairwise-overlap lower bounds ($2{,}880$ overlaps on $[20,16], \alpha=16$; $840$ on $[14,10], \alpha=16$) for arbitrary bitmask-support codes.
+\end{itemize}
+
+\item \textbf{Frozen Byte-Field Native $\F_{256}$ (\texttt{0x11b}) Constructions and Pure-Kernel Lean~4 Verification (Sections~\ref{sec:constructions}--\ref{sec:lean}).} We exhaustively verify an AVX-512 GFNI-native (\texttt{0x11b}) $[12,9], \ell=27$ Clay MSR code ($220/220$ nine-node submatrices rank $243/243$, $254/254$ valid coupling constants) and freeze six exhaustively MDS-verified native $\F_{256}$ Mosaic near-MSR codes across $[20,16]$, $[14,10]$, and $[20,17]$ (including a $14$-distinct $4$-Cube code with zero full-shard helper reads and half-subpacketization $\alpha=8$ codes). All combinatorial, cut-set, certificate, and witness kernels are formally verified in pure-kernel Lean~4 across $4{,}982$ lines and $222$ theorems with zero \texttt{sorry}, zero custom axioms, and zero \texttt{native\_decide}.
+
+\item \textbf{Multi-Architecture Bare-Metal Evaluation with Measured Crossover Boundaries (Section~\ref{sec:eval}).} On AMD EPYC 4345P (Zen~5 AVX-512 GFNI) with dual KIOXIA CM7-R Gen5 NVMe SSDs (\texttt{O\_DIRECT}), our native \texttt{0x11b} $[12,9], \ell=27$ Clay GFNI decoder reaches $25.43\GBs$ in RAM ($16\KiB$ subpackets), and a standalone helper-side \texttt{O\_DIRECT} queue-depth sweep ($\mathrm{QD}=1\dots 32$) comparing $9$-extent vs.\ $4$-extent helper reads of identical byte volume sustains $1.36\times$--$2.45\times$ aggregate NVMe throughput gains. Against our C/SIMD reimplementation of LESS schedules, frozen $\F_{256}$ Mosaic codes achieve $1.29\times$ speedup on AMD EPYC 9355P cold-SSD \texttt{O\_DIRECT} ($94.76$ vs.\ $121.88\ms$) and $1.55\times$ ($3.56\times$ vs.\ scalar) on Apple M4~Pro ARM NEON ($131.17$ vs.\ $202.88\ms$) at $[20,16], 64\MiB$, plus $0.80$--$0.86\us$ $O(1)$ SHA-256-verified linear vector erasure, while mapping exact small-shard ($\le 1$--$2\MiB$) and $[14,10]$ single-SSD crossover boundaries where LESS's $1$-run schedule wins.
+\end{enumerate}
+
+\subsection{Differentiation from Companion Works}
+
+This manuscript is part of a broader research program on practical high-rate storage codes, and is cleanly distinct from our companion publications. Three companion theoretical papers study multi-region Maximally Recoverable (MR) grid codes: establishing an unbounded characteristic gap for MR grids~\cite{Kurz2026CharGap}, constructing a $94$-cell small-field characteristic-two MR grid atlas~\cite{Kurz2026Char2Atlas}, and characterizing exact bit-level trace-repair bandwidth on a Baer subline~\cite{Kurz2026BaerTrace}. A fourth companion systems manuscript~\cite{Kurz2026TraceSystems} investigates \emph{zero-migration direct-helper trace repair} of already-deployed scalar Reed-Solomon and norm-one codes (where helpers scan full shards locally and transmit compressed bit-level traces over HTTP/WAN, paired with a single balanced $[4]^4 \to 17$ Clay layout benchmarked over WAN HTTP ranged-GETs). By contrast, the present paper addresses \emph{native subpacket-access MSR and near-MSR Mosaic array codes}, establishing minimax extent bounds and exact constructions across key coordinate-slice MSR families, universal one-run and two-run cut-set converses for fixed-layout MDS array codes, six frozen $\F_{256}$ Mosaic constructions beating LESS on wide stripes, $4{,}982$ lines of pure-kernel Lean~4 proofs, and bare-metal NVMe/GFNI/NEON hardware evaluation.
+
+\section{System Model and Preliminaries}
+\label{sec:model}
+
+Let $C$ be a linear $[n, k]$ MDS array code over a finite field $\F_q$ with parity count $r = n - k \ge 2$ and sub-packetization $\alpha \ge 1$. Each of the $n$ storage nodes holds a column vector $c_j \in \F_q^{\alpha}$ ($j \in \{0, \dots, n-1\}$). By the MDS property, any $k$ surviving nodes suffice to recover the entire stripe of $k\alpha$ symbols, or equivalently, the $r\alpha \times n\alpha$ parity-check matrix $H = [H_0 \mid H_1 \mid \dots \mid H_{n-1}]$ has the property that every $r$-subset $F \subseteq \{0,\dots,n-1\}$ yields an invertible $r\alpha \times r\alpha$ block matrix $H_F$.
+
+\subsection{Optimal-Access Coordinate-Slice MSR Geometry}
+
+An MDS array code achieves the Dimakis et al.~\cite{Dimakis2010} MSR cut-set bound for single-node repair from $d = n - 1$ helpers if repairing any failed node $i$ downloads exactly $\beta = \alpha / r$ symbols from each of the $n-1$ surviving helpers (total download $B_{\mathrm{MSR}} = (n-1)\alpha/r$). It is \emph{optimal-access} if each helper reads and transmits exactly $\beta$ uncoded symbols without local linear combination.
+
+By Balaji and Kumar~\cite{BalajiKumar2018,BalajiKumar2022}, all-node optimal-access MSR codes obey the universal sub-packetization lower bound $\alpha \ge r^{\min(k-1,\,\lceil (n-1)/r \rceil)}$; the $k-1$ cap cannot be omitted (for example, $[4,2]$ admits an explicit all-node optimal-access XOR code at $\alpha = 2 < 2^{\lceil 3/2 \rceil} = 4$~\cite{Kurz2026TraceSystems}). Distinct from that universal bound across arbitrary $k$, standard coordinate-slice MSR constructions (such as Ye--Barg~\cite{YeBarg2017} and Clay~\cite{Vajha2018}) organize $g$ coupled coordinate groups (covering $g \cdot r$ nodes with all-node optimal access, or $k = g \cdot r$ systematic nodes) at sub-packetization $\ell = r^g$. Indexing the $\ell$ subpackets stored on each node by $g$-tuples $x = (x_0, \dots, x_{g-1}) \in [r]^g$ where $[r] = \{0, \dots, r-1\}$, node $(i, a)$ (group $i \in [g]$, position $a \in [r]$) is repaired by reading the \emph{coordinate slice}
+\begin{equation}
+  R_{i, a} \;=\; \{ x \in [r]^g : x_i = a \}, \qquad |R_{i,a}| = r^{g-1} = \ell / r,
+\end{equation}
+from every surviving helper node.
+
+\begin{definition}[Contiguous Runs and Minimax Extent Count]
+Let $\pi = (\pi(0), \pi(1), \dots, \pi(\ell-1))$ be a bijection (physical on-disk ordering) from $\{0, \dots, \ell-1\}$ onto $[r]^g$. For any subset $S \subseteq [r]^g$, the \emph{contiguous extent (run) count} $\rho_\pi(S)$ is the number of maximal contiguous index intervals in $\{t \in \{0,\dots,\ell-1\} : \pi(t) \in S\}$:
+\begin{equation}
+  \rho_\pi(S) \;=\; \mathbf{1}[\pi(0) \in S] \;+\; \sum_{t=1}^{\ell-1} \mathbf{1}[\pi(t-1) \notin S \;\wedge\; \pi(t) \in S].
+\end{equation}
+The \emph{minimax slice extent count} for parameters $(r, g)$ is
+\begin{equation}
+  \Rmin(r, g) \;=\; \min_{\pi} \max_{i \in [g],\, a \in [r]} \rho_\pi(R_{i, a}).
+\end{equation}
+\end{definition}
+
+When repairing a failed node in group $i$, position $a$, each of the $n-1$ helper nodes executes $\rho_\pi(R_{i,a})$ sequential \texttt{pread} / NVMe read commands (or disk seeks) to fetch $R_{i,a}$. Thus $\Rmin(r, g)$ directly governs worst-case per-helper I/O fragmentation across all single-node failures.
+
+\subsection{General Fixed-Layout Uncoded-Access MDS Array Codes}
+
+To analyze codes below exponential sub-packetization $\ell = r^g$ (such as $\alpha = 8$ or $\alpha = 16$ at $n=20, r=4$, where $r^{\lceil n/r \rceil} = 4^5 = 1{,}024$), we adopt the general fixed-layout uncoded-access model.
+
+\begin{definition}[Fixed-Layout Uncoded-Access MDS Array Code]
+A linear $[n, k]$ MDS array code with sub-packetization $\alpha$ operates under a \emph{fixed immutable per-helper layout} if each helper $j \in [n]$ stores its $\alpha$ symbols in a fixed linear order $\{0, \dots, \alpha-1\}$ independent of which node $i \neq j$ fails. To repair failed node $i$, there exists a full-rank repair matrix $R_i \in \F_q^{\alpha \times r\alpha}$ such that $R_i H_i \in \F_q^{\alpha \times \alpha}$ is invertible and the physical read support on helper $j \neq i$ is the column support
+\begin{equation}
+  S_{ij} \;=\; \{ c \in \{0, \dots, \alpha-1\} : (R_i H_j)_{:, c} \neq 0 \},
+\end{equation}
+of cardinality $s_{ij} = |S_{ij}|$. The total symbols read to repair node $i$ is $P_i = \sum_{j \neq i} s_{ij}$, with worst-case $P_{\max} = \max_i P_i$, sum $T = \sum_{i=0}^{n-1} P_i$, and mean $P_{\mathrm{mean}} = T / n$.
+\end{definition}
+
+Let $V_i = \mathrm{rowspace}(R_i) \subseteq \F_q^{r\alpha}$ denote the $\alpha$-dimensional dual repair space of node $i$, and for distinct nodes $i \neq k$ define $D_{ik} = \dim(V_i \cap V_k) \in \{0, \dots, \alpha\}$. Writing $o_{ik,j} = |S_{ij} \cap S_{kj}|$ and $u_{ik,j} = |S_{ij} \cup S_{kj}|$ for any common helper $j \notin \{i, k\}$, standard MDS block invertibility yields four cut-set rank inequalities for every $r$-subset $Q$ of helpers:
+\begin{align}
+  \sum_{j \in Q} s_{ij} &\ge \alpha \quad (i \notin Q), \label{eq:mds-single}\\
+  \sum_{j \in Q} o_{ik,j} &\ge D_{ik} \quad (i,k \notin Q,\; |Q|=r), \label{eq:mds-pair-cap}\\
+  \sum_{j \in Q} u_{ik,j} &\ge 2\alpha - D_{ik} \quad (i,k \notin Q,\; |Q|=r), \label{eq:mds-pair-cup}\\
+  D_{ik} &\le \min(s_{ik},\, s_{ki}) \quad (i \neq k). \label{eq:mds-pair-self}
+\end{align}
+Inequality~\eqref{eq:mds-pair-self} follows directly from repair invertibility: because $\mathrm{rank}(R_k H_k) = \alpha$ and $\dim(V_k) = \alpha$, the linear map $v \mapsto v H_k$ is injective on $V_k$ and hence injective on $V_i \cap V_k \subseteq V_k$; since every vector in $V_i H_k$ is supported solely on the column support $S_{ik}$, we have $D_{ik} = \dim(V_i \cap V_k) = \dim((V_i \cap V_k) H_k) \le |S_{ik}| = s_{ik}$, and symmetrically $D_{ik} \le s_{ki}$ via $v \mapsto v H_i$. Notice that these four inequalities~\eqref{eq:mds-single}--\eqref{eq:mds-pair-self} (matching the four cut-set axioms of \texttt{MDSCutSetCode} in Section~\ref{sec:lean}) hold for \emph{every} linear MDS array code over \emph{any} finite field, with no restriction to Vandermonde parity checks or constant repair matrices.
+
+\begin{remark}[Run Count vs.\ Skip Cost]
+We distinguish two related but non-identical I/O metrics. The \emph{run count} $\rho(S_{ij})$ counts contiguous intervals of accessed indices on helper $j$, directly modeling physical NVMe command count and HDD seek count. By contrast, \emph{skip cost}~\cite{Zhang2024,YuanGe2026} measures the number of unread symbols skipped between the first and last accessed symbol. A one-run (zero-skip) support has both $\rho(S_{ij}) = 1$ and skip cost $0$; however, a two-run support can have small run count ($\rho = 2$) while spanning a wide gap. Our converses in Section~\ref{sec:converses} bound run counts directly ($\le 1$ or $\le 2$ runs/helper) and never conflate the two metrics.
+\end{remark}
+
+\section{Exact Minimax Extent Theory for Optimal-Access MSR Codes}
+\label{sec:msr-theory}
+
+We now establish minimax extent bounds and explicit optimal constructions for $\Rmin(r, g)$ across key coordinate-slice parameter regimes. Throughout this section, every ordering $\pi$ is a bijection on $[r]^g$ of length $\ell = r^g$.
+
+\subsection{Universal Lower Bound and Impossibility of Zero-Skip MSR Repair}
+
+\begin{theorem}[Universal Minimax Extent Lower Bound]
+\label{thm:universal-lb}
+For all integers $r \ge 1$ and $g \ge 1$, every bijection $\pi$ of $[r]^g$ satisfies
+\begin{equation}
+  \sum_{i=0}^{g-1} \sum_{a=0}^{r-1} \rho_\pi(R_{i, a}) \;\ge\; g + (r^g - 1),
+  \qquad\text{and hence}\qquad
+  \Rmin(r, g) \;\ge\; \left\lceil \frac{r^g - 1 + g}{r g} \right\rceil.
+\end{equation}
+Equality in the sum bound holds if and only if $\pi$ is a Hamiltonian path in the Hamming graph $K_r^{\square g}$ (i.e., consecutive words differ in exactly one coordinate).
+\end{theorem}
+
+\begin{proof}
+Fix any coordinate $i \in [g]$. At step $t = 0$, the initial word $\pi(0)$ contributes $+1$ to $\rho_\pi(R_{i, a})$ for the unique value $a = \pi(0)_i$, and $0$ for all other $a \in [r]$. At each transition $t \in \{1, \dots, r^g - 1\}$, if $\pi(t-1)_i = \pi(t)_i$, no slice in coordinate $i$ starts a new run; if $\pi(t-1)_i \neq \pi(t)_i$, exactly one slice, namely $R_{i, \pi(t)_i}$, starts a new run. Summing over $a \in [r]$ yields the exact identity
+\begin{equation}
+  \sum_{a=0}^{r-1} \rho_\pi(R_{i, a}) \;=\; 1 + \mathrm{trans}_i(\pi),
+\end{equation}
+where $\mathrm{trans}_i(\pi) = |\{t \in \{1,\dots,r^g-1\} : \pi(t-1)_i \neq \pi(t)_i\}|$. Summing over all $g$ coordinates gives
+\begin{equation}
+  \sum_{i=0}^{g-1} \sum_{a=0}^{r-1} \rho_\pi(R_{i, a}) \;=\; g + \sum_{t=1}^{r^g-1} d_H(\pi(t-1), \pi(t)),
+\end{equation}
+where $d_H$ is Hamming distance. Because $\pi$ is a bijection, $\pi(t-1) \neq \pi(t)$ for every $t \ge 1$, so $d_H(\pi(t-1), \pi(t)) \ge 1$ at all $r^g - 1$ steps. Thus the total run sum is at least $g + (r^g - 1)$ across $rg$ coordinate slices, and averaging gives $\max_{i,a} \rho_\pi(R_{i,a}) \ge \lceil (r^g - 1 + g)/(rg) \rceil$.
+\end{proof}
+
+\begin{corollary}[Impossibility of Zero-Skip Coordinate-Slice Repair at $\ell = r^g$]
+For all integers $r \ge 2$ and $g \ge 2$, $\Rmin(r, g) \ge 2$. Specifically, $(r^g - 1 + g) > rg$ whenever $r, g \ge 2$, so zero-skip ($1$-run) coordinate-slice repair is mathematically impossible at sub-packetization $\ell = r^g$.
+\end{corollary}
+
+\begin{proof}
+Rewrite the surplus as $(r^g - 1 + g) - rg = r(r^{g-1} - g) + (g - 1)$. For $g = 2$ and $r \ge 2$, this equals $r^2 - 2r + 1 = (r-1)^2 \ge 1$. For $g \ge 3$ and $r \ge 2$, $r^{g-1} \ge 2^{g-1} \ge g + 1 > g$ by induction on $g$, so the surplus is strictly positive in all cases.
+\end{proof}
+
+\subsection{Exact Closed-Form Resolution for All \texorpdfstring{$g = 2$}{g = 2}}
+
+When $g = 2$ (covering all $2r$-node optimal-access Clay codes, such as $[6,3]$, $[8,4]$, $[10,5]$ with $\ell = r^2$), Theorem~\ref{thm:universal-lb} gives $\Rmin(r, 2) \ge \lceil (r^2 + 1)/(2r) \rceil = \lfloor r/2 \rfloor + 1$. We prove that a closed-form \emph{Two-Row Serpentine-Strip} ordering attains this lower bound for every integer $r \ge 2$.
+
+\begin{theorem}[Infinite-Family Exact Resolution at $g = 2$]
+\label{thm:g2-serpentine}
+For every integer $r \ge 2$,
+\begin{equation}
+  \Rmin(r, 2) \;=\; \left\lfloor \frac{r}{2} \right\rfloor + 1.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Define a vertical $2$-row serpentine block $\mathrm{snake}_2(r_0, r_1)$ over distinct rows $r_0, r_1 \in [r]$ and columns $c = 0, 1, \dots, r-1$ by alternating vertical traversal direction on successive columns:
+\begin{equation}
+  (r_0, 0),\, (r_1, 0),\, (r_1, 1),\, (r_0, 1),\, (r_0, 2),\, (r_1, 2),\, \dots
+\end{equation}
+Observe two exact run properties of $\mathrm{snake}_2(r_0, r_1)$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item \emph{Column runs:} Each column $c \in [r]$ appears in two immediately adjacent positions $(r_0, c), (r_1, c)$ (or reversed) and nowhere else in the strip, contributing at most $1$ contiguous run per column.
+\item \emph{Row runs:} On consecutive columns $c, c+1$, the horizontal step stays on the same row ($r_1 \to r_1$ or $r_0 \to r_0$), merging adjacent occurrences into a single run of length $2$. By induction on the column count $L$, row $r_0$ incurs at most $\lfloor (L+2)/2 \rfloor$ runs and row $r_1$ incurs at most $\lfloor (L+1)/2 \rfloor$ runs; for $L = r$, both rows incur at most $\lfloor r/2 \rfloor + 1$ runs.
+\end{enumerate}
+Now construct $\pi_r$ on $[r]^2$ by parity of $r$:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+\item \emph{Even $r = 2m$:} Concatenate $m$ disjoint strips $\mathrm{snake}_2(2j, 2j+1)$ for $j = 0, \dots, m-1$. Every row appears in exactly one strip, giving $\le \lfloor r/2 \rfloor + 1 = m + 1$ runs. Every column appears in $m$ strips ($1$ run each), giving $\le m < m + 1$ runs.
+\item \emph{Odd $r = 2m + 1$:} Prepend the horizontal top row $(0,0), (0,1), \dots, (0, r-1)$ ($1$ run for row $0$, $1$ run for each column), followed by $m$ disjoint strips $\mathrm{snake}_2(2j+1, 2j+2)$ for $j = 0, \dots, m-1$. Row $0$ has $1$ run; every other row lies in one strip and has $\le \lfloor r/2 \rfloor + 1 = m + 1$ runs; every column has $1 + m = m + 1 = \lfloor r/2 \rfloor + 1$ runs.
+\end{itemize}
+In both cases $\pi_r$ is a bijection on $[r]^2$ whose worst-case slice run count matches Theorem~\ref{thm:universal-lb} identically.
+\end{proof}
+
+\subsection{Ternary \texorpdfstring{$\pm 1$}{+-1} Gray Lower Bound and \texorpdfstring{$1.5\times$}{1.5x} Asymptotic Separation}
+
+A natural systems approach to minimizing disk seeks in Clay codes is to adopt a combinatorial Gray code on $[r]^g$. G-Clay~\cite{Ma2024} evaluates reflected $r$-ary Gray ordering (while its codebase also supports balanced Gray-code options); combinatorial theory provides \emph{coordinate-balanced} cyclic $R$-ary Gray codes (Bhat and Savage~\cite{BhatSavage1996}, Flahive and Bose~\cite{FlahiveBose2007}, Flahive~\cite{Flahive2008}, surveyed by M\"utze~\cite{Mutze2023}) that equalize $\mathrm{trans}_i(\pi)$ across coordinates $i \in [g]$. We prove that for ternary codes ($r = 3$, covering $[12,9]$ and $[15,12]$ Clay codes), \emph{every} $\pm 1$ Gray code on the grid graph $P_3^{\square g}$ satisfies a lower bound strictly above $\Rmin(3, g)$ for the established optimal cases $g \in \{3, 4, 5\}$ and asymptotically $1.5\times$ above Theorem~\ref{thm:universal-lb}'s universal averaging lower bound.
+
+\begin{theorem}[Ternary $\pm 1$ Gray Lower Bound and Exact Separation for $g \in \{3, 4, 5\}$]
+\label{thm:ternary-impossibility}
+Let $\pi$ be any bijection of $\{0, 1, 2\}^g$ ($g \ge 1$) using only $\pm 1$ transitions in every coordinate (i.e., whenever $\pi(t-1)_i \neq \pi(t)_i$, either $\pi(t-1)_i = 1$ or $\pi(t)_i = 1$; no direct $0 \leftrightarrow 2$ jumps). Then
+\begin{equation}
+  \max_{i \in [g]} \rho_\pi(R_{i, 1}) \;\ge\; \left\lceil \frac{3^g - 1}{2 g} \right\rceil.
+\end{equation}
+In particular, for the established exact optimal cases $g \in \{3, 4, 5\}$ (Table~\ref{tab:atlas}), no $\pm 1$ ternary Gray code (even if perfectly coordinate-balanced) can attain $\Rmin(3, g)$: at $g = 3$, $5 > 4 = \Rmin(3,3)$; at $g = 4$, $10 > 7 = \Rmin(3,4)$; and at $g = 5$, $25 > 17 = \Rmin(3,5)$. For general $g \ge 3$, the ratio between the $\pm 1$ Gray lower bound $\lceil(3^g - 1)/(2g)\rceil$ and Theorem~\ref{thm:universal-lb}'s universal averaging lower bound $\lceil(3^g - 1 + g)/(3g)\rceil$ converges asymptotically to $3/2 = 1.5\times$.
+\end{theorem}
+
+\begin{proof}
+Fix any coordinate $i \in [g]$. Under the $\pm 1$ constraint, every change in coordinate $i$ either enters symbol $1$ (from $0$ or $2$) or leaves symbol $1$ (to $0$ or $2$). Each contiguous run of symbol $1$ in coordinate $i$ can be entered at most once and exited at most once, so it accounts for at most $2$ transitions in coordinate $i$:
+\begin{equation}
+  \mathrm{trans}_i(\pi) \;\le\; 2\,\rho_\pi(R_{i, 1}).
+\end{equation}
+More precisely, by induction on the suffix of $\pi$, $\mathrm{trans}_i(\pi) \le 2\,\mathrm{starts}_{i,1}(\pi) + \mathbf{1}[\pi(0)_i = 1] \le 2\,\rho_\pi(R_{i,1})$. Summing over all $g$ coordinates and applying $d_H(\pi(t-1),\pi(t)) \ge 1$ at all $3^g - 1$ steps yields
+\begin{equation}
+  3^g - 1 \;\le\; \sum_{i=0}^{g-1} \mathrm{trans}_i(\pi) \;\le\; 2 \sum_{i=0}^{g-1} \rho_\pi(R_{i, 1}) \;\le\; 2 g \max_{i \in [g]} \rho_\pi(R_{i, 1}).
+\end{equation}
+Dividing by $2g$ and taking ceilings yields the lower bound. Combining this bound with our verified optimal $K_3^{\square g}$ orderings at $g = 3, 4, 5$ (Section~\ref{sec:msr-theory}, Table~\ref{tab:atlas}) establishes strict separation for $g \in \{3, 4, 5\}$, while the ratio of the $\pm 1$ lower bound $(3^g - 1)/(2g)$ to Theorem~\ref{thm:universal-lb}'s averaging lower bound $(3^g - 1 + g)/(3g)$ approaches $3/2 = 1.5\times$ as $g \to \infty$.
+\end{proof}
+
+Theorem~\ref{thm:ternary-impossibility} exposes the exact geometric obstruction behind reflected and balanced $\pm 1$ ternary Gray codes: coordinate balancing equalizes transitions across dimensions $i \in [g]$, but leaves the middle symbol $a = 1$ overloaded by $50\%$. Attaining $\Rmin(3, g)$ at $g \in \{3, 4, 5\}$ requires direct $0 \leftrightarrow 2$ transitions in the complete-product Hamming graph $K_3^{\square g}$ (determining whether $\Rmin(3, g)$ equals the averaging lower bound for $g \ge 6$, beginning with $(3, 6)$, remains open).
+
+\subsection{Directed Eulerian Backbone, Slack Inequality, and Verified Family for \texorpdfstring{$r \ge 2g, g \ge 3$}{r >= 2g, g >= 3}}
+
+For higher dimensions $g \ge 3$ with $r \ge 2g$, we construct a directed Eulerian backbone on coordinate lines, prove its exact Lean-checked slack inequality for all $r \ge 2g, g \ge 3$, and verify explicit capacitated integral-flow layouts across $11/11$ parameter pairs up to $161{,}051$ words.
+
+\begin{theorem}[Directed Eulerian Backbone and Slack Inequality for $r \ge 2g, g \ge 3$]
+\label{thm:euler-tour}
+For all integers $g \ge 3$ and $r \ge 2g$, let $\mathcal{G}$ be the directed multigraph on the $g \cdot r^{g-1}$ axis-aligned coordinate lines $L(x, d)$ (obtained by deleting coordinate $d \in [g]$ from $x \in [r]^g$) with residue coloring $c(x) = \sum_{i=0}^{g-1} x_i \bmod r$. Assigning each word $x$ of color $2i$ ($i \in [g]$) the directed edge $L(x, i) \to L(x, (i+1)\bmod g)$ and each word of color $2i+1$ the reverse edge $L(x, (i+1)\bmod g) \to L(x, i)$ produces a weakly connected directed Eulerian backbone in which:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item Every coordinate line has exact in-degree $2$ and exact out-degree $2$, and every slice $(i, a) \in [g] \times [r]$ receives identically $2 r^{g-2}$ cyclic backbone entries.
+\item Assigning each of the $(r - 2g) r^{g-1}$ residual words ($c(x) \ge 2g$) to a chosen direction $d(x) \in [g]$ as a self-loop $L(x, d(x)) \to L(x, d(x))$ preserves Eulerianity and weak connectivity; cutting an Euler tour immediately before word $0 = (0,\dots,0)$ produces a Hamiltonian path in $K_r^{\square g}$ with $\max_{i,a} \rho_\pi(R_{i,a}) \le M := \lceil (r^g - 1 + g)/(rg) \rceil$ if and only if each slice $s$ receives at most $C_s = M - \mathbf{1}[s \in \mathcal{C}] - 2 r^{g-2}$ residual loops, where $\mathcal{C} = \{(i, 0) : i = 1, \dots, g-1\}$.
+\item The slack inequality
+\begin{equation}
+  (g - 1) g \;<\; g (r - 1) \qquad\Longleftrightarrow\qquad \frac{g - 1}{g(r - 1)} \;<\; \frac{1}{g}
+\end{equation}
+holds strictly for all $r \ge 2g, g \ge 3$ (formally verified in Lean~4 as \texttt{euler\_tour\_slack\_inequality}).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Since $r \ge 2g$, the $2g$ colors $\{0, \dots, 2g-1\}$ are pairwise distinct. Fix any coordinate line $L$ in direction $i$ (fixing all $g-1$ coordinates outside $i$). For any fixed color $c \in [r]$, there is a unique choice of $x_i \in [r]$ solving $\sum_j x_j \equiv c \pmod{r}$. Thus $L$ has exact in-degree $2$ (one incoming edge of color $2(i-1)\bmod 2g$ from direction $i-1$ and one of color $2i+1$ from direction $i^+ = (i+1)\bmod g$) and exact out-degree $2$ (one outgoing edge of color $2i$ to direction $i^+$ and one of color $2(i-1)+1$ to direction $i-1$). Weak connectivity holds because traversing color $2i$ followed by color $2i+1$ shifts coordinate $i$ by $-1$ and coordinate $i^+$ by $+1$ while fixing all other coordinates; iterating across adjacent coordinate pairs generates the entire connected line space across all $g$ directions. Entering word $x$ via line $L(x, d_{\mathrm{in}})$ contributes $+1$ cyclic run to slice $(d_{\mathrm{in}}, x_{d_{\mathrm{in}}})$. For every slice $(i, a)$, backbone entries arise strictly from words with $x_i = a$ and $c(x) \in \{2i,\, 2(i-1)\bmod 2g + 1\}$; fixing $x_i$ and $c(x)$ leaves $g-2$ free coordinates, giving identically $2 r^{g-2}$ cyclic entries per slice. Adding directed self-loops $L(x, d(x)) \to L(x, d(x))$ on residual words preserves $\mathrm{in\text{-}deg} = \mathrm{out\text{-}deg}$ and connectivity while adding $+1$ cyclic run strictly to $(d(x), x_{d(x)})$. Cutting any resulting directed Euler tour immediately before word $0$ (color $0$, edge $L(0,0) \to L(0,1)$) turns word $0$ into the initial vertex of a linear Hamiltonian path in $K_r^{\square g}$, initiating an extra run solely in the $g - 1$ slices $\mathcal{C} = \{(i, 0) : i = 1, \dots, g-1\}$, establishing the exact capacity condition $C_s = M - \mathbf{1}[s \in \mathcal{C}] - 2 r^{g-2}$. Finally, $r \ge 2g$ and $g \ge 3$ imply $g - 1 < r - 1$, and multiplying by $g > 0$ proves $(g - 1)g < g(r - 1)$.
+\end{proof}
+
+\begin{proposition}[Verified Directed Euler-Tour Family for $(6,3)$ through $(11,5)$]
+\label{prop:euler-verified}
+Solving the bipartite residual-loop capacity assignment of Theorem~\ref{thm:euler-tour} via greedy-plus-augmenting-path integral flow and extracting a directed Euler tour via Hierholzer's algorithm yields explicit Hamiltonian paths in $K_r^{\square g}$ attaining $\Rmin(r,g) = \lceil(r^g - 1 + g)/(rg)\rceil$ across all $11/11$ tested parameter pairs from $(6,3)$ through $(11,5)$ (up to $\ell = 161{,}051$ words; Table~\ref{tab:euler-verified}), each verified in Python for exact bijection, Hamming-$1$ adjacency, and exact bound attainment in at most $0.355\,\mathrm{s}$ on a single CPU core.
+\end{proposition}
+
+\begin{remark}[Open Conjecture for Universal $r \ge 2g$ Attainment]
+While Theorem~\ref{thm:euler-tour}'s uniform $2r^{g-2}$ backbone and slack inequality $(g-1)g < g(r-1)$ explain why capacitated residual-loop flow succeeds across all $11/11$ instances of Proposition~\ref{prop:euler-verified}, we do not claim a general proof that the bipartite residual capacity system $(C_s)$ is feasible for every $(r, g)$ with $r \ge 2g, g \ge 3$ (especially near tight integral rounding boundaries such as $(11,4)$ where $M = 333$ and $r^{g-1}/g = 332.75$). Proving universal constructive attainment of $\Rmin(r,g) = \lceil(r^g - 1 + g)/(rg)\rceil$ for all $r \ge 2g, g \ge 3$ remains an open conjecture.
+\end{remark}
+
+\begin{table}[t]
+\centering
+\caption{Independent verification of Proposition~\ref{prop:euler-verified} (Theorem~\ref{thm:euler-tour} directed Euler-tour backbone + integral flow) across all $11/11$ tested layouts for $r \ge 2g, g \ge 3$, up to $\ell = 161{,}051$ words. Every layout achieves exact bijection, Hamming-$1$ adjacency, and $\max \rho_\pi = \lceil(r^g - 1 + g)/(rg)\rceil$.}
+\label{tab:euler-verified}
+\footnotesize
+\begin{tabular}{@{}cccccccr@{}}
+\toprule
+$(r, g)$ & Words $\ell = r^g$ & Exact LB $M$ & Achieved $\max \rho$ & $\sum \rho$ & Naive / G-Clay & Gain vs.\ G-Clay & Runtime (s) \\
+\midrule
+$(6, 3)$  & $216$     & $13$    & $13$    & $218$     & $36$     & $2.77\times$ & $<0.001$ \\
+$(7, 3)$  & $343$     & $17$    & $17$    & $345$     & $49$     & $2.88\times$ & $<0.001$ \\
+$(8, 3)$  & $512$     & $22$    & $22$    & $514$     & $64$     & $2.91\times$ & $0.001$ \\
+$(9, 3)$  & $729$     & $28$    & $28$    & $731$     & $81$     & $2.89\times$ & $0.001$ \\
+$(10, 3)$ & $1{,}000$ & $34$    & $34$    & $1{,}002$ & $100$    & $2.94\times$ & $0.001$ \\
+$(8, 4)$  & $4{,}096$ & $129$   & $129$   & $4{,}099$ & $512$    & $3.97\times$ & $0.006$ \\
+$(9, 4)$  & $6{,}561$ & $183$   & $183$   & $6{,}564$ & $729$    & $3.98\times$ & $0.009$ \\
+$(10, 4)$ & $10{,}000$& $251$   & $251$   & $10{,}003$& $1{,}000$& $3.98\times$ & $0.015$ \\
+$(11, 4)$ & $14{,}641$& $333$   & $333$   & $14{,}644$& $1{,}331$& $4.00\times$ & $0.022$ \\
+$(10, 5)$ & $100{,}000$& $2{,}001$& $2{,}001$& $100{,}004$& $10{,}000$& $5.00\times$ & $0.170$ \\
+$(11, 5)$ & $161{,}051$& $2{,}929$& $2{,}929$& $161{,}055$& $14{,}641$& $5.00\times$ & $0.355$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Exact Small-\texorpdfstring{$r$}{r} Minimax Atlas (\texorpdfstring{$2 \le r < 2g$}{2 <= r < 2g})}
+
+Practical production Clay codes overwhelmingly operate in the small-$r$ regime $2 \le r < 2g$ (e.g., $r = 3$ for $[12,9]$ and $[15,12]$, $r = 4$ for $[16,12]$). Using multi-threaded OpenMP Warnsdorff-guided Hamiltonian path search with slice-load balancing on $K_r^{\square g}$, we resolved ten practical small-$r$ regimes exactly to Theorem~\ref{thm:universal-lb}'s lower bound. Table~\ref{tab:atlas} compiles the verified minimax atlas across the solved $g=2$ family, the $10$ exact small-$r$ cases, and the $11$ verified $r \ge 2g$ layouts (comparing against the tested reflected-Gray G-Clay ordering).
+
+\begin{table}[t]
+\centering
+\caption{Verified minimax extent atlas $\Rmin(r, g)$ across solved $g=2$, small-$r$ ($2 \le r < 2g$), and verified $r \ge 2g$ parameter pairs. Every listed entry hits Theorem~\ref{thm:universal-lb}'s lower bound; G-Clay column reports the tested reflected-Gray ordering (gains range $1.50\times$--$4.76\times$ across the $10$ small-$r$ cases, and $2.00\times$--$4.76\times$ for $\ell \ge 16$). Witnesses up to $\ell = 125$ are zero-axiom kernel-certified via Lean~4 \texttt{decide}.}
+\label{tab:atlas}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrrl@{}}
+\toprule
+Regime & $(r, g)$ & $\ell = r^g$ & Exact LB & Naive & G-Clay (Refl.) & $\pm 1$ LB & Achieved $\Rmin$ & Gain vs.\ Refl.\ G-Clay \\
+\midrule
+Infinite $g=2$   & $(r, 2)\ \forall r \ge 2$ & $r^2$ & $\lfloor r/2\rfloor+1$ & $r$ & $r$ & -- & $\lfloor r/2\rfloor+1$ & $\to 2.00\times$ \\
+Binary ($r=2$)   & $(2, 3)$ & $8$   & $2$  & $4$  & $3$  & -- & $\mathbf{2}$ & $1.50\times$ \\
+Binary ($r=2$)   & $(2, 4)$ & $16$  & $3$  & $8$  & $6$  & -- & $\mathbf{3}$ & $2.00\times$ \\
+Binary ($r=2$)   & $(2, 5)$ & $32$  & $4$  & $16$ & $11$ & -- & $\mathbf{4}$ & $2.75\times$ \\
+Binary ($r=2$)   & $(2, 6)$ & $64$  & $6$  & $32$ & $22$ & -- & $\mathbf{6}$ & $3.67\times$ \\
+Clay $[12,9]$ Sys& $(3, 3)$ & $27$  & $4$  & $9$  & $9$  & $\ge 5$ & $\mathbf{4}$ ($7{\times}3{+}2{\times}4$) & $\mathbf{2.25\times}$ \\
+Clay $[12,9]$ All& $(3, 4)$ & $81$  & $7$  & $27$ & $27$ & $\ge 10$& $\mathbf{7}$ ($[7]{\times}12$) & $\mathbf{3.86\times}$ \\
+Clay $[15,12]$ All&$(3, 5)$ & $243$ & $17$ & $81$ & $81$ & $\ge 25$& $\mathbf{17}$ & $\mathbf{4.76\times}$ \\
+Clay $[16,12]$ Sys&$(4, 3)$ & $64$  & $6$  & $16$ & $16$ & -- & $\mathbf{6}$ & $\mathbf{2.67\times}$ \\
+Clay $[16,12]$ All&$(4, 4)$ & $256$ & $17$ & $64$ & $64$ & -- & $\mathbf{17}$ & $\mathbf{3.76\times}$ \\
+Clay $r=5$ Sys   & $(5, 3)$ & $125$ & $9$  & $25$ & $25$ & -- & $\mathbf{9}$ & $\mathbf{2.78\times}$ \\
+Verified $r \ge 2g$&$(6,3)\text{--}(11,5)$ & $216\text{--}161{,}051$ & $13\text{--}2{,}929$ & $36\text{--}14{,}641$ & $36\text{--}14{,}641$ & -- & $\mathbf{13\text{--}2{,}929}$ & $\mathbf{2.77\times\text{--}5.00\times}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Two concrete ternary witnesses merit explicit display for implementers:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+\item \emph{Super-Balanced $(3,3)$ ($\ell = 27$, $[12,9]$ systematic Clay):} The permutation
+\[
+  \pi_{3,3}^{\mathrm{SB}} = (24,18,0,9,12,14,13,10,11,20,19,1,4,3,6,15,16,7,25,22,21,23,26,17,8,2,5)
+\]
+attains minimum-variance slice run profile $[4,3,3,3,4,3,3,3,3]$ ($\sum \rho = 29$, $\max \rho = 4$ vs.\ $9$ for both lexicographic and reflected Gray G-Clay, whose profile is $[1,1,1,2,3,2,5,9,5]$).
+\item \emph{Perfectly Uniform $(3,4)$ ($\ell = 81$, $[12,9]$ all-node Clay):} Our kernel-verified $81$-word ordering attains the exact uniform profile $[7,7,7,7,7,7,7,7,7,7,7,7]$ ($\sum \rho = 84$, $3.86\times$ fewer worst-case extents than G-Clay's $27$, and strictly below the $\pm 1$ Gray floor of $10$).
+\end{itemize}
+Figure~\ref{fig:frontier}(a) visualizes the minimax extent frontier alongside Naive Clay, G-Clay, and the Theorem~\ref{thm:ternary-impossibility} $\pm 1$ ternary lower bound.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig1_msr_mosaic_frontier.pdf}
+  \caption{(a) Optimal-access MSR minimax extent atlas $\Rmin(r,g)$ across practical Clay geometries compared against Naive lexicographic Clay, G-Clay (reflected Gray), and the unconditional $\pm 1$ ternary Gray lower bound (Theorem~\ref{thm:ternary-impossibility}). (b) Byte-vs.-run trade-off surface for $[20,16], r=4$ codes showing our frozen native $\F_{2^8}$ Mosaic constructions, LESS~\cite{Cheng2026} ($\F_{2^{16}}$), the MSR cut-set floor ($4.75$ shards), and our Lean-verified universal $\le 2$-run ($P_{\max} \ge 78$) and one-run Boundary-Arch ($P_{\max} \ge 91$) fixed-layout converses.}
+  \label{fig:frontier}
+\end{figure}
+
+\section{Universal Fixed-Layout Cut-Set Converses for General MDS Array Codes}
+\label{sec:converses}
+
+The optimal-access MSR codes of Section~\ref{sec:msr-theory} require exponential sub-packetization $\ell = r^g$ (for example, $\ell = 1{,}024$ for all-node $[20,16], r=4$). Production wide-stripe deployments therefore operate in the low-subpacketization regime $\alpha \ll r^{\lceil n/r \rceil}$, such as $\alpha \in \{4, 8, 16\}$ for $[20,16]$. A fundamental open question is: \emph{how close can ANY linear MDS array code with fixed per-helper physical layout get to the MSR cut-set floor ($76$ pages $= 4.75$ shards at $[20,16], \alpha=16$) if every helper read is constrained to $1$ contiguous run (zero-skip) or $\le 2$ runs?}
+
+Recent work by Yuan and Ge~\cite{YuanGe2026} proved skip-cost lower bounds for constant-repair-matrix code families under common packet reorderings. Here we prove strictly more general \emph{universal} obstructions applying to \emph{all} linear MDS array codes over \emph{any} field with \emph{any} fixed per-helper layouts, without assuming constant repair matrices or Vandermonde structure.
+
+\subsection{Boundary-Arch Coupled-Window Zero-Skip Obstruction}
+
+\begin{theorem}[Boundary-Arch One-Run Obstruction at {$[20,16], \alpha=16$}]
+\label{thm:boundary-arch}
+Every linear $[20,16]$ MDS array code with sub-packetization $\alpha = 16$, uncoded helper reads, and immutable per-helper layouts in which every support $S_{ij}$ ($i \neq j$) is a single contiguous interval ($\rho(S_{ij}) = 1$) must satisfy
+\begin{equation}
+  P_{\max} \;\ge\; 91 \quad \text{symbols} \qquad (5.6875\text{ shards}, \text{ vs.\ } 4.75\text{ MSR floor}).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Assume for contradiction that $P_{\max} \le 90$. First, we establish minimum per-helper support size $s_{ij} \ge 4$ for all $i \neq j$: ordering the $19$ helper reads for node $i$ as $s_{(1)} \le \dots \le s_{(19)}$, the single-node MDS cut-set bound~\eqref{eq:mds-single} forces $s_{(1)} + s_{(2)} + s_{(3)} + s_{(4)} \ge 16$. If $s_{(1)} \le 3$, then $s_{(4)} \ge \lceil 13/3 \rceil = 5$, forcing $P_i \ge 16 + 15 \cdot 5 = 91 > 90$, a contradiction. Thus every support $S_{ij}$ is a contiguous interval of length $s_{ij} \in \{4, \dots, 16\}$ inside $\{0, \dots, 15\}$.
+
+On each helper $j \in \{0, \dots, 19\}$, consider two families of clipped sliding windows:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+\item $15$ clipped $W = 6$ windows $W_t^{(6)} = [\max(0, t), \min(15, t+5)]$ ($t \in \{-2, \dots, 12\}$) with integer weight $10$ and \emph{Boundary-Arch} tangent slopes
+\[
+  \mu^{(6)} = (21, 30, 39, 30, 30, 30, 30, 30, 30, 30, 30, 30, 39, 30, 21),
+\]
+satisfying $10 \binom{m}{2} \ge \mu_t^{(6)} m - g_t^{(6)}$ for all $m \in \mathbb{N}$ with $g_t^{(6)} \in \{33, 60, 96\}$ (exact integer combinations of $k=2,3,4$ convex tangents, $\sum_t g_t^{(6)} = 918$).
+\item $14$ clipped $W = 5$ windows $W_t^{(5)} = [\max(0, t), \min(15, t+4)]$ ($t \in \{-1, \dots, 12\}$) with weight $9$ and slopes $\mu^{(5)} = (2,2,1,2,2,2,2,2,2,2,2,1,2,2)$, total penalty $9 \sum_t g_t^{(5)} = 342$, giving combined per-helper penalty $918 + 342 = 1{,}260$.
+\end{itemize}
+Let $C_W = \sum_{j=0}^{19} \sum_t \binom{m_{j,t}^{(W)}}{2}$ count unordered pairs of failed nodes $\{i, k\}$ whose intervals on helper $j$ both fall inside window $W_t^{(W)}$ (via the dual containment formulation). By exact verification over all $91$ contiguous intervals $I \subseteq \{0,\dots,15\}$ of length $s \in \{4, \dots, 16\}$, the weighted window coverage satisfies the exact minorant
+\begin{equation}
+  \mathrm{cov}(I) \;\ge\; 318 - 48 s + 18 (s - 6)_+ + 30 (s - 7)_+.
+\end{equation}
+Summing over all $380$ ordered pairs $(i, j)$ ($i \neq j$) with $T = \sum_i P_i \le 20 \cdot 90 = 1{,}800$ and $L_c = \sum_{i \neq j} (s_{ij} - c - 1)_+$ gives the global lower bound
+\begin{equation}
+  10 C_6 + 9 C_5 \;\ge\; 380 \cdot 318 - 48 \cdot 1{,}800 - 20 \cdot 1{,}260 + 18 L_5 + 30 L_6 \;=\; 9{,}240 + 18 L_5 + 30 L_6.
+\end{equation}
+Conversely, for any unordered pair $\{i, k\}$, two intervals sharing overlap $o_{ik,j} = |S_{ij} \cap S_{kj}|$ can jointly participate in at most $(7 - u_{ik,j})_+$ windows of width $6$ and $(6 - u_{ik,j})_+$ windows of width $5$ where $u_{ik,j} = |S_{ij} \cup S_{kj}|$. From the pair-MDS cut-set bounds~\eqref{eq:mds-pair-cap}--\eqref{eq:mds-pair-cup} and the disjoint partition inequality separating helpers with $o_j < \lceil D_{ik}/4 \rceil$, there are exactly $81$ feasible $(D, u_1, u_2, u_3, u_4)$ tuples at $P_{\max} \le 90$. Exhaustive verification across all $81$ tuples (machine-checked in Lean~4) proves that every pair $\{i, k\}$ satisfies
+\begin{equation}
+  10 F_6(i,k) + 9 F_5(i,k) \;\le\; 48 + 36 (D_{ik} - 6)_+ + 60 (D_{ik} - 7)_+.
+\end{equation}
+Summing over all $\binom{20}{2} = 190$ unordered pairs and applying~\eqref{eq:mds-pair-self} ($D_{ik} \le \min(s_{ik}, s_{ki})$, so $(D_{ik} - c)_+ \le \frac{1}{2}((s_{ik}-c)_+ + (s_{ki}-c)_+)$ and hence $\sum_{\{i,k\}} (D_{ik} - c)_+ \le L_{c-1}/2$) yields
+\begin{equation}
+  10 C_6 + 9 C_5 \;\le\; 190 \cdot 48 + 18 L_5 + 30 L_6 \;=\; 9{,}120 + 18 L_5 + 30 L_6.
+\end{equation}
+Combining both bounds yields $9{,}240 \le 9{,}120$, a strict contradiction with integer margin $+120$ ($+12.0$ unscaled).
+\end{proof}
+
+Notice how transferring dual slope from the outer overhang windows into the boundary-arch shoulders ($t = 0, 10$) tightens the single-window uniform bound ($P_{\max} \le 88$, margin $+60$) all the way to $P_{\max} \le 90$, completely closing the $s_{\min} = 4$ zero-skip regime. Applying exact multi-window rational dual LPs yields strict zero-skip obstructions across $13$ general $(n, k, r, \alpha)$ code shapes, compiled in Table~\ref{tab:zeroskip-table}.
+
+\begin{table}[t]
+\centering
+\caption{Universal one-run (zero-skip) fixed-layout MDS obstructions across $13$ code shapes (verified via exact rational \texttt{Fraction} arithmetic; bolded rows additionally kernel-verified in Lean~4).}
+\label{tab:zeroskip-table}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcrrrrrl@{}}
+\toprule
+Shape $[n, k]$ & $r$ & $\alpha$ & MSR (sh) & LESS (sh) & Proved Impossible & Forced $P_{\max}$ (sh) & Winning Multi-Window Certificate \\
+\midrule
+$[20, 16]$ & $4$ & $8$  & $38$ ($4.75$) & $56$ ($7.00$) & $P_{\max} \le 45$ & $\ge 46$ ($5.75$) & $W_2(2) + \tfrac{1}{3}W_3(3)$ ($+31.67$) \\
+$[20, 16]$ & $4$ & $12$ & $57$ ($4.75$) & $84$ ($7.00$) & $P_{\max} \le 68$ & $\ge 69$ ($5.75$) & $W_4(2) + \tfrac{1}{5}W_5(4)$ ($+19.20$) \\
+$\mathbf{[20, 16]}$ & $\mathbf{4}$ & $\mathbf{16}$ & $\mathbf{76}$ ($4.75$) & $\mathbf{112}$ ($7.00$) & $\mathbf{P_{\max} \le 90}$ & $\mathbf{\ge 91}$ ($\mathbf{5.69}$) & \textbf{Boundary-Arch $10W_6 + 9W_5$ ($+120$)} \\
+$[20, 16]$ & $4$ & $20$ & $95$ ($4.75$) & $140$ ($7.00$)& $P_{\max} \le 109$& $\ge 110$ ($5.50$)& $W_7(2) + 3W_8(3)$ ($+290.0$) \\
+$[20, 16]$ & $4$ & $24$ & $114$ ($4.75$)& $168$ ($7.00$)& $P_{\max} \le 128$& $\ge 129$ ($5.38$)& $W_9(2) + 3W_{10}(3)$ ($+1{,}400$) \\
+$[14, 10]$ & $4$ & $8$  & $26$ ($3.25$) & $38$ ($4.75$) & $P_{\max} \le 29$ & $\ge 30$ ($3.75$) & $W_2(1) + 3W_3(2)$ ($+609.0$) \\
+$[14, 10]$ & $4$ & $12$ & $39$ ($3.25$) & $57$ ($4.75$) & $P_{\max} \le 43$ & $\ge 44$ ($3.67$) & $W_4(1) + \tfrac{1}{5}W_5(2)$ ($+12.60$) \\
+$\mathbf{[14, 10]}$ & $\mathbf{4}$ & $\mathbf{16}$ & $\mathbf{52}$ ($3.25$) & $\mathbf{76}$ ($4.75$) & $\mathbf{P_{\max} \le 57}$ & $\mathbf{\ge 58}$ ($\mathbf{3.63}$) & \textbf{$W_6(2) + \tfrac{1}{3}W_7(2)$ ($+40.25$)} \\
+$\mathbf{[32, 28]}$ & $\mathbf{4}$ & $\mathbf{16}$ & $\mathbf{124}$ ($7.75$)& $\mathbf{196}$ ($12.25$)& $\mathbf{P_{\max} \le 150}$ & $\mathbf{\ge 151}$ ($\mathbf{9.44}$) & \textbf{$W_5(3) + 3W_6(4)$ ($+2{,}168$)} \\
+$[15, 12]$ & $3$ & $9$  & $42$ ($4.67$) & $60$ ($6.67$) & $P_{\max} \le 48$ & $\ge 49$ ($5.44$) & $W_4(2) + \tfrac{1}{5}W_5(3)$ ($+15.00$) \\
+$[20, 17]$ & $3$ & $9$  & $57$ ($6.33$) & $81$ ($9.00$) & $P_{\max} \le 67$ & $\ge 68$ ($7.56$) & $W_3(2) + 3W_4(3)$ ($+70.00$) \\
+$[10, 8]$  & $2$ & $8$  & $36$ ($4.50$) & $48$ ($6.00$) & $P_{\max} \le 40$ & $\ge 41$ ($5.13$) & $W_4(1) + \tfrac{9}{10}W_5(2)$ ($+6.50$) \\
+$[12, 10]$ & $2$ & $8$  & $44$ ($5.50$) & $56$ ($7.00$) & $P_{\max} \le 49$ & $\ge 50$ ($6.25$) & $W_4(1) + \tfrac{5}{4}W_5(2)$ ($+30.75$) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{First Universal \texorpdfstring{$\le 2$}{<= 2}-Run Obstruction and Matching-Deletion Mean Bound}
+
+Relaxing the run cap from $1$ to $\le 2$ contiguous runs per helper destroys single-interval window containment, yet we prove that even $\le 2$-run fixed-layout MDS array codes cannot attain the MSR floor at low sub-packetization.
+
+\begin{theorem}[Universal $\le 2$-Run Obstruction at {$[20,16], \alpha=16$}]
+\label{thm:two-run}
+Let $C$ be any linear $[20,16]$ MDS array code with $\alpha = 16$ and immutable per-helper layouts such that every support $S_{ij}$ ($i \neq j$) consists of at most $2$ contiguous runs ($\rho(S_{ij}) \le 2$). Then:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \emph{Unconditional worst-case bound:} $P_{\max} \ge 78$ symbols ($4.875$ shards, strictly above the $76$-symbol MSR floor).
+\item \emph{Conditional mean bound:} Whenever $P_{\max} \le 81$, the total symbol read obeys $T \ge 1{,}557$, i.e., $P_{\mathrm{mean}} \ge 77.85$ symbols.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Every subset $S_{ij} \subseteq \{0,\dots,15\}$ with $\rho(S_{ij}) \le 2$ runs contains at least $s_{ij} - 2$ consecutive adjacent pairs $\{p, p+1\}$ ($p \in \{0,\dots,14\}$), since $|S_{ij}| = \mathrm{consecPairs}(S_{ij}) + \rho(S_{ij})$. Across all $20$ helpers there are $20 \times 15 = 300$ consecutive-pair bins. Let $E_i = P_i - 76 \ge 0$ denote node $i$'s excess over the MSR floor, and let $E_{\mathrm{tot}} = \sum_{i=0}^{19} E_i = T - 1{,}520$.
+
+For any two failed nodes $i \neq k$ and common helper $j$, the intersection $S_{ij} \cap S_{kj}$ has cardinality $o_{ik,j}$ and forms a path forest on $o_{ik,j}$ vertices, so it contains at most $(o_{ik,j} - 1)_+$ shared consecutive pairs. Write $u_{ik,j} + o_{ik,j} = 8 + e_j$ where $e_j \ge 0$ is the pair's excess on helper $j$.
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+\item \emph{Part 1 ($P_{\max} \le 77$ impossible):} Here $E_i + E_k \le 2$. Exhaustive pair-MDS tuple checking confirms that only $D_{ik} \in \{0, 4\}$ are feasible, and both satisfy $\sum_{j \notin \{i,k\}} (o_{ik,j} - 1)_+ \le E_i + E_k \le 2$. Summing over $190$ pairs gives total edge collisions $C_{\mathrm{edge}} \le 190 \cdot 2 = 380$. On the other hand, applying $\binom{m}{2} \ge 2m - 3$ across all $300$ bins gives $C_{\mathrm{edge}} \ge 2 \sum_{i \neq j}(s_{ij} - 2) - 900 \ge 2(1{,}520 - 760) - 900 = 620$, contradicting $620 \le 380$ (margin $+240$).
+\item \emph{Part 2 (Conditional mean bound $P_{\max} \le 81 \implies E_{\mathrm{tot}} \ge 37$):} When $P_{\max} \le 81$ ($E_i \le 5$, $E_i + E_k \le 10$), exhaustive enumeration reveals exactly one exceptional pair-MDS tuple violating $\sum (o_{ik,j}-1)_+ \le E_i + E_k$: namely $D_{ik} = 8$ with $u = (6,6,6,6)$. By~\eqref{eq:mds-pair-self}, $s_{ik} \ge D_{ik} = 8$ and $s_{ki} \ge 8$; since $s_{ij} \ge 4$ for all $i \neq j$, both endpoints satisfy $E_i \ge s_{ik} - 4 \ge 4$ and $E_k \ge s_{ki} - 4 \ge 4$. Moreover, any node $v$ incident to two distinct exceptional pairs $\{i, v\}$ and $\{i', v\}$ would incur $E_v \ge (s_{vi} - 4) + (s_{vi'} - 4) \ge 8$, contradicting $E_v \le 5$, so the exceptional pairs form a matching of size $m \in \{0,\dots,10\}$. Deleting one endpoint set $M$ ($|M| = m$) from each exceptional pair leaves an exceptional-free induced subset $K = [20] \setminus M$ of size $|K| = 20 - m$ with $E_M = \sum_{v \in M} E_v \ge 4m$ and $E_K = \sum_{v \in K} E_v \ge 4m$. If $m \ge 5$, then $E_{\mathrm{tot}} = E_K + E_M \ge 8m \ge 40 \ge 37$ directly. For $m \in \{0,1,2,3,4\}$, restricting the consecutive-pair collision count to $K$ gives $2(38|K| + E_K) - 900 \le C_{\mathrm{edge}}(K) \le (|K| - 1)E_K$, whence $E_K \ge \lceil(76|K| - 900)/(|K| - 3)\rceil \in \{37, 34, 32, 28, 25\}$ and $E_{\mathrm{tot}} = E_K + E_M \ge E_K + 4m \in \{37, 38, 40, 40, 41\}$. Thus $E_{\mathrm{tot}} \ge 37$ for every $m \ge 0$, proving $T \ge 1{,}557$ ($P_{\mathrm{mean}} \ge 77.85$).
+\end{itemize}
+\end{proof}
+
+Pairing consecutive-pair overlap with cyclic two-run windows over $\Z_\alpha$ rules out MSR attainment for $\le 2$-run fixed-layout codes across $14$ wide-stripe shapes, summarized in Table~\ref{tab:tworun-table}.
+
+\begin{table}[t]
+\centering
+\caption{Universal $\le 2$-run fixed-layout MDS obstructions across $14$ shapes (Consecutive-Pair Overlap and Cyclic $2$-Run Window methods; $[20,16], \alpha=16$ fully kernel-verified in Lean~4).}
+\label{tab:tworun-table}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcrrllr@{}}
+\toprule
+Shape $[n, k]$ & $r$ & $\alpha$ & MSR (sh) & Proved $\le 2$-Run Impossible & Proof Engine & Margin \\
+\midrule
+$\mathbf{[20, 16]}$ & $4$ & $16$ & $76$ ($4.750$)  & $P_{\max} \le 77$ ($4.813$ sh) $+$ $P_{\mathrm{mean}}\ge 77.85$ if $P_{\max}\le 81$ & Consecutive-Pair + Matching & $+240$ \\
+$[14, 10]$ & $4$ & $16$ & $52$ ($3.250$)  & $P_{\max} \le 52$ (MSR ruled out) & Consecutive-Pair Overlap & $+154$ \\
+$[24, 20]$ & $4$ & $16$ & $92$ ($5.750$)  & $P_{\max} \le 94$ ($5.875$ sh) & Consecutive-Pair Overlap & $+48$ \\
+$[32, 28]$ & $4$ & $16$ & $124$ ($7.750$) & $P_{\max} \le 127$ ($7.938$ sh) & Consecutive-Pair Overlap & $+160$ \\
+$[40, 36]$ & $4$ & $16$ & $156$ ($9.750$) & $P_{\max} \le 160$ ($10.000$ sh) & Consecutive-Pair Overlap & $+360$ \\
+$[64, 60]$ & $4$ & $16$ & $252$ ($15.750$)& $P_{\max} \le 259$ ($16.188$ sh) & Consecutive-Pair Overlap & $+1{,}728$ \\
+$[20, 16]$ & $4$ & $12$ & $57$ ($4.750$)  & $P_{\max} \le 57$ (MSR ruled out) & Consecutive-Pair Overlap & $+160$ \\
+$[32, 28]$ & $4$ & $12$ & $93$ ($7.750$)  & $P_{\max} \le 97$ ($8.083$ sh) & Cyclic $2$-Run Windows ($W=5$) & $+384$ \\
+$[20, 16]$ & $4$ & $8$  & $38$ ($4.750$)  & $P_{\max} \le 40$ ($5.000$ sh) & Cyclic $2$-Run Windows ($W=3$) & $+80$ \\
+$[32, 28]$ & $4$ & $8$  & $62$ ($7.750$)  & $P_{\max} \le 67$ ($8.375$ sh) & Cyclic $2$-Run Windows ($W=3$) & $+272$ \\
+$[64, 60]$ & $4$ & $8$  & $126$ ($15.750$)& $P_{\max} \le 136$ ($17.000$ sh) & Cyclic $2$-Run Windows ($W=3$) & $+1{,}237$ \\
+$[15, 12]$ & $3$ & $9$  & $42$ ($4.667$)  & $P_{\max} \le 42$ (MSR ruled out) & Consecutive-Pair Overlap & $+90$ \\
+$[18, 15]$ & $3$ & $9$  & $51$ ($5.667$)  & $P_{\max} \le 51$ (MSR ruled out) & Consecutive-Pair Overlap & $+180$ \\
+$[20, 17]$ & $3$ & $9$  & $57$ ($6.333$)  & $P_{\max} \le 57$ (MSR ruled out) & Consecutive-Pair Overlap & $+280$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Parametric \texorpdfstring{$(n, k, \alpha, d)$}{(n, k, alpha, d)} Fixed-Layout Converse and Overlap Bound}
+
+To complement the fixed-parameter obstructions above with an unconditional parametric theory covering arbitrary $(n, k, \alpha, d)$ ($1 \le k < n$, $r = n-k \ge 1$, $k \le d \le n-1$), we establish:
+
+\begin{theorem}[Parametric Fixed-Layout Cut-Set and Overlap Converse]
+\label{thm:parametric}
+For any deterministic MDS repair code $C$ with parameters $(n, k, \alpha, d)$ satisfying the subset information cut-set inequality over every $(d-k+1)$-subset of its $d$ participating helpers:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \emph{Single-node and unconditional all-node floors:} Every failed node $j$ obeys $(d - k + 1) B_j \ge d \alpha$, and unconditionally across all $n$ nodes (with no upper cap on $P_{\max}$),
+\[
+  (d - k + 1) \sum_{j=0}^{n-1} B_j \;\ge\; n d \alpha,
+  \qquad\text{and at } d = n-1,\quad
+  r \sum_{j=0}^{n-1} B_j \;\ge\; n (n-1) \alpha \;\ge\; n k \alpha.
+\]
+\item \emph{Exact MSR arithmetic ratios:} Whenever $r \mid \alpha$ ($\alpha = m r$), the ideal MSR download satisfies $(n-1) B_{\mathrm{RS}} = (r k) B_{\mathrm{MSR}}$, giving exact factor-of-$r$ per-helper reduction and exact total-stripe ratios of $1.60\times$ for $(6,4)$, $2.25\times$ for $(9,6)$, $2.91\times$ for $(12,8)$, $3.08\times$ for $(14,10)$, $3.20\times$ for $(16,12)$, and $3.37\times$ for $(20,16)$.
+\item \emph{Universal fixed-layout pairwise overlap bound:} For any arbitrary per-helper bitmask-support code (without restricting to scalar, Vandermonde, or constant-repair-matrix families as in~\cite{YuanGe2026}), exact integer slot convexity $\binom{m}{2} \ge q m - \binom{q+1}{2}$ forces a minimum total pairwise symbol overlap across all $n\alpha$ physical slots; specifically, at least $2{,}880$ pairwise symbol overlaps for $[20,16], \alpha=16$ and $840$ for $[14,10], \alpha=16$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For Part~1, fix failed node $j$ and index its $d$ participating helpers by $t \in \Z_d$. Each cyclic window of length $w = d - k + 1$ satisfies $\sum_{u=0}^{w-1} \beta_{j, (t+u)\bmod d} \ge \alpha$ by the MDS cut-set bound. Summing over all $d$ cyclic shifts counts every helper read exactly $w$ times, yielding $(d - k + 1) B_j \ge d\alpha$; summing over all $n$ failed nodes gives $(d-k+1)\sum_j B_j \ge n d \alpha$, and setting $d = n-1$ gives $r \sum_j B_j \ge n(n-1)\alpha \ge nk\alpha$ since $n-1 \ge k$. Part~2 follows directly by substituting $\alpha = mr$, $B_{\mathrm{MSR}} = (n-1)m$, and $B_{\mathrm{RS}} = k \alpha = k m r$. For Part~3, let $m_{j, s} = |\{i \neq j : s \in S_{ij}\}|$ be the multiplicity of physical slot $s \in [\alpha]$ on helper $j$. By Part~1, $\sum_{j,s} m_{j,s} = \sum_i P_i \ge \lceil n(n-1)\alpha / r \rceil$. Applying the exact integer tangent inequality $\binom{m}{2} \ge q m - q(q+1)/2$ to every slot $(j, s)$ yields $\sum_{j,s} \binom{m_{j,s}}{2} \ge q \sum_{j,s} m_{j,s} - n\alpha \cdot q(q+1)/2$. Substituting $(n,r,\alpha)=(20,4,16)$ with $q = 4$ gives $4 \cdot 1{,}520 - 320 \cdot 10 = 2{,}880$; substituting $(n,r,\alpha)=(14,4,16)$ with $q = 3$ gives $3 \cdot 728 - 224 \cdot 6 = 840$.
+\end{proof}
+
+\paragraph{Gap Accounting Between Converses and Constructions.}
+Our best verified native $\F_{256}$ $[20,16], \alpha=16$ construction in Section~\ref{sec:constructions} uses $\le 2$ runs/helper and achieves $P_{\max} = 100$ ($6.25$ shards) and $P_{\mathrm{mean}} = 95.20$ ($5.95$ shards). Thus the applicable converse is Theorem~\ref{thm:two-run} ($P_{\max} \ge 78$, not Theorem~\ref{thm:boundary-arch}'s $91$ which applies only to $1$-run codes), leaving a well-defined $22$-page open gap between $78$ and $100$ for $\le 2$-run $[20,16], \alpha=16$ codes. Similarly, Theorem~\ref{thm:parametric}'s unconditional all-node floor gives $P_{\mathrm{mean}} \ge 76$, whereas Theorem~\ref{thm:two-run}'s tighter $P_{\mathrm{mean}} \ge 77.85$ remains conditional on $P_{\max} \le 81$.
+
+\section{Byte-Field Native \texorpdfstring{$\F_{256}$}{GF(256)} (\texttt{0x11b}) MSR and Mosaic Constructions}
+\label{sec:constructions}
+
+A major systems barrier for prior wide-stripe low-seek codes is field size. Upstream LESS~\cite{Cheng2026} (verified directly against its open-source implementation \texttt{LESS.cc} and \texttt{CodeTest.cc}) constructs extended RS sub-stripes of width $n_{\mathrm{ext}} = n + (\alpha-1)g_{\mathrm{sz}}$ and enforces $2 \le \alpha \le r$. For $r = \alpha = 4$, upstream LESS only supports $\F_{2^8}$ up to $n \le 16$; at $[20, 16]$, it escalates to $\F_{2^{16}}$ (primitive polynomial $x^{16}+x^{10}+x^9+x^8+x^6+x^5+x^4+x^3+1$), disabling ISA-L byte-table SIMD kernels and falling back to Jerasure. We eliminate this bottleneck across both exact MSR and low-subpacketization near-MSR regimes by operating natively in $\F_{256}$ under the hardware AES/GFNI polynomial $p(x) = x^8 + x^4 + x^3 + x + 1$ (\texttt{0x11b}), enabling single-instruction AVX-512 GFNI (\texttt{\_mm512\_gf2p8mul\_epi8} and \texttt{VGF2P8AFFINEQB}) and ARM64 NEON (\texttt{vqtbl1q\_u8}) execution.
+
+\subsection{Native AVX-512 GFNI \texorpdfstring{$[12, 9], \ell = 27$}{[12, 9], l = 27} Clay MSR Code}
+
+For systematic optimal-access $[12, 9], r = 3, g = 3, \ell = 27$ Clay codes, we exhaustively tested every nontrivial pairwise coupling constant $\gamma \in \F_{256} \setminus \{0, 1\}$ over both the traditional RS polynomial \texttt{0x11d} and the hardware GFNI polynomial \texttt{0x11b}:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+\item \emph{All $254/254$ coupling constants pass exhaustive MDS verification} over both \texttt{0x11d} and \texttt{0x11b}.
+\item Fixing $\gamma = 2$ (\texttt{0x02}) over \texttt{0x11b}, all $\binom{12}{9} = 220$ nine-node submatrices ($243 \times 243$) have exact rank $243/243$.
+\item Across $256$ random trials ($2{,}304/2{,}304$ systematic repairs and $192/192$ parity repairs), reconstruction is $100\%$ bit-exact, reading exactly $99/243$ subpackets per systematic repair ($59.26\%$ read/network reduction vs.\ RS) in $\le 4$ contiguous extents per helper under $\pi_{3,3}^{\mathrm{SB}}$ (a $2.25\times$ reduction vs.\ Naive Clay and G-Clay's $9$ extents).
+\end{itemize}
+By Balaji--Kumar~\cite{BalajiKumar2018}, $\ell = 27$ is the exact minimum for $9$-systematic optimal access; all-$12$-node optimal access requires $\ell = 3^4 = 81$, for which our kernel-verified uniform $[7]\times 12$ ordering achieves $3.86\times$ fewer extents than G-Clay.
+
+\subsection{Six Frozen Exhaustively Verified Native \texorpdfstring{$\F_{256}$}{GF(256)} Mosaic Codes}
+
+To bridge the wide-stripe low-subpacketization regime ($\alpha \in \{8, 9, 16\}$) without escalating out of $\F_{256}$, we constructed, optimized via coupled repair-subspace and Matroid-Greedy helper-basis alignment (maximizing the kernel alignment objective $\sum_{c=0}^{\alpha-1} |\{i \neq j : v_c \in \ker(R_i H_j)\}|$ over $\mathrm{GL}_\alpha(\F_{256})$), and froze six explicit native $\F_{256}$ (\texttt{0x11b}) \emph{Mosaic} array codes. Every construction was checked by a standalone C++ evaluator (cross-checking bit-level \texttt{0x11b} multiplication across all $65{,}536$ byte pairs and running hierarchical tree Gaussian elimination over all $\binom{n}{r}$ erasure patterns) and independently re-verified in Python via physically masked encode/erase/reconstruct round-trips across all $n$ nodes. Table~\ref{tab:frozen-mosaic} reports all six frozen codes alongside their pinned LESS baselines and FNV-1a-64 checksums.
+
+\begin{table}[t]
+\centering
+\caption{Six frozen, exhaustively MDS-verified native $\F_{256}$ (\texttt{0x11b}) Mosaic codes compared against pinned LESS~\cite{Cheng2026} baselines. Every code passes $100\%$ of $\binom{n}{r}$ erasure checks and bit-exact masked round-trip repair across all $n$ nodes.}
+\label{tab:frozen-mosaic}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccl@{}}
+\toprule
+Code ID & $[n,k], r, \alpha$ & MDS & $P_{\max}/P_{\mathrm{mean}}$ & Shards (max/mean) & vs.\ LESS (mean) & Max-$h$ (full) & Runs (max/mean/$h$) & $\mathrm{nnz}/\alpha$ & FNV-1a-64 \\
+\midrule
+\texttt{mosaic\_20\_16\_a16\_8role}        & $[20,16],4,16$ & $4{,}845/4{,}845$ & $100 / 95.20$ & $6.25 / 5.95$ & $-15.0\%$ ($\F_{2^8}$ vs.\ $\F_{2^{16}}$) & $16$ ($32$) & $34 / 34.00 / 2$ & $27.96$ & \texttt{d119f337d9a77a69} \\
+\texttt{mosaic\_20\_16\_a8\_3cube\_12role} & $[20,16],4,8$  & $4{,}845/4{,}845$ & $56 / 55.60$  & $7.00 / 6.95$ & $-0.7\%$ ($\F_{2^8}$ vs.\ $\F_{2^{16}}$)  & $8$ ($16$)  & $24 / 22.00 / 2$ & $27.90$ & \texttt{4c5048d31f5c05d4} \\
+\emph{LESS(20,16,4)} ($\F_{2^{16}}$)       & $[20,16],4,4$  & --                & $112 / 112.0^*$ & $7.00 / 7.00$ & baseline                                   & $16^*$ ($60$) & $19 / 19.00 / 1$ & $28.00$ & -- \\
+\midrule
+\texttt{mosaic\_14\_10\_a16\_8role}        & $[14,10],4,16$ & $1{,}001/1{,}001$ & $64 / 62.29$  & $4.00 / 3.89$ & $-16.2\%$ ($4\times\alpha$)               & $16$ ($12$) & $26 / 23.14 / 2$ & $18.75$ & \texttt{b3f30afe4cd0ab49} \\
+\texttt{mosaic\_14\_10\_a16\_4cube\_dist}  & $[14,10],4,16$ & $1{,}001/1{,}001$ & $68 / 65.71$  & $4.25 / 4.11$ & $-11.6\%$ ($0$ full)                      & $\mathbf{8}$ ($\mathbf{0}$) & $26 / 22.71 / 3$ & $18.72$ & \texttt{a8bb9f45968e95b1} \\
+\texttt{mosaic\_14\_10\_a8\_3cube\_12role} & $[14,10],4,8$  & $1{,}001/1{,}001$ & $40 / 36.86$  & $5.00 / 4.61$ & $-0.8\%$ ($4$ vs.\ $26$ full)             & $8$ ($4$)   & $17 / 15.14 / 2$ & $18.69$ & \texttt{a9637195690f2d5c} \\
+\emph{LESS(14,10,4)} ($\F_{2^8}$)          & $[14,10],4,4$  & --                & $76 / 74.29^*$ & $4.75 / 4.64$ & baseline                                  & $16^*$ ($26$) & $13 / 13.00 / 1$ & $18.57$ & -- \\
+\midrule
+\texttt{mosaic\_20\_17\_a9\_6role}         & $[20,17],3,9$  & $1{,}140/1{,}140$ & $75 / 71.40$  & $8.33 / 7.93$ & $-11.9\%$ ($3\times\alpha$)               & $9$ ($48$)  & $33 / 25.00 / 2$ & $25.21$ & \texttt{4495035cb6f1ae42} \\
+\emph{LESS(20,17,3)} ($\F_{2^8}$)          & $[20,17],3,3$  & --                & $81 / 81.00^*$ & $9.00 / 9.00$ & baseline                                  & $9^*$ ($80$)  & $19 / 19.00 / 1$ & $27.00$ & -- \\
+\bottomrule
+\multicolumn{10}{@{}l@{}}{\scriptsize $^*$Scaled to $\alpha=16$ (for $r=4$) or $\alpha=9$ (for $r=3$) page equivalents for apples-to-apples comparison; LESS runs at $\alpha=r$.}
+\end{tabular}}
+\end{table}
+
+Four architectural insights emerge from Table~\ref{tab:frozen-mosaic} and Figure~\ref{fig:frontier}(b):
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \emph{Zero compute-density penalty from larger $\alpha$:} Because $R_i H_i$ is block-diagonal, the effective dense multiply-add work per recovered shard ($\mathrm{mean\_repair\_nnz}/\alpha$) is $27.96$ for $[20,16]$ Mosaic (vs.\ $28.00$ for LESS), $18.75$ for $[14,10]$ Mosaic (vs.\ $18.57$ for LESS), and $25.21$ for $[20,17]$ Mosaic (vs.\ $27.00$ for LESS). Raising $\alpha$ from $4$ to $16$ does \emph{not} incur an $\alpha$-factor CPU penalty.
+\item \emph{Byte savings vs.\ run trade-off:} Across the three flagship shapes ($[20,16]$, $[14,10]$, $[20,17]$), $\alpha = r^2$ Mosaic codes cut mean repair bytes by $11.9\%$--$16.2\%$ (and worst-case bytes by $7.4\%$--$15.8\%$) relative to LESS while keeping per-helper fragmentation capped at $\le 2$ runs ($34.0$, $23.1$, and $25.0$ total runs vs.\ LESS's $19$, $13$, and $19$).
+\item \emph{Zero full-shard helper reads (50\% helper cap):} The non-Vandermonde $14$-distinct $4$-Cube construction for $[14,10], \alpha=16$ assigns each node a distinct $2$D face class in $\{0,1\}^4$, capping \emph{every} helper read at $\le 8/16$ symbols ($0$ full-shard helper reads vs.\ $26$ in LESS) while still beating LESS's mean read volume by $11.6\%$.
+\item \emph{Half-subpacketization $\alpha=8$ native $\F_{2^8}$ option:} The non-Vandermonde $3$-Cube $12$-role code at $[20,16], \alpha=8$ needs only $22.0$ runs ($\le 2$/helper) and matches LESS's read volume ($6.95$ vs.\ $7.00$ shards) while staying in native $\F_{2^8}$, delivering faster repair than $\F_{2^{16}}$ LESS even at small $256\KiB$--$1\MiB$ shards (Section~\ref{sec:eval}).
+\end{enumerate}
+
+\section{Pure-Kernel Lean~4 Formalization}
+\label{sec:lean}
+
+To eliminate proof-checking errors in combinatorial case analyses, finite-certificate dual LPs, and matching-deletion arguments, we formalized all algebraic and combinatorial kernels in pure core Lean~4 with \emph{zero external dependencies} (pure Lean~4 \texttt{Init} only, zero Mathlib), zero \texttt{sorry}, zero custom axioms, zero \texttt{native\_decide}, and zero \texttt{maxHeartbeats} overrides. Table~\ref{tab:lean-audit} summarizes our complete machine-checked codebase totaling \textbf{$4{,}982$ lines} and \textbf{$222$ theorems} across three standalone modules.
+
+\begin{table}[t]
+\centering
+\caption{Complete audit of our pure-kernel Lean~4 formalization ($4{,}982$ lines, $222$ theorems, zero \texttt{sorry}, zero custom axioms, zero \texttt{native\_decide}, zero Mathlib dependencies).}
+\label{tab:lean-audit}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Lean~4 Module & Version & Lines & Theorems & Key Machine-Checked Results and Axiom Profile \\
+\midrule
+Seek-Optimal MSR Ordering & $4.37.1$ & $931$ & $55$ & Theorems~\ref{thm:universal-lb}--\ref{thm:euler-tour} (\texttt{minimax\_runs\_lower\_bound}, \texttt{ternary\_pm1\_gray\_lower\_bound}, \\
+ & & & & \texttt{serpentineG2\_bijection/exact\_minimax}, \texttt{euler\_tour\_slack\_inequality}), \\
+ & & & & $10$ zero-axiom \texttt{decide} decls ($8$ positive certs on $7$ pairs + $2$ Gray refutations). \\
+\midrule
+\texttt{ZeroSkipObstruction.lean} & $4.20.0$ & $2{,}931$ & $111$ & Explicit \texttt{MDSCutSetCode n} deriving \texttt{s\_min\_four\_of\_code}, \texttt{pair\_cutset\_feasible}, \\
+ & & & & \texttt{zero\_skip\_20\_16\_a16\_p90} (Thm.~\ref{thm:boundary-arch}: $91$ intervals, $81$ tuples), \texttt{p88}, \\
+ & & & & \texttt{32\_28\_p149}, \texttt{14\_10\_p57}, \texttt{two\_run\_20\_16\_a16\_mean\_lb} \& \texttt{p77} (Thm.~\ref{thm:two-run}). \\
+ & & & & \texttt{\#print axioms}: \texttt{[propext, Classical.choice, Quot.sound]} only. \\
+\midrule
+\texttt{MosaicParametricConverse.lean} & $4.20.0$ & $1{,}120$ & $56$ & \texttt{MDSRepairCode} \& \texttt{FixedLayoutMDSCode} (Thm.~\ref{thm:parametric}): $24$ principal theorems \\
+ & & & & (single-node, all-node sum, $6$ MSR ratios, universal overlap $2{,}880$ \& $840$). \\
+ & & & & \texttt{\#print axioms}: \texttt{[propext, Quot.sound]} or zero axioms. \\
+\midrule
+\textbf{Total Pure-Kernel Suite} & -- & $\mathbf{4{,}982}$ & $\mathbf{222}$ & \textbf{$0$ \texttt{sorry}, $0$ custom axioms, $0$ \texttt{native\_decide}, $0$ warnings.} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Explicit Trust-Boundary Disclosure.}
+We state the formalization boundary with precision. In the Seek-Optimal MSR Ordering module, Theorems~\ref{thm:universal-lb}--\ref{thm:ternary-impossibility}, Theorem~\ref{thm:euler-tour}'s slack inequality (\nolinkurl{euler_tour_slack_inequality}), and $10$ zero-axiom \texttt{decide} certificate/refutation declarations ($8$ positive certificates covering $7$ distinct parameter pairs: $(3,3)$ Minimax-4 and Super-Balanced-4, plus $(3,4), (2,4), (2,5), (2,6), (4,3), (5,3)$ up to $\ell = 125$; and $2$ reflected-Gray refutations at $(3,3)$ and $(3,4)$) are proved end-to-end from first principles (the $11$ Euler-tour instances up to $161{,}051$ words and the $(2,3), (3,5), (4,4)$ witnesses are independently checked by executable Python and C verifiers). In the fixed-layout modules (\nolinkurl{ZeroSkipObstruction.lean} and \nolinkurl{MosaicParametricConverse.lean}), the Lean kernel verifies \emph{every} combinatorial, double-counting, sliding-window, convexity, finite-tuple, and matching-deletion step directly from the explicit cut-set structures \texttt{MDSCutSetCode}, \texttt{MDSRepairCode}, and \texttt{FixedLayoutMDSCode} (eliminating opaque hypotheses such as \texttt{hLHS}, \texttt{hRHS}, or \texttt{pairFeasible}). The standard linear-algebraic bridge proving that an arbitrary parity-check matrix $H$ of an MDS array code satisfies the four rank cut-set inequalities~\eqref{eq:mds-single}--\eqref{eq:mds-pair-self} sits outside Lean and remains an avenue for future Mathlib-based formalization.
+
+\section{Bare-Metal Systems and Hardware Evaluation}
+\label{sec:eval}
+
+We evaluate both halves of our framework on three real hardware testbeds: (1) an AMD EPYC 4345P (Zen~5 AVX-512 + GFNI) server equipped with dual KIOXIA CM7-R (\texttt{KCD8XPUG1T92}) PCIe Gen5 NVMe SSDs under Linux \texttt{O\_DIRECT}; (2) an AMD EPYC 9355P (Zen~5, 4 vCPU, AVX-512 + GFNI, Linux 6.8 \texttt{x86\_64}) cold-SSD \texttt{O\_DIRECT} server; and (3) an Apple M4~Pro (\texttt{arm64}, 14 cores, ARM NEON \texttt{vqtbl1q\_u8}) workstation with \texttt{F\_NOCACHE} + \texttt{F\_FULLFSYNC} cold-NVMe direct I/O. Every coded repair benchmark verified $100\%$ byte-exact reconstruction (\texttt{memcmp == 0}) across all repaired nodes.
+
+\subsection{Seek-Optimal \texorpdfstring{$[12, 9], \ell = 27$}{[12, 9], l = 27} Clay MSR: Native AVX-512 GFNI Decode and Dual-Gen5 NVMe Queue-Depth Sweep}
+
+We evaluate our native \texttt{0x11b} AVX-512 GFNI $[12,9], \ell=27$ Clay MSR codec and its helper-side NVMe access pattern on the AMD EPYC 4345P + dual KIOXIA CM7-R Gen5 NVMe testbed across two isolated bare-metal microbenchmarks:
+
+\paragraph{In-RAM Native AVX-512 GFNI (\texttt{0x11b}) Decode Throughput.}
+Across $64$ timed iterations following $9/9$ bit-exact systematic verification under our Lean-certified $4$-extent layout (\texttt{astra33\_cert}), pure in-RAM AVX-512 GFNI decoding reaches \textbf{$25.43\GBs$} ($63.8\us$) at $16\KiB$ subpackets and \textbf{$21.68\GBs$} ($299.3\us$) at $64\KiB$ ($11.38\GBs$ at $256\KiB$; $8.14\GBs$ at $1\MiB$), removing CPU compute as the primary bottleneck for small and medium subpackets.
+
+\paragraph{Helper-Side \texttt{O\_DIRECT} Asynchronous Queue-Depth Sweep ($\mathrm{QD} = 1 \dots 32$).}
+A common critique of seek-reduction optimizations on NVMe SSDs is that deep asynchronous command queues hide extent fragmentation. We directly stress-tested this hypothesis with a standalone \texttt{O\_DIRECT} raw-\texttt{pread} microbenchmark (\nolinkurl{bench_nvme_qd_killtest.c}) on dual KIOXIA CM7-R Gen5 NVMe SSDs, sweeping $\mathrm{QD} \in \{1, 2, 4, 8, 16, 32\}$ concurrent worker threads reading identical $9$-subpacket helper volumes ($144\KiB$ at $16\KiB$ subpackets; $576\KiB$ at $64\KiB$ subpackets) issued either as $9$ disjoint extents (Naive/reflected G-Clay) or as $4$ disjoint extents (Lean-verified Seek-Optimal $\Rmin(3,3)=4$). This microbenchmark isolates physical NVMe helper-read I/O rather than full multi-host network repair. Table~\ref{tab:qd-sweep} and Figure~\ref{fig:hardware}(a) show that reducing extents from $9 \to 4$ \emph{sustains} a substantial aggregate helper-read throughput and latency gain across the entire sweep: scaling smoothly from $2.32\times$--$2.45\times$ at $\mathrm{QD}=1$--$4$ down to \textbf{$1.56\times$} at $16\KiB$ ($5.05 \to 7.88\GBs$) and \textbf{$1.36\times$} at $64\KiB$ ($9.97 \to 13.57\GBs$) even when saturating dual Gen5 NVMe drives at $\mathrm{QD}=32$.
+
+\begin{table}[t]
+\centering
+\caption{Dual KIOXIA CM7-R Gen5 NVMe (\texttt{O\_DIRECT}) helper-read queue-depth sweep ($\mathrm{QD}=1\dots 32$, \texttt{bench\_nvme\_qd\_killtest.c}) comparing $9$-extent (Naive/reflected G-Clay) against $4$-extent (Seek-Optimal) reads of identical $9$-subpacket volume.}
+\label{tab:qd-sweep}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}rcccccc@{}}
+\toprule
+Queue Depth & $16\KiB$ Naive (9 ext) & $16\KiB$ Seek-Opt (4 ext) & $16\KiB$ Gain & $64\KiB$ Naive (9 ext) & $64\KiB$ Seek-Opt (4 ext) & $64\KiB$ Gain \\
+\midrule
+$\mathrm{QD} = 1$  & $0.21\GBs$ ($691\us$) & $\mathbf{0.50\GBs}$ ($298\us$) & $\mathbf{2.32\times}$ & $0.70\GBs$ ($840\us$) & $\mathbf{1.46\GBs}$ ($403\us$) & $\mathbf{2.08\times}$ \\
+$\mathrm{QD} = 2$  & $0.40\GBs$ ($740\us$) & $\mathbf{0.98\GBs}$ ($302\us$) & $\mathbf{2.45\times}$ & $1.46\GBs$ ($806\us$) & $\mathbf{2.86\GBs}$ ($412\us$) & $\mathbf{1.95\times}$ \\
+$\mathrm{QD} = 4$  & $0.81\GBs$ ($726\us$) & $\mathbf{1.90\GBs}$ ($310\us$) & $\mathbf{2.34\times}$ & $2.87\GBs$ ($822\us$) & $\mathbf{5.34\GBs}$ ($442\us$) & $\mathbf{1.86\times}$ \\
+$\mathrm{QD} = 8$  & $1.57\GBs$ ($750\us$) & $\mathbf{3.45\GBs}$ ($342\us$) & $\mathbf{2.19\times}$ & $5.14\GBs$ ($918\us$) & $\mathbf{8.93\GBs}$ ($528\us$) & $\mathbf{1.74\times}$ \\
+$\mathrm{QD} = 16$ & $2.96\GBs$ ($796\us$) & $\mathbf{5.53\GBs}$ ($427\us$) & $\mathbf{1.87\times}$ & $7.84\GBs$ ($1{,}204\us$)& $\mathbf{12.36\GBs}$ ($763\us$)& $\mathbf{1.58\times}$ \\
+$\mathrm{QD} = 32$ & $5.05\GBs$ ($934\us$) & $\mathbf{7.88\GBs}$ ($599\us$) & $\mathbf{1.56\times}$ & $9.97\GBs$ ($1{,}892\us$)& $\mathbf{13.57\GBs}$ ($1{,}391\us$)& $\mathbf{1.36\times}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig2_hardware_qd_cluster.pdf}
+  \caption{(a) Dual KIOXIA CM7-R Gen5 NVMe (\texttt{O\_DIRECT}) helper-read queue-depth sweep ($\mathrm{QD}=1\dots 32$), showing sustained $1.36\times$--$2.45\times$ aggregate throughput gains from reducing extents $9 \to 4$ at identical read volume. (b) Normalized end-to-end bare-metal single-node repair latency (LESS SIMD $= 1.00$, lower is better) across AMD EPYC 9355P cold-SSD \texttt{O\_DIRECT} ($[20,16]$, $[20,17]$, and the $[14,10]$ crossover) and Apple M4~Pro cold-NVMe ARM NEON ($[20,16], 64\MiB$).}
+  \label{fig:hardware}
+\end{figure}
+
+\subsection{Frozen Mosaic Codes vs.\ LESS Across Zen~5 AVX-512 GFNI and Apple M4 Pro}
+
+We next benchmarked all six frozen native $\F_{256}$ (\texttt{0x11b}) Mosaic codes against Cauchy $\F_{256}$ RS and our own C/SIMD reimplementation of the exact upstream LESS schedules ($\F_{2^8}$ \texttt{0x11d} for $[14,10]$ and $[20,17]$; $\F_{2^{16}}$ \texttt{0x1100b} for $[20,16]$, where we built both a Jerasure-style scalar loop and hand-vectorized AVX-512 \texttt{VPSHUFB} / ARM NEON \texttt{vqtbl1q\_u8} 16-bit kernels so the comparison holds even against optimized SIMD $\F_{2^{16}}$).
+
+\paragraph{AMD EPYC 9355P (Zen~5 AVX-512 + GFNI, Cold-SSD \texttt{O\_DIRECT}).}
+In L1 silicon microbenchmarks ($16\KiB$ buffer), single-instruction $\F_{2^8}$ \texttt{VGF2P8AFFINEQB} (GFNI) reaches \textbf{$255.77\GBs$}, outperforming $\F_{2^8}$ \texttt{VPSHUFB} ($150.25\GBs$) by $1.70\times$ and $\F_{2^{16}}$ \texttt{VPSHUFB} ($63.48\GBs$) by $4.03\times$. All $65{,}536/65{,}536$ multiplication pairs verified with $0$ mismatches. Table~\ref{tab:zen5-mosaic} reports end-to-end cold-SSD \texttt{O\_DIRECT} single-node repair at $64\MiB$ ($63\MiB$ for $[20,17]$) shards ($5$ timed repetitions, $2{,}048\,\mathrm{B}$ L1 fused tile).
+
+\begin{table}[t]
+\centering
+\caption{AMD EPYC 9355P (Zen~5, AVX-512 + GFNI, Linux 6.8 \texttt{x86\_64}) cold-SSD \texttt{O\_DIRECT} single-node repair at $64\MiB$ shards ($63\MiB$ for $[20,17]$). All schemes verified bit-exact in RAM and on \texttt{O\_DIRECT}.}
+\label{tab:zen5-mosaic}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccrr@{}}
+\toprule
+Family & Scheme & Kernel & Shards / Runs & RAM (ms) & I/O (ms) & Comp (ms) & Total Med (ms) & Rate (GB/s) \\
+\midrule
+$[20, 16]$ & \texttt{mosaic\_20\_16\_a16\_8role}        & $\F_{2^8}$ GFNI    & $5.95 / 34.0$ & $49.42$ & $44.79$ & $50.18$ & $\mathbf{94.76}$  & $\mathbf{0.708}$ \\
+$[20, 16]$ & \texttt{mosaic\_20\_16\_a8\_3cube\_12role} & $\F_{2^8}$ GFNI    & $6.95 / 22.0$ & $56.46$ & $42.55$ & $55.31$ & $95.25$           & $0.705$ \\
+$[20, 16]$ & \texttt{less\_20\_16\_a4}                  & $\F_{2^{16}}$ VPSHUFB & $7.00 / 19.0$ & $67.64$ & $46.79$ & $72.68$ & $121.88$       & $0.551$ \\
+$[20, 16]$ & \texttt{rs\_20\_16\_cauchy}                & $\F_{2^8}$ GFNI    & $16.00 / 16.0$& $47.37$ & $85.31$ & $54.35$ & $139.58$          & $0.481$ \\
+\midrule
+$[20, 17]$ & \texttt{mosaic\_20\_17\_a9\_6role}         & $\F_{2^8}$ GFNI    & $7.93 / 25.0$ & $53.17$ & $47.71$ & $52.67$ & $\mathbf{99.68}$  & $\mathbf{0.663}$ \\
+$[20, 17]$ & \texttt{less\_20\_17\_a3}                  & $\F_{2^8}$ VPSHUFB & $9.00 / 19.0$ & $59.07$ & $51.19$ & $58.15$ & $110.46$          & $0.598$ \\
+$[20, 17]$ & \texttt{less\_20\_17\_a3}                  & $\F_{2^8}$ GFNI    & $9.00 / 19.0$ & $62.25$ & $60.06$ & $93.46$ & $145.91$          & $0.453$ \\
+$[20, 17]$ & \texttt{rs\_20\_17\_cauchy}                & $\F_{2^8}$ GFNI    & $17.00 / 17.0$& $52.18$ & $82.44$ & $66.88$ & $146.75$          & $0.450$ \\
+\midrule
+$[14, 10]$ & \texttt{less\_14\_10\_a4}                  & $\F_{2^8}$ VPSHUFB & $4.64 / 13.0$ & $33.34$ & $26.88$ & $34.40$ & $\mathbf{61.57}$  & $\mathbf{1.090}$ \\
+$[14, 10]$ & \texttt{mosaic\_14\_10\_a16\_4cube\_dist}  & $\F_{2^8}$ GFNI    & $4.11 / 22.7$ & $34.88$ & $32.55$ & $34.15$ & $66.70$           & $1.006$ \\
+$[14, 10]$ & \texttt{mosaic\_14\_10\_a8\_3cube\_12role} & $\F_{2^8}$ VPSHUFB & $4.61 / 15.1$ & $36.42$ & $31.60$ & $35.45$ & $67.02$           & $1.001$ \\
+$[14, 10]$ & \texttt{mosaic\_14\_10\_a16\_8role}        & $\F_{2^8}$ GFNI    & $3.89 / 23.1$ & $35.17$ & $36.48$ & $37.38$ & $73.84$           & $0.909$ \\
+$[14, 10]$ & \texttt{rs\_14\_10\_cauchy}                & $\F_{2^8}$ GFNI    & $10.00 / 10.0$& $29.36$ & $45.57$ & $33.71$ & $86.38$           & $0.777$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+On $[20, 16]$, \texttt{mosaic\_20\_16\_a16\_8role} GFNI completes in $94.76\ms$ ($0.708\GBs$), beating $\F_{2^{16}}$ LESS \texttt{VPSHUFB} ($121.88\ms$) by \textbf{$1.29\times$} and RS GFNI ($139.58\ms$) by \textbf{$1.47\times$}. On $[20, 17]$, \texttt{mosaic\_20\_17\_a9\_6role} GFNI ($99.68\ms$) beats same-field LESS \texttt{VPSHUFB} ($110.46\ms$) by \textbf{$1.11\times$} and RS GFNI ($146.75\ms$) by \textbf{$1.47\times$}. By contrast, on $[14, 10]$ on this fast single-SSD path, same-field LESS \texttt{VPSHUFB} ($61.57\ms$) wins because its $13$ contiguous runs save $5.7$--$9.6\ms$ of I/O setup relative to Mosaic's $22.7$--$23.1$ runs, while Mosaic still beats RS ($86.38\ms$) by $1.17\times$--$1.30\times$.
+
+\paragraph{Apple M4 Pro (ARM64 NEON + Cold-NVMe \texttt{F\_NOCACHE}, $256\KiB$--$64\MiB$ Shards).}
+To map the shard-size crossover surface across ARM64 server-class SIMD, we swept shard sizes from $256\KiB$ to $64\MiB$ on Apple M4 Pro with \texttt{F\_NOCACHE} on both writer and reader (preventing buffer-cache residency). Table~\ref{tab:m4-sweep} summarizes the measured $1$T $p50$ and $4$T $p50$ repair latencies.
+
+\begin{table}[t]
+\centering
+\caption{Apple M4 Pro (ARM64 NEON + cold-NVMe \texttt{F\_NOCACHE}) end-to-end single-node repair latencies ($1$T $p50$ and $4$T $p50$ at largest shard size) comparing frozen Mosaic codes against our C/NEON reimplementation of LESS schedules.}
+\label{tab:m4-sweep}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Family & Scheme (Field) & $256\KiB$ ($1$T) & $1\MiB$ ($1$T) & $4\MiB$ ($1$T) & $16\MiB$ ($1$T) & $64\MiB$ ($1$T) & $64\MiB$ ($4$T) \\
+\midrule
+$[20,16]$ & \texttt{mosaic\_a16\_8role} ($\F_{2^8}$)   & $4.04\ms$ & $7.24\ms$ & $\mathbf{13.43}\ms$ & $\mathbf{36.75}\ms$ & $\mathbf{131.17}\ms$ & $\mathbf{120.67}\ms$ \\
+$[20,16]$ & \texttt{mosaic\_a8\_3cube} ($\F_{2^8}$)    & $\mathbf{3.09}\ms$ & $\mathbf{5.44}\ms$ & $14.11\ms$ & $40.63\ms$ & $158.43\ms$ & $150.12\ms$ \\
+$[20,16]$ & \texttt{less\_a4} ($\F_{2^{16}}$ NEON)     & $3.57\ms$ & $6.27\ms$ & $15.73\ms$ & $50.30\ms$ & $202.88\ms$ & $200.60\ms$ \\
+$[20,16]$ & \texttt{less\_a4} ($\F_{2^{16}}$ Jerasure) & $4.61\ms$ & $10.02\ms$& $33.16\ms$ & $118.13\ms$& $467.44\ms$ & $462.20\ms$ \\
+\midrule
+$[14,10]$ & \texttt{mosaic\_a16\_8role} ($\F_{2^8}$)   & $2.86\ms$ & $4.84\ms$ & $\mathbf{9.39}\ms$ & $28.92\ms$ & $\mathbf{85.42}\ms$ & $\mathbf{78.87}\ms$ \\
+$[14,10]$ & \texttt{mosaic\_a16\_4cube} ($\F_{2^8}$)   & $2.77\ms$ & $4.75\ms$ & $10.17\ms$& $29.64\ms$ & $97.93\ms$ & $212.86^*\ms$ \\
+$[14,10]$ & \texttt{mosaic\_a8\_3cube} ($\F_{2^8}$)    & $\mathbf{1.87}\ms$ & $3.74\ms$ & $9.63\ms$ & $\mathbf{25.26}\ms$ & $91.45\ms$ & $86.38\ms$ \\
+$[14,10]$ & \texttt{less\_a4} ($\F_{2^8}$ NEON)        & $2.29\ms$ & $\mathbf{3.33}\ms$ & $9.75\ms$ & $28.64\ms$ & $96.05\ms$ & $96.66\ms$ \\
+\midrule
+ & & $576\KiB$ ($1$T) & $2.25\MiB$ ($1$T) & $9\MiB$ ($1$T) & $36\MiB$ ($1$T) & $36\MiB$ ($4$T) & \\
+\cmidrule(lr){3-7}
+$[20,17]$ & \texttt{mosaic\_a9\_6role} ($\F_{2^8}$)    & $5.46\ms$ & $10.21\ms$& $\mathbf{24.75}\ms$ & $\mathbf{88.95}\ms$ & $\mathbf{80.54}\ms$ & -- \\
+$[20,17]$ & \texttt{less\_a3} ($\F_{2^8}$ NEON)        & $\mathbf{4.62}\ms$ & $\mathbf{8.38}\ms$ & $26.19\ms$ & $95.23\ms$ & $94.23\ms$ & -- \\
+\bottomrule
+\multicolumn{8}{@{}l@{}}{\scriptsize $^*$Intermittent single-SSD APFS background garbage-collection pause observed during concurrent $4$T reads.}
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:m4-sweep} and Figure~\ref{fig:hardware}(b) pinpoint the exact hardware crossover:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+\item On $[20, 16]$ at $64\MiB$ shards, \texttt{mosaic\_20\_16\_a16\_8role} ($131.17\ms$ $1$T / $120.67\ms$ $4$T) beats hand-vectorized $\F_{2^{16}}$ NEON LESS ($202.88$ / $200.60\ms$) by \textbf{$1.55\times$--$1.66\times$} and Jerasure-style scalar LESS ($467.44$ / $462.20\ms$) by \textbf{$3.56\times$--$3.83\times$}. At small $256\KiB$--$1\MiB$ shards, half-$\alpha$ \texttt{mosaic\_20\_16\_a8\_3cube\_12role} ($22$ runs, native $\F_{2^8}$) still beats NEON $\F_{2^{16}}$ LESS ($3.09$ vs.\ $3.57\ms$; $5.44$ vs.\ $6.27\ms$).
+\item On same-field $[14, 10]$ and $[20, 17]$, LESS's $1$-run layout wins at small shards ($\le 1$--$2.25\MiB$), while Mosaic's $11.9\%$--$16.2\%$ byte reduction takes the lead at $\ge 4$--$9\MiB$ shards, reaching $18.4\%$ faster $4$T rebuild on $[14,10]$ ($78.87$ vs.\ $96.66\ms$) and $14.5\%$ faster $4$T rebuild on $[20,17]$ ($80.54$ vs.\ $94.23\ms$) at $64 / 36\MiB$.
+\end{itemize}
+
+\paragraph{Disaggregated AI Cold-Tier Case Study and $O(1)$ Linear Erasure.}
+Disaggregated AI serving clusters archive tens of terabytes of immutable KV-cache prefixes and FP16 verification vectors on cold NVMe pools at $64\MiB$ shard granularity. Table~\ref{tab:ai-cold-tier} compares shortened MDS-verified subcodes of our frozen Mosaic matrices for $(12, 8)$ ($495/495$ MDS, $3.25$ mean shards) and $(16, 12)$ ($1{,}820/1{,}820$ MDS, $4.50$ uniform shards), alongside $(14,10)$ and $(20,16)$, against LESS and RS at $64\MiB$ shards on Apple M4 Pro. Mosaic cuts single-drive rebuild read volume by \textbf{$2.46\times$--$2.69\times$} relative to RS ($32.5\,\mathrm{TB}$ vs.\ $80.0\,\mathrm{TB}$ per $10\,\mathrm{TB}$ drive on $(12,8)$; $45.0\,\mathrm{TB}$ vs.\ $120.0\,\mathrm{TB}$ on $(16,12)$; $59.5\,\mathrm{TB}$ vs.\ $160.0\,\mathrm{TB}$ on $(20,16)$) and cuts $4$T repair latency by $39.6\%$--$45.6\%$ vs.\ RS; the right-hand column of Table~\ref{tab:ai-cold-tier} translates those exact helper-read volumes into an analytical $100\,\mathrm{GbE}$ line-rate serialization-time illustration ($\text{volume} / 12.5\GBs$, not a measured cluster NIC benchmark). Moreover, because systematic Mosaic codes are strictly linear over $\F_{2^8}$, logical deletion of a single $1{,}536\,\mathrm{B}$ FP16 vector touches only $1$ data chunk and $4$ parity chunks via XOR parity-delta accumulation: across $100/100$ random erasures on both $(12,8)$ and $(16,12)$ stripes, incremental parity updates matched full-stripe re-encoding byte-for-byte via SHA-256 in $0.80$--$0.86\us$ of in-memory NEON compute.
+
+\begin{table}[t]
+\centering
+\caption{Disaggregated AI cold-tier repair at $64\MiB$ shards (Apple M4 Pro ARM NEON + cold-NVMe \texttt{F\_NOCACHE} $4$T $p50$), paired with exact $10\,\mathrm{TB}$ helper-read volumes and an analytical $100\,\mathrm{GbE}$ serialization-time illustration ($\text{volume}/12.5\GBs$ line rate; not a measured NIC benchmark).}
+\label{tab:ai-cold-tier}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Geometry & Scheme (Field) & Mean Read (sh) & NEON Comp (ms) & $4$T NVMe+NEON (ms) & $10\,\mathrm{TB}$ Helper Read & Analytical $100\,\mathrm{GbE}$ Ser. \\
+\midrule
+$(12, 8)$  & \texttt{mosaic\_12\_8\_a16} ($\F_{2^8}$)   & $\mathbf{3.25}$ & $24.35$ & $\mathbf{68.28}$  & $\mathbf{32.50\,\mathrm{TB}}$ & $\mathbf{43.3\,\mathrm{min}}$ \\
+$(12, 8)$  & \texttt{less\_12\_8\_a4} ($\F_{2^8}$)      & $3.88$          & $24.86$ & $75.93$           & $38.75\,\mathrm{TB}$            & $51.7\,\mathrm{min}$ \\
+$(12, 8)$  & \texttt{rs\_12\_8\_cauchy} ($\F_{2^8}$)    & $8.00$          & $13.27$ & $112.95$          & $80.00\,\mathrm{TB}$            & $106.7\,\mathrm{min}$ \\
+\midrule
+$(14, 10)$ & \texttt{mosaic\_14\_10\_a16} ($\F_{2^8}$)  & $\mathbf{3.89}$ & $28.79$ & $\mathbf{78.53}$  & $\mathbf{38.93\,\mathrm{TB}}$ & $\mathbf{51.9\,\mathrm{min}}$ \\
+$(14, 10)$ & \texttt{less\_14\_10\_a4} ($\F_{2^8}$)     & $4.64$          & $29.71$ & $87.65$           & $46.43\,\mathrm{TB}$            & $61.9\,\mathrm{min}$ \\
+$(14, 10)$ & \texttt{rs\_14\_10\_cauchy} ($\F_{2^8}$)   & $10.00$         & $16.90$ & $136.82$          & $100.00\,\mathrm{TB}$           & $133.3\,\mathrm{min}$ \\
+\midrule
+$(16, 12)$ & \texttt{mosaic\_16\_12\_a16} ($\F_{2^8}$)  & $\mathbf{4.50}$ & $32.91$ & $\mathbf{103.08}$ & $\mathbf{45.00\,\mathrm{TB}}$ & $\mathbf{60.0\,\mathrm{min}}$ \\
+$(16, 12)$ & \texttt{less\_16\_12\_a4} ($\F_{2^8}$)     & $5.44$          & $34.90$ & $114.78$          & $54.38\,\mathrm{TB}$            & $72.5\,\mathrm{min}$ \\
+$(16, 12)$ & \texttt{rs\_16\_12\_cauchy} ($\F_{2^8}$)   & $12.00$         & $20.13$ & $189.43$          & $120.00\,\mathrm{TB}$           & $160.0\,\mathrm{min}$ \\
+\midrule
+$(20, 16)$ & \texttt{mosaic\_20\_16\_a16} ($\F_{2^8}$)  & $\mathbf{5.95}$ & $43.00$ & $\mathbf{124.30}$ & $\mathbf{59.50\,\mathrm{TB}}$ & $\mathbf{79.3\,\mathrm{min}}$ \\
+$(20, 16)$ & \texttt{less\_20\_16\_a4} ($\F_{2^{16}}$ NEON) & $7.00$      & $136.07$& $170.54$          & $70.00\,\mathrm{TB}$            & $93.3\,\mathrm{min}$ \\
+$(20, 16)$ & \texttt{rs\_20\_16\_cauchy} ($\F_{2^8}$)   & $16.00$         & $30.68$ & $226.66$          & $160.00\,\mathrm{TB}$           & $213.3\,\mathrm{min}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Related Work, Deployment Guidance, and Open Problems}
+\label{sec:related}
+
+\paragraph{Related Work.}
+Following Dimakis et al.~\cite{Dimakis2010}, early practical repair-friendly systems traded away full MSR optimality to keep sub-packetization small, including Hitchhiker~\cite{Rashmi2014} ($\alpha = 2$, $25\%$--$45\%$ read savings) and HashTag codes~\cite{Kralevska2018}. Exact MSR constructions reached practical byte-field rates through Butterfly codes~\cite{PamiesJuarez2016} ($r=2$), Ye--Barg array codes~\cite{YeBarg2017}, and Clay codes~\cite{Vajha2018}, whose all-node optimal-access sub-packetization floor $\alpha \ge r^{\min(k-1,\,\lceil (n-1)/r \rceil)}$ was proved tight by Balaji and Kumar~\cite{BalajiKumar2018,BalajiKumar2022}.
+
+Addressing helper-side disk fragmentation motivated three recent directions: G-Clay~\cite{Ma2024} applied Gray-code sub-chunk reorganization to Clay codes in Ceph (lowering average seeks, though Theorem~\ref{thm:ternary-impossibility} and Table~\ref{tab:atlas} show the tested reflected Gray ordering leaves worst-case runs unimproved and even balanced $\pm 1$ ternary Gray codes~\cite{BhatSavage1996,FlahiveBose2007,Flahive2008,Mutze2023} exceed $\Rmin(3,g)$ at $g \in \{3,4,5\}$ and sit asymptotically $1.5\times$ above the universal averaging bound); Zhang et al.~\cite{Zhang2024} and Yuan and Ge~\cite{YuanGe2026} studied zero-skip-cost zigzag/FR and constant-repair-matrix MDS array codes; and LESS~\cite{Cheng2026} introduced layered extended RS sub-stripes achieving $1$-run helper access at $\alpha \le r$. Our work advances these lines by (i) proving minimax extent bounds and exact constructions for coordinate-slice MSR codes across $g=2$, $10$ practical small-$r$ cases, and $11$ verified $r \ge 2g$ layouts, (ii) proving universal fixed-layout one-run and two-run cut-set converses across arbitrary linear MDS array codes (without restricting to constant repair matrices), and (iii) delivering six frozen native $\F_{256}$ Mosaic constructions that avoid LESS's $\F_{2^{16}}$ escalation on wide stripes.
+
+\paragraph{Concrete Deployment Guidance.}
+Table~\ref{tab:guidance} distills our theoretical and measured crossover results into a practical operator decision matrix.
+
+\begin{table}[t]
+\centering
+\caption{Operator code-selection matrix grounded in our verified theorems and bare-metal measurements.}
+\label{tab:guidance}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+Workload / Cluster Regime & Recommended Scheme & Primary Reason & Caveat / Boundary \\
+\midrule
+$[12,9]$ / $[16,12]$ MSR, $16$--$64\KiB$ & Seek-Optimal Clay ($\pi^{\mathrm{SB}}$) & $1.36\times$--$2.45\times$ NVMe QD$=1\text{--}32$ ($9\to 4$ ext.); & Requires $\ell = r^g$ sub-packetization; \\
+subpackets or nearline HDDs & over $\F_{2^8}$ (\texttt{0x11b} GFNI) & $59.3\%$ less traffic vs.\ RS; $25.4\GBs$ decode & full multi-host cluster tests remain open \\
+\midrule
+Wide-stripe $[20,16]$ / $[20,17]$, & Frozen Mosaic $\alpha = r^2$ & Native $\F_{2^8}$ (avoids $\F_{2^{16}}$); & Use $\alpha=8$ Mosaic ($22$ runs) \\
+large chunks ($\ge 4$--$64\MiB$) & (\texttt{8role} / \texttt{6role}) & $1.29\times$--$1.55\times$ vs.\ LESS; $-12\text{--}16\%$ B & if shards are $\le 1\MiB$ \\
+\midrule
+$[14,10]$ small chunks ($\le 1\MiB$) & LESS ($\alpha=4$, $\F_{2^8}$) or & $13$ runs minimize cold-SSD I/O & Mosaic overtakes on M4~Pro at $\ge 4$--$64\MiB$ \\
+or fast single-SSD low-latency & Mosaic $\alpha=8$ ($15.1$ runs) & command setup overhead & ($-16.2\%$ bytes, $1.23\times$ $4$T win) \\
+\midrule
+Zero-migration deployed RS / MR & Companion bit-level trace & Zero re-encoding; $33.6\%$ less WAN on & Full local helper disk read; \\
+grids over high-RTT WANs~\cite{Kurz2026TraceSystems} & repair (\texttt{libtrace\_repair}) & $\mathrm{RS}(20,16)$ ($43.3\%$--$50.0\%$ Norm-One MR) & does not cut local disk bytes \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Open Problems.}
+Three sharp mathematical and systems questions remain open: (1) proving universal integral-flow feasibility for Theorem~\ref{thm:euler-tour} across all $r \ge 2g, g \ge 3$, and extending exact minimax constructions into the remaining finite-gap regime $2 \le r < 2g$ for $g \ge 4$ (covering $(3,6), (4,5), (5,4)$); (2) narrowing the $22$-page gap between our Lean-verified universal $\le 2$-run converse ($P_{\max} \ge 78$) and our best native $\F_{256}$ $[20,16], \alpha=16$ construction ($P_{\max} = 100$); and (3) formalizing the linear-algebraic bridge from an arbitrary parity-check matrix $H$ to \texttt{MDSCutSetCode} directly inside Lean~4, paired with multi-host distributed cluster testing over \texttt{io\_uring} and RDMA.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Minimizing single-node repair latency in erasure-coded storage requires co-optimizing wire bytes, physical disk extent counts, and byte-field SIMD arithmetic. We established minimax extent limits and exact constructions for coordinate-slice MSR codes (proving the universal bound, exact $g=2$ serpentine resolution, $\pm 1$ ternary Gray lower bound and separation for $g \in \{3,4,5\}$, and a directed Eulerian backbone with slack inequality verified across $11/11$ layouts up to $161{,}051$ words alongside a $10$-case small-$r$ atlas), proved universal fixed-layout one-run and two-run cut-set converses for general linear MDS array codes, machine-checked $4{,}982$ lines and $222$ theorems in pure-kernel Lean~4 with zero \texttt{sorry} and zero custom axioms, and froze six exhaustively MDS-verified native $\F_{256}$ Mosaic constructions alongside a native-GFNI $[12,9]$ Clay codec. Bare-metal evaluations across AMD EPYC 4345P dual KIOXIA CM7-R Gen5 NVMe (through $\mathrm{QD}=32$), AMD EPYC 9355P cold-SSD \texttt{O\_DIRECT}, and Apple M4~Pro cold-NVMe ARM NEON confirm $1.29\times$--$2.45\times$ hardware gains (up to $3.56\times$ vs.\ scalar LESS) within clearly mapped systems crossover boundaries.
+
+\begin{thebibliography}{99}
+
+\bibitem{BalajiKumar2018}
+S.~B. Balaji and P.~V. Kumar, ``A tight lower bound on the sub-packetization level of optimal-access MSR and MDS codes,'' in \emph{Proc.\ IEEE Int.\ Symp.\ Inf.\ Theory (ISIT)}, 2018, pp.\ 2381--2385.
+
+\bibitem{BalajiKumar2022}
+S.~B. Balaji, M.~Vajha, and P.~V. Kumar, ``On lower bounds on sub-packetization level of MSR codes and on the structure of optimal-access MSR codes achieving the bound,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.\ 68, no.\ 10, pp.\ 6452--6471, 2022.
+
+\bibitem{BhatSavage1996}
+G.~S. Bhat and C.~D. Savage, ``Balanced Gray codes,'' \emph{Electron.\ J.\ Combin.}, vol.\ 3, no.\ 1, \#R25, 1996.
+
+\bibitem{Cheng2026}
+K.~Cheng, G.~Li, X.~Li, S.~Hu, and P.~P.~C. Lee, ``LESS is more for I/O-efficient repairs in erasure-coded storage,'' in \emph{Proc.\ 24th USENIX Conf.\ File and Storage Technologies (FAST~'26)}, 2026.
+
+\bibitem{Dimakis2010}
+A.~G. Dimakis, P.~B. Godfrey, Y.~Wu, M.~J. Wainwright, and K.~Ramchandran, ``Network coding for distributed storage systems,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.\ 56, no.\ 9, pp.\ 4539--4551, Sept.\ 2010.
+
+\bibitem{FlahiveBose2007}
+M.~Flahive and B.~Bose, ``Balancing cyclic $R$-ary Gray codes,'' \emph{Electron.\ J.\ Combin.}, vol.\ 14, no.\ 1, \#R31, 2007.
+
+\bibitem{Flahive2008}
+M.~Flahive, ``Balancing cyclic $R$-ary Gray codes.~II,'' \emph{Electron.\ J.\ Combin.}, vol.\ 15, no.\ 1, \#P128, 2008.
+
+\bibitem{Kralevska2018}
+K.~Kralevska, D.~Gligoroski, R.~E. Jensen, and H.~{\O}verby, ``HashTag erasure codes: From theory to practice,'' \emph{IEEE Trans.\ Big Data}, vol.\ 4, no.\ 4, pp.\ 516--529, Dec.\ 2018.
+
+\bibitem{Kurz2026CharGap}
+J.~Kurz, ``An unbounded characteristic gap for maximally recoverable grid codes,'' Zenodo v3, 2026, doi:\href{https://doi.org/10.5281/zenodo.25509164}{10.5281/zenodo.25509164}.
+
+\bibitem{Kurz2026Char2Atlas}
+J.~Kurz, ``Characteristic-two maximally recoverable grid codes over small fields,'' Zenodo v3, 2026, doi:\href{https://doi.org/10.5281/zenodo.25509194}{10.5281/zenodo.25509194}.
+
+\bibitem{Kurz2026BaerTrace}
+J.~Kurz, ``Exact bit-level trace-repair bandwidth on a Baer subline, with applications to multi-site maximally recoverable grid codes,'' Zenodo v3, 2026, doi:\href{https://doi.org/10.5281/zenodo.25509271}{10.5281/zenodo.25509271}.
+
+\bibitem{Kurz2026TraceSystems}
+J.~Kurz, ``Zero-migration direct-helper trace repair: SIMD silicon performance, the bandwidth-I/O-seek trilemma, and \texttt{libtrace\_repair},'' Preprint, 2026.
+
+\bibitem{Ma2024}
+B.~Ma, Y.~Hu, D.~Feng, R.~Wu, and K.~Zhang, ``Repair I/O optimization for Clay codes via Gray-code based sub-chunk reorganization in Ceph,'' in \emph{Proc.\ 38th Int.\ Conf.\ Massive Storage Systems and Technology (MSST~'24)}, 2024.
+
+\bibitem{Mutze2023}
+T.~M\"utze, ``Combinatorial Gray codes: An updated survey,'' \emph{Electron.\ J.\ Combin.}, Dynamic Survey \#DS26, 2023.
+
+\bibitem{PamiesJuarez2016}
+L.~Pamies-Juarez, F.~Blagojevic, R.~Mateescu, C.~Guyot, E.~En~Gad, and Z.~Bandic, ``Opening the chrysalis: On the real repair performance of MSR codes,'' in \emph{Proc.\ 14th USENIX Conf.\ File and Storage Technologies (FAST~'16)}, 2016, pp.\ 81--94.
+
+\bibitem{Rashmi2014}
+K.~V. Rashmi, N.~B. Shah, D.~Gu, H.~Kuang, D.~Borthakur, and K.~Ramchandran, ``A `Hitchhiker's' guide to fast and efficient data reconstruction in erasure-coded data centers,'' in \emph{Proc.\ ACM SIGCOMM}, 2014, pp.\ 331--342.
+
+\bibitem{Vajha2018}
+M.~Vajha, V.~Ramkumar, B.~Puranik, G.~Kini, E.~Lobo, B.~Sasidharan, P.~V. Kumar, A.~Barg, M.~Ye, S.~Narayanamurthy, S.~Hussain, and S.~Nandi, ``Clay codes: Moulding MDS codes to yield an MSR code,'' in \emph{Proc.\ 16th USENIX Conf.\ File and Storage Technologies (FAST~'18)}, 2018, pp.\ 139--154.
+
+\bibitem{YeBarg2017}
+M.~Ye and A.~Barg, ``Explicit constructions of high-rate MDS array codes with optimal repair bandwidth,'' \emph{IEEE Trans.\ Inf.\ Theory}, vol.\ 63, no.\ 4, pp.\ 2001--2014, Apr.\ 2017.
+
+\bibitem{YuanGe2026}
+Z.~Yuan and G.~Ge, ``Skip cost in MDS array codes: Lower bounds and high-rate zero-skip-cost repair,'' arXiv:2612.12421, Dec.\ 2026.
+
+\bibitem{Zhang2024}
+W.~Zhang, Y.~M. Chee, S.~H. Dau, T.~Etzion, H.~M. Kiah, and Y.~Luo, ``Repairing with zero skip cost,'' arXiv:2405.03614, May 2024.
+
+\end{thebibliography}
+
+\end{document}

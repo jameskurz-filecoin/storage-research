@@ -1,0 +1,1839 @@
+{
+  "schema_version": "phantom_borrowed_durability_v1.0",
+  "generated_utc": "2026-12-19T14:34:13Z",
+  "lean4_module": "formal/lean4/StorageConjectures/Moon22Phantom.lean (9 theorems, 0 sorry, 0 axioms)",
+  "backblaze_empirical": {
+    "generated_utc": "2026-12-19T14:33:47Z",
+    "elapsed_s": 401.56,
+    "quarters_ingested": [
+      "Q3_2023",
+      "Q4_2023",
+      "Q3_2024",
+      "Q3_2025",
+      "Q2_2026",
+      "Q3_2026"
+    ],
+    "total_valid_drive_days": 170078165,
+    "total_valid_failures": 7297,
+    "quarterly_fleet_aging": [
+      {
+        "quarter": "Q3_2023",
+        "n_calendar_days": 92,
+        "total_rows": 23601986,
+        "valid_poh_rows": 23555384,
+        "invalid_poh_rows": 46602,
+        "valid_poh_pct": 99.8,
+        "total_failures_all": 982,
+        "total_failures_valid": 976,
+        "fleet_afr_valid_pct": 1.5134,
+        "mean_age_yr": 3.3497,
+        "median_age_yr": 2.875,
+        "share_ge_5yr_pct": 22.6958,
+        "share_ge_6yr_pct": 20.275,
+        "share_ge_7yr_pct": 11.3647,
+        "cap_weighted_share_ge_5yr_pct": 10.773,
+        "cap_weighted_share_ge_6yr_pct": 9.2404,
+        "age_bins": {
+          "lt_1yr": {
+            "drive_days": 3219821,
+            "failures": 70,
+            "share_pct": 13.6692,
+            "afr_pct": 0.7941
+          },
+          "1_to_3yr": {
+            "drive_days": 10163377,
+            "failures": 271,
+            "share_pct": 43.1467,
+            "afr_pct": 0.9739
+          },
+          "3_to_5yr": {
+            "drive_days": 4826105,
+            "failures": 297,
+            "share_pct": 20.4883,
+            "afr_pct": 2.2478
+          },
+          "5_to_6yr": {
+            "drive_days": 570226,
+            "failures": 49,
+            "share_pct": 2.4208,
+            "afr_pct": 3.1386
+          },
+          "6_to_7yr": {
+            "drive_days": 2098854,
+            "failures": 137,
+            "share_pct": 8.9103,
+            "afr_pct": 2.3841
+          },
+          "ge_7yr": {
+            "drive_days": 2677001,
+            "failures": 152,
+            "share_pct": 11.3647,
+            "afr_pct": 2.0739
+          }
+        }
+      },
+      {
+        "quarter": "Q4_2023",
+        "n_calendar_days": 92,
+        "total_rows": 24790999,
+        "valid_poh_rows": 24743198,
+        "invalid_poh_rows": 47801,
+        "valid_poh_pct": 99.81,
+        "total_failures_all": 1057,
+        "total_failures_valid": 1051,
+        "fleet_afr_valid_pct": 1.5514,
+        "mean_age_yr": 3.2696,
+        "median_age_yr": 2.875,
+        "share_ge_5yr_pct": 20.1995,
+        "share_ge_6yr_pct": 18.982,
+        "share_ge_7yr_pct": 10.4065,
+        "cap_weighted_share_ge_5yr_pct": 9.8998,
+        "cap_weighted_share_ge_6yr_pct": 8.939,
+        "age_bins": {
+          "lt_1yr": {
+            "drive_days": 3667247,
+            "failures": 77,
+            "share_pct": 14.8212,
+            "afr_pct": 0.7669
+          },
+          "1_to_3yr": {
+            "drive_days": 9725276,
+            "failures": 291,
+            "share_pct": 39.3048,
+            "afr_pct": 1.0929
+          },
+          "3_to_5yr": {
+            "drive_days": 6352673,
+            "failures": 407,
+            "share_pct": 25.6744,
+            "afr_pct": 2.3401
+          },
+          "5_to_6yr": {
+            "drive_days": 301250,
+            "failures": 20,
+            "share_pct": 1.2175,
+            "afr_pct": 2.4249
+          },
+          "6_to_7yr": {
+            "drive_days": 2121844,
+            "failures": 118,
+            "share_pct": 8.5755,
+            "afr_pct": 2.0312
+          },
+          "ge_7yr": {
+            "drive_days": 2574908,
+            "failures": 138,
+            "share_pct": 10.4065,
+            "afr_pct": 1.9575
+          }
+        }
+      },
+      {
+        "quarter": "Q3_2024",
+        "n_calendar_days": 92,
+        "total_rows": 26822987,
+        "valid_poh_rows": 26771960,
+        "invalid_poh_rows": 51027,
+        "valid_poh_pct": 99.81,
+        "total_failures_all": 1424,
+        "total_failures_valid": 1410,
+        "fleet_afr_valid_pct": 1.9237,
+        "mean_age_yr": 3.2354,
+        "median_age_yr": 3.125,
+        "share_ge_5yr_pct": 16.3853,
+        "share_ge_6yr_pct": 12.0121,
+        "share_ge_7yr_pct": 10.1795,
+        "cap_weighted_share_ge_5yr_pct": 9.6077,
+        "cap_weighted_share_ge_6yr_pct": 5.8675,
+        "age_bins": {
+          "lt_1yr": {
+            "drive_days": 5006773,
+            "failures": 133,
+            "share_pct": 18.7016,
+            "afr_pct": 0.9703
+          },
+          "1_to_3yr": {
+            "drive_days": 7352352,
+            "failures": 272,
+            "share_pct": 27.4629,
+            "afr_pct": 1.3512
+          },
+          "3_to_5yr": {
+            "drive_days": 10026179,
+            "failures": 585,
+            "share_pct": 37.4503,
+            "afr_pct": 2.1311
+          },
+          "5_to_6yr": {
+            "drive_days": 1170782,
+            "failures": 183,
+            "share_pct": 4.3732,
+            "afr_pct": 5.7091
+          },
+          "6_to_7yr": {
+            "drive_days": 490612,
+            "failures": 76,
+            "share_pct": 1.8326,
+            "afr_pct": 5.658
+          },
+          "ge_7yr": {
+            "drive_days": 2725262,
+            "failures": 161,
+            "share_pct": 10.1795,
+            "afr_pct": 2.1578
+          }
+        }
+      },
+      {
+        "quarter": "Q3_2025",
+        "n_calendar_days": 92,
+        "total_rows": 29844451,
+        "valid_poh_rows": 29803749,
+        "invalid_poh_rows": 40702,
+        "valid_poh_pct": 99.86,
+        "total_failures_all": 1254,
+        "total_failures_valid": 1240,
+        "fleet_afr_valid_pct": 1.5196,
+        "mean_age_yr": 3.3889,
+        "median_age_yr": 3.375,
+        "share_ge_5yr_pct": 21.0184,
+        "share_ge_6yr_pct": 9.5382,
+        "share_ge_7yr_pct": 5.7979,
+        "cap_weighted_share_ge_5yr_pct": 15.3351,
+        "cap_weighted_share_ge_6yr_pct": 5.9424,
+        "age_bins": {
+          "lt_1yr": {
+            "drive_days": 4733438,
+            "failures": 137,
+            "share_pct": 15.882,
+            "afr_pct": 1.0571
+          },
+          "1_to_3yr": {
+            "drive_days": 8882160,
+            "failures": 188,
+            "share_pct": 29.8022,
+            "afr_pct": 0.7731
+          },
+          "3_to_5yr": {
+            "drive_days": 9923883,
+            "failures": 490,
+            "share_pct": 33.2974,
+            "afr_pct": 1.8035
+          },
+          "5_to_6yr": {
+            "drive_days": 3421534,
+            "failures": 215,
+            "share_pct": 11.4802,
+            "afr_pct": 2.2951
+          },
+          "6_to_7yr": {
+            "drive_days": 1114751,
+            "failures": 133,
+            "share_pct": 3.7403,
+            "afr_pct": 4.3578
+          },
+          "ge_7yr": {
+            "drive_days": 1727983,
+            "failures": 77,
+            "share_pct": 5.7979,
+            "afr_pct": 1.6276
+          }
+        }
+      },
+      {
+        "quarter": "Q2_2026",
+        "n_calendar_days": 91,
+        "total_rows": 31968003,
+        "valid_poh_rows": 31926767,
+        "invalid_poh_rows": 41236,
+        "valid_poh_pct": 99.87,
+        "total_failures_all": 1522,
+        "total_failures_valid": 1500,
+        "fleet_afr_valid_pct": 1.716,
+        "mean_age_yr": 3.5482,
+        "median_age_yr": 3.625,
+        "share_ge_5yr_pct": 30.986,
+        "share_ge_6yr_pct": 11.983,
+        "share_ge_7yr_pct": 4.8135,
+        "cap_weighted_share_ge_5yr_pct": 24.2387,
+        "cap_weighted_share_ge_6yr_pct": 8.4152,
+        "age_bins": {
+          "lt_1yr": {
+            "drive_days": 4809610,
+            "failures": 196,
+            "share_pct": 15.0645,
+            "afr_pct": 1.4885
+          },
+          "1_to_3yr": {
+            "drive_days": 9636321,
+            "failures": 213,
+            "share_pct": 30.1826,
+            "afr_pct": 0.8073
+          },
+          "3_to_5yr": {
+            "drive_days": 7588022,
+            "failures": 294,
+            "share_pct": 23.767,
+            "afr_pct": 1.4152
+          },
+          "5_to_6yr": {
+            "drive_days": 6067030,
+            "failures": 298,
+            "share_pct": 19.003,
+            "afr_pct": 1.794
+          },
+          "6_to_7yr": {
+            "drive_days": 2288977,
+            "failures": 302,
+            "share_pct": 7.1695,
+            "afr_pct": 4.819
+          },
+          "ge_7yr": {
+            "drive_days": 1536807,
+            "failures": 197,
+            "share_pct": 4.8135,
+            "afr_pct": 4.6821
+          }
+        }
+      },
+      {
+        "quarter": "Q3_2026",
+        "n_calendar_days": 92,
+        "total_rows": 33318960,
+        "valid_poh_rows": 33277107,
+        "invalid_poh_rows": 41853,
+        "valid_poh_pct": 99.87,
+        "total_failures_all": 1173,
+        "total_failures_valid": 1120,
+        "fleet_afr_valid_pct": 1.2293,
+        "mean_age_yr": 3.4979,
+        "median_age_yr": 3.375,
+        "share_ge_5yr_pct": 32.5822,
+        "share_ge_6yr_pct": 13.7317,
+        "share_ge_7yr_pct": 3.7707,
+        "cap_weighted_share_ge_5yr_pct": 25.9507,
+        "cap_weighted_share_ge_6yr_pct": 10.2277,
+        "age_bins": {
+          "lt_1yr": {
+            "drive_days": 5705890,
+            "failures": 247,
+            "share_pct": 17.1466,
+            "afr_pct": 1.5811
+          },
+          "1_to_3yr": {
+            "drive_days": 9624486,
+            "failures": 179,
+            "share_pct": 28.9222,
+            "afr_pct": 0.6793
+          },
+          "3_to_5yr": {
+            "drive_days": 7104321,
+            "failures": 197,
+            "share_pct": 21.349,
+            "afr_pct": 1.0128
+          },
+          "5_to_6yr": {
+            "drive_days": 6272906,
+            "failures": 201,
+            "share_pct": 18.8505,
+            "afr_pct": 1.1704
+          },
+          "6_to_7yr": {
+            "drive_days": 3314713,
+            "failures": 179,
+            "share_pct": 9.9609,
+            "afr_pct": 1.9724
+          },
+          "ge_7yr": {
+            "drive_days": 1254791,
+            "failures": 117,
+            "share_pct": 3.7707,
+            "afr_pct": 3.4057
+          }
+        }
+      }
+    ],
+    "fleet_aging_shift_2023_vs_2026q3": {
+      "2023_h2_mean_share_ge_5yr_pct": 21.4476,
+      "2026_q3_share_ge_5yr_pct": 32.5822,
+      "ratio_ge_5yr_2026q3_vs_2023h2": 1.5192,
+      "2023_h2_mean_share_ge_6yr_pct": 19.6285,
+      "2026_q3_share_ge_6yr_pct": 13.7317,
+      "ratio_ge_6yr_2026q3_vs_2023h2": 0.6996,
+      "2023_q3_mean_age_yr": 3.3497,
+      "2026_q3_mean_age_yr": 3.4979
+    },
+    "within_model_age_hazard_ratios": {
+      "lt_1yr_vs_1_3yr": {
+        "n_informative_models": 42,
+        "stratified_ref_drive_days": 55101250,
+        "stratified_ref_failures": 1359,
+        "stratified_ref_afr_pct": 0.9008,
+        "stratified_tgt_drive_days": 25927721,
+        "stratified_tgt_failures": 819,
+        "stratified_tgt_afr_pct": 1.1537,
+        "mh_within_model_irr": 1.1019,
+        "mh_ci95": [
+          0.9968,
+          1.2181
+        ],
+        "poisson_fe_within_model_irr": 1.1053,
+        "poisson_fe_ci95": [
+          0.9967,
+          1.2258
+        ],
+        "ci95_excludes_1_0": false,
+        "naive_unstratified_irr": 1.241,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 1.1573
+      },
+      "3_5yr_vs_1_3yr": {
+        "n_informative_models": 45,
+        "stratified_ref_drive_days": 51413790,
+        "stratified_ref_failures": 1224,
+        "stratified_ref_afr_pct": 0.8695,
+        "stratified_tgt_drive_days": 45740774,
+        "stratified_tgt_failures": 2260,
+        "stratified_tgt_afr_pct": 1.8047,
+        "mh_within_model_irr": 1.5952,
+        "mh_ci95": [
+          1.4755,
+          1.7245
+        ],
+        "poisson_fe_within_model_irr": 1.5999,
+        "poisson_fe_ci95": [
+          1.4795,
+          1.73
+        ],
+        "ci95_excludes_1_0": true,
+        "naive_unstratified_irr": 1.9404,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 1.8095
+      },
+      "5_6yr_vs_1_3yr": {
+        "n_informative_models": 34,
+        "stratified_ref_drive_days": 35485487,
+        "stratified_ref_failures": 1049,
+        "stratified_ref_afr_pct": 1.0797,
+        "stratified_tgt_drive_days": 17683964,
+        "stratified_tgt_failures": 948,
+        "stratified_tgt_afr_pct": 1.958,
+        "mh_within_model_irr": 1.3909,
+        "mh_ci95": [
+          1.24,
+          1.5603
+        ],
+        "poisson_fe_within_model_irr": 1.391,
+        "poisson_fe_ci95": [
+          1.2403,
+          1.5599
+        ],
+        "ci95_excludes_1_0": true,
+        "naive_unstratified_irr": 2.1252,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 1.9818
+      },
+      "6_7yr_vs_1_3yr": {
+        "n_informative_models": 23,
+        "stratified_ref_drive_days": 30088924,
+        "stratified_ref_failures": 805,
+        "stratified_ref_afr_pct": 0.9772,
+        "stratified_tgt_drive_days": 11090079,
+        "stratified_tgt_failures": 919,
+        "stratified_tgt_afr_pct": 3.0267,
+        "mh_within_model_irr": 1.9532,
+        "mh_ci95": [
+          1.668,
+          2.2872
+        ],
+        "poisson_fe_within_model_irr": 2.1247,
+        "poisson_fe_ci95": [
+          1.7846,
+          2.5297
+        ],
+        "ci95_excludes_1_0": true,
+        "naive_unstratified_irr": 3.2384,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 3.0198
+      },
+      "ge_7yr_vs_1_3yr": {
+        "n_informative_models": 14,
+        "stratified_ref_drive_days": 5008706,
+        "stratified_ref_failures": 115,
+        "stratified_ref_afr_pct": 0.8386,
+        "stratified_tgt_drive_days": 11914346,
+        "stratified_tgt_failures": 831,
+        "stratified_tgt_afr_pct": 2.5475,
+        "mh_within_model_irr": 1.8131,
+        "mh_ci95": [
+          1.4025,
+          2.3439
+        ],
+        "poisson_fe_within_model_irr": 2.3665,
+        "poisson_fe_ci95": [
+          1.6463,
+          3.402
+        ],
+        "ci95_excludes_1_0": true,
+        "naive_unstratified_irr": 2.6391,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 2.461
+      },
+      "5_7yr_vs_1_3yr": {
+        "n_informative_models": 34,
+        "stratified_ref_drive_days": 35485487,
+        "stratified_ref_failures": 1049,
+        "stratified_ref_afr_pct": 1.0797,
+        "stratified_tgt_drive_days": 28774882,
+        "stratified_tgt_failures": 1867,
+        "stratified_tgt_afr_pct": 2.3699,
+        "mh_within_model_irr": 1.5187,
+        "mh_ci95": [
+          1.3624,
+          1.693
+        ],
+        "poisson_fe_within_model_irr": 1.5188,
+        "poisson_fe_ci95": [
+          1.3631,
+          1.6923
+        ],
+        "ci95_excludes_1_0": true,
+        "naive_unstratified_irr": 2.5604,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 2.3876
+      },
+      "ge_5yr_vs_1_3yr": {
+        "n_informative_models": 34,
+        "stratified_ref_drive_days": 35485487,
+        "stratified_ref_failures": 1049,
+        "stratified_ref_afr_pct": 1.0797,
+        "stratified_tgt_drive_days": 40689819,
+        "stratified_tgt_failures": 2698,
+        "stratified_tgt_afr_pct": 2.4218,
+        "mh_within_model_irr": 1.5211,
+        "mh_ci95": [
+          1.3656,
+          1.6943
+        ],
+        "poisson_fe_within_model_irr": 1.5238,
+        "poisson_fe_ci95": [
+          1.368,
+          1.6972
+        ],
+        "ci95_excludes_1_0": true,
+        "naive_unstratified_irr": 2.584,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 2.4096
+      },
+      "ge_6yr_vs_1_3yr": {
+        "n_informative_models": 23,
+        "stratified_ref_drive_days": 30088924,
+        "stratified_ref_failures": 805,
+        "stratified_ref_afr_pct": 0.9772,
+        "stratified_tgt_drive_days": 23005016,
+        "stratified_tgt_failures": 1750,
+        "stratified_tgt_afr_pct": 2.7785,
+        "mh_within_model_irr": 1.9757,
+        "mh_ci95": [
+          1.6953,
+          2.3025
+        ],
+        "poisson_fe_within_model_irr": 2.1827,
+        "poisson_fe_ci95": [
+          1.8377,
+          2.5923
+        ],
+        "ci95_excludes_1_0": true,
+        "naive_unstratified_irr": 2.9254,
+        "naive_ref_afr_pct": 0.9325,
+        "naive_tgt_afr_pct": 2.7279
+      }
+    },
+    "top_multi_age_models": [
+      {
+        "model": "TOSHIBA MG07ACA14TA",
+        "days_1_3yr": 4365075,
+        "fails_1_3yr": 74,
+        "afr_1_3yr_pct": 0.6192,
+        "days_ge_5yr": 7028205,
+        "fails_ge_5yr": 320,
+        "afr_ge_5yr_pct": 1.663,
+        "within_model_ratio_ge5_vs_1_3": 2.686
+      },
+      {
+        "model": "ST16000NM001G",
+        "days_1_3yr": 8356398,
+        "fails_1_3yr": 126,
+        "afr_1_3yr_pct": 0.5507,
+        "days_ge_5yr": 872845,
+        "fails_ge_5yr": 24,
+        "afr_ge_5yr_pct": 1.0043,
+        "within_model_ratio_ge5_vs_1_3": 1.824
+      },
+      {
+        "model": "ST8000NM0055",
+        "days_1_3yr": 150095,
+        "fails_1_3yr": 12,
+        "afr_1_3yr_pct": 2.9202,
+        "days_ge_5yr": 5603262,
+        "fails_ge_5yr": 427,
+        "afr_ge_5yr_pct": 2.7834,
+        "within_model_ratio_ge5_vs_1_3": 0.953
+      },
+      {
+        "model": "ST12000NM0008",
+        "days_1_3yr": 529624,
+        "fails_1_3yr": 45,
+        "afr_1_3yr_pct": 3.1034,
+        "days_ge_5yr": 4663018,
+        "fails_ge_5yr": 390,
+        "afr_ge_5yr_pct": 3.0548,
+        "within_model_ratio_ge5_vs_1_3": 0.984
+      },
+      {
+        "model": "HGST HUH721212ALE604",
+        "days_1_3yr": 2427927,
+        "fails_1_3yr": 63,
+        "afr_1_3yr_pct": 0.9478,
+        "days_ge_5yr": 1801515,
+        "fails_ge_5yr": 131,
+        "afr_ge_5yr_pct": 2.656,
+        "within_model_ratio_ge5_vs_1_3": 2.802
+      },
+      {
+        "model": "ST12000NM001G",
+        "days_1_3yr": 1489559,
+        "fails_1_3yr": 39,
+        "afr_1_3yr_pct": 0.9563,
+        "days_ge_5yr": 2368623,
+        "fails_ge_5yr": 80,
+        "afr_ge_5yr_pct": 1.2336,
+        "within_model_ratio_ge5_vs_1_3": 1.29
+      },
+      {
+        "model": "HGST HUH721212ALN604",
+        "days_1_3yr": 128409,
+        "fails_1_3yr": 6,
+        "afr_1_3yr_pct": 1.7067,
+        "days_ge_5yr": 3453767,
+        "fails_ge_5yr": 550,
+        "afr_ge_5yr_pct": 5.8165,
+        "within_model_ratio_ge5_vs_1_3": 3.408
+      },
+      {
+        "model": "ST8000DM002",
+        "days_1_3yr": 241967,
+        "fails_1_3yr": 14,
+        "afr_1_3yr_pct": 2.1133,
+        "days_ge_5yr": 2909406,
+        "fails_ge_5yr": 162,
+        "afr_ge_5yr_pct": 2.0338,
+        "within_model_ratio_ge5_vs_1_3": 0.962
+      },
+      {
+        "model": "ST14000NM001G",
+        "days_1_3yr": 1542401,
+        "fails_1_3yr": 70,
+        "afr_1_3yr_pct": 1.6576,
+        "days_ge_5yr": 1506737,
+        "fails_ge_5yr": 57,
+        "afr_ge_5yr_pct": 1.3817,
+        "within_model_ratio_ge5_vs_1_3": 0.834
+      },
+      {
+        "model": "WDC WUH721414ALE6L4",
+        "days_1_3yr": 1311149,
+        "fails_1_3yr": 14,
+        "afr_1_3yr_pct": 0.39,
+        "days_ge_5yr": 1494107,
+        "fails_ge_5yr": 36,
+        "afr_ge_5yr_pct": 0.8801,
+        "within_model_ratio_ge5_vs_1_3": 2.257
+      },
+      {
+        "model": "TOSHIBA MG08ACA16TE",
+        "days_1_3yr": 1602493,
+        "fails_1_3yr": 44,
+        "afr_1_3yr_pct": 1.0029,
+        "days_ge_5yr": 51120,
+        "fails_ge_5yr": 0,
+        "afr_ge_5yr_pct": 0.0,
+        "within_model_ratio_ge5_vs_1_3": 0.0
+      },
+      {
+        "model": "TOSHIBA MG08ACA16TEY",
+        "days_1_3yr": 1230299,
+        "fails_1_3yr": 102,
+        "afr_1_3yr_pct": 3.0282,
+        "days_ge_5yr": 242104,
+        "fails_ge_5yr": 18,
+        "afr_ge_5yr_pct": 2.7156,
+        "within_model_ratio_ge5_vs_1_3": 0.897
+      },
+      {
+        "model": "WDC WUH721816ALE6L0",
+        "days_1_3yr": 750942,
+        "fails_1_3yr": 19,
+        "afr_1_3yr_pct": 0.9241,
+        "days_ge_5yr": 132353,
+        "fails_ge_5yr": 2,
+        "afr_ge_5yr_pct": 0.5519,
+        "within_model_ratio_ge5_vs_1_3": 0.597
+      },
+      {
+        "model": "ST14000NM0138",
+        "days_1_3yr": 225397,
+        "fails_1_3yr": 51,
+        "afr_1_3yr_pct": 8.2644,
+        "days_ge_5yr": 219961,
+        "fails_ge_5yr": 36,
+        "afr_ge_5yr_pct": 5.9779,
+        "within_model_ratio_ge5_vs_1_3": 0.723
+      },
+      {
+        "model": "Seagate BarraCuda 120 SSD ZA250CM10003",
+        "days_1_3yr": 182749,
+        "fails_1_3yr": 2,
+        "afr_1_3yr_pct": 0.3997,
+        "days_ge_5yr": 153330,
+        "fails_ge_5yr": 0,
+        "afr_ge_5yr_pct": 0.0,
+        "within_model_ratio_ge5_vs_1_3": 0.0
+      }
+    ]
+  },
+  "ctmc_scenarios": {
+    "bb_17_3_declustered_24h_measured_ge5": {
+      "code": "Backblaze 17+3",
+      "n": 20,
+      "k": 17,
+      "r": 3,
+      "thinned_code": "18+2",
+      "fill_mode": "realistic_declustered",
+      "n_pool": 100,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 24.0,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 4.4706,
+      "baseline_nines": 10.686,
+      "baseline_annual_dl": 2.0625902302185305e-11,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 1.121241799159906e-10,
+          "durability_nines": 9.95,
+          "nines_lost": 0.735,
+          "nines_lost_per_1pct_capacity": 0.1287
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=4.47x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 1.8040300974553503e-09,
+          "durability_nines": 8.744,
+          "nines_lost": 1.942,
+          "nines_lost_per_1pct_capacity": 0.1651
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 17+3 -> 18+2",
+          "capacity_conjured_pct": 5.882,
+          "annual_dl_prob": 8.803288826753444e-08,
+          "durability_nines": 7.055,
+          "nines_lost": 3.63,
+          "nines_lost_per_1pct_capacity": 0.6171
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 6.13396152216242e-06,
+          "durability_nines": 5.212,
+          "nines_lost": 5.473,
+          "nines_lost_per_1pct_capacity": 0.218
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 2.0980765144259182e-05,
+          "durability_nines": 4.678,
+          "nines_lost": 6.007,
+          "nines_lost_per_1pct_capacity": 0.2393
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.706,
+          "spare_drives_in_pool": 19,
+          "nines_fill_only": 11.139,
+          "nines_lost_fill_only": -0.453,
+          "nines_full_bundle_at_u": 6.806,
+          "nines_lost_full_bundle_at_u": 3.88
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 15,
+          "nines_fill_only": 10.686,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 6.504,
+          "nines_lost_full_bundle_at_u": 4.182
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.853,
+          "spare_drives_in_pool": 9,
+          "nines_fill_only": 9.884,
+          "nines_lost_fill_only": 0.801,
+          "nines_full_bundle_at_u": 5.97,
+          "nines_lost_full_bundle_at_u": 4.715
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 2.97,
+          "spare_drives_in_pool": 6,
+          "nines_fill_only": 9.273,
+          "nines_lost_fill_only": 1.413,
+          "nines_full_bundle_at_u": 5.564,
+          "nines_lost_full_bundle_at_u": 5.122
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 4.471,
+          "spare_drives_in_pool": 5,
+          "nines_fill_only": 8.744,
+          "nines_lost_fill_only": 1.942,
+          "nines_full_bundle_at_u": 5.212,
+          "nines_lost_full_bundle_at_u": 5.473
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 7.988,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 7.997,
+          "nines_lost_fill_only": 2.689,
+          "nines_full_bundle_at_u": 4.717,
+          "nines_lost_full_bundle_at_u": 5.968
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 12.394,
+          "spare_drives_in_pool": 2,
+          "nines_fill_only": 7.355,
+          "nines_lost_fill_only": 3.33,
+          "nines_full_bundle_at_u": 4.347,
+          "nines_lost_full_bundle_at_u": 6.338
+        }
+      ]
+    },
+    "bb_17_3_declustered_24h_measured_ge6": {
+      "code": "Backblaze 17+3",
+      "n": 20,
+      "k": 17,
+      "r": 3,
+      "thinned_code": "18+2",
+      "fill_mode": "realistic_declustered",
+      "n_pool": 100,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 24.0,
+      "age_hazard_multiplier_a": 1.9757,
+      "window_stretch_85_to_95_b": 4.4706,
+      "baseline_nines": 10.686,
+      "baseline_annual_dl": 2.0625902302185305e-11,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 3.234403443638469e-10,
+          "durability_nines": 9.49,
+          "nines_lost": 1.195,
+          "nines_lost_per_1pct_capacity": 0.2092
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=4.47x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 1.8040300974553503e-09,
+          "durability_nines": 8.744,
+          "nines_lost": 1.942,
+          "nines_lost_per_1pct_capacity": 0.1651
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 17+3 -> 18+2",
+          "capacity_conjured_pct": 5.882,
+          "annual_dl_prob": 8.803288826753444e-08,
+          "durability_nines": 7.055,
+          "nines_lost": 3.63,
+          "nines_lost_per_1pct_capacity": 0.6171
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 1.3548635876840999e-05,
+          "durability_nines": 4.868,
+          "nines_lost": 5.817,
+          "nines_lost_per_1pct_capacity": 0.2318
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 4.653273175103366e-05,
+          "durability_nines": 4.332,
+          "nines_lost": 6.353,
+          "nines_lost_per_1pct_capacity": 0.2531
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.706,
+          "spare_drives_in_pool": 19,
+          "nines_fill_only": 11.139,
+          "nines_lost_fill_only": -0.453,
+          "nines_full_bundle_at_u": 6.461,
+          "nines_lost_full_bundle_at_u": 4.225
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 15,
+          "nines_fill_only": 10.686,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 6.159,
+          "nines_lost_full_bundle_at_u": 4.527
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.853,
+          "spare_drives_in_pool": 9,
+          "nines_fill_only": 9.884,
+          "nines_lost_fill_only": 0.801,
+          "nines_full_bundle_at_u": 5.626,
+          "nines_lost_full_bundle_at_u": 5.06
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 2.97,
+          "spare_drives_in_pool": 6,
+          "nines_fill_only": 9.273,
+          "nines_lost_fill_only": 1.413,
+          "nines_full_bundle_at_u": 5.219,
+          "nines_lost_full_bundle_at_u": 5.466
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 4.471,
+          "spare_drives_in_pool": 5,
+          "nines_fill_only": 8.744,
+          "nines_lost_fill_only": 1.942,
+          "nines_full_bundle_at_u": 4.868,
+          "nines_lost_full_bundle_at_u": 5.817
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 7.988,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 7.997,
+          "nines_lost_fill_only": 2.689,
+          "nines_full_bundle_at_u": 4.374,
+          "nines_lost_full_bundle_at_u": 6.312
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 12.394,
+          "spare_drives_in_pool": 2,
+          "nines_fill_only": 7.355,
+          "nines_lost_fill_only": 3.33,
+          "nines_full_bundle_at_u": 4.005,
+          "nines_lost_full_bundle_at_u": 6.68
+        }
+      ]
+    },
+    "bb_17_3_declustered_47h_20tb_measured_ge5": {
+      "code": "Backblaze 17+3 (20TB)",
+      "n": 20,
+      "k": 17,
+      "r": 3,
+      "thinned_code": "18+2",
+      "fill_mode": "realistic_declustered",
+      "n_pool": 100,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 47.22,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 4.4706,
+      "baseline_nines": 9.806,
+      "baseline_annual_dl": 1.561663053724283e-10,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 8.484750020828137e-10,
+          "durability_nines": 9.071,
+          "nines_lost": 0.735,
+          "nines_lost_per_1pct_capacity": 0.1286
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=4.47x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 1.3374147024156735e-08,
+          "durability_nines": 7.874,
+          "nines_lost": 1.933,
+          "nines_lost_per_1pct_capacity": 0.1643
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 17+3 -> 18+2",
+          "capacity_conjured_pct": 5.882,
+          "annual_dl_prob": 3.390282522857063e-07,
+          "durability_nines": 6.47,
+          "nines_lost": 3.337,
+          "nines_lost_per_1pct_capacity": 0.5672
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 2.3134025114220042e-05,
+          "durability_nines": 4.636,
+          "nines_lost": 5.171,
+          "nines_lost_per_1pct_capacity": 0.206
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 7.881219684096453e-05,
+          "durability_nines": 4.103,
+          "nines_lost": 5.703,
+          "nines_lost_per_1pct_capacity": 0.2272
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.706,
+          "spare_drives_in_pool": 19,
+          "nines_fill_only": 10.259,
+          "nines_lost_fill_only": -0.452,
+          "nines_full_bundle_at_u": 6.22,
+          "nines_lost_full_bundle_at_u": 3.587
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 15,
+          "nines_fill_only": 9.806,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 5.919,
+          "nines_lost_full_bundle_at_u": 3.888
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.853,
+          "spare_drives_in_pool": 9,
+          "nines_fill_only": 9.007,
+          "nines_lost_fill_only": 0.799,
+          "nines_full_bundle_at_u": 5.387,
+          "nines_lost_full_bundle_at_u": 4.419
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 2.97,
+          "spare_drives_in_pool": 6,
+          "nines_fill_only": 8.399,
+          "nines_lost_fill_only": 1.408,
+          "nines_full_bundle_at_u": 4.983,
+          "nines_lost_full_bundle_at_u": 4.823
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 4.471,
+          "spare_drives_in_pool": 5,
+          "nines_fill_only": 7.874,
+          "nines_lost_fill_only": 1.933,
+          "nines_full_bundle_at_u": 4.636,
+          "nines_lost_full_bundle_at_u": 5.171
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 7.988,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 7.137,
+          "nines_lost_fill_only": 2.67,
+          "nines_full_bundle_at_u": 4.15,
+          "nines_lost_full_bundle_at_u": 5.657
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 12.394,
+          "spare_drives_in_pool": 2,
+          "nines_fill_only": 6.795,
+          "nines_lost_fill_only": 3.011,
+          "nines_full_bundle_at_u": 3.792,
+          "nines_lost_full_bundle_at_u": 6.015
+        }
+      ]
+    },
+    "bb_17_3_optimistic_flat95_24h_measured_ge5": {
+      "code": "Backblaze 17+3 (Flat-95% Control)",
+      "n": 20,
+      "k": 17,
+      "r": 3,
+      "thinned_code": "18+2",
+      "fill_mode": "optimistic_hyperscaler_flat95",
+      "n_pool": 1000,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 24.0,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 1.1176,
+      "baseline_nines": 10.686,
+      "baseline_annual_dl": 2.0625902302185305e-11,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 1.121241799159906e-10,
+          "durability_nines": 9.95,
+          "nines_lost": 0.735,
+          "nines_lost_per_1pct_capacity": 0.1287
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=1.12x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 2.877497889461453e-11,
+          "durability_nines": 10.541,
+          "nines_lost": 0.145,
+          "nines_lost_per_1pct_capacity": 0.0123
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 17+3 -> 18+2",
+          "capacity_conjured_pct": 5.882,
+          "annual_dl_prob": 8.803288826753444e-08,
+          "durability_nines": 7.055,
+          "nines_lost": 3.63,
+          "nines_lost_per_1pct_capacity": 0.6171
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 3.911313118237793e-07,
+          "durability_nines": 6.408,
+          "nines_lost": 4.278,
+          "nines_lost_per_1pct_capacity": 0.1704
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 1.3420143023544723e-06,
+          "durability_nines": 5.872,
+          "nines_lost": 4.813,
+          "nines_lost_per_1pct_capacity": 0.1918
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.941,
+          "spare_drives_in_pool": 199,
+          "nines_fill_only": 10.764,
+          "nines_lost_fill_only": -0.079,
+          "nines_full_bundle_at_u": 6.556,
+          "nines_lost_full_bundle_at_u": 4.129
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 150,
+          "nines_fill_only": 10.686,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 6.504,
+          "nines_lost_full_bundle_at_u": 4.182
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.059,
+          "spare_drives_in_pool": 99,
+          "nines_fill_only": 10.611,
+          "nines_lost_fill_only": 0.074,
+          "nines_full_bundle_at_u": 6.454,
+          "nines_lost_full_bundle_at_u": 4.231
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 1.094,
+          "spare_drives_in_pool": 69,
+          "nines_fill_only": 10.569,
+          "nines_lost_fill_only": 0.117,
+          "nines_full_bundle_at_u": 6.426,
+          "nines_lost_full_bundle_at_u": 4.259
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 1.118,
+          "spare_drives_in_pool": 50,
+          "nines_fill_only": 10.541,
+          "nines_lost_fill_only": 0.145,
+          "nines_full_bundle_at_u": 6.408,
+          "nines_lost_full_bundle_at_u": 4.278
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 1.902,
+          "spare_drives_in_pool": 30,
+          "nines_fill_only": 9.85,
+          "nines_lost_fill_only": 0.835,
+          "nines_full_bundle_at_u": 5.948,
+          "nines_lost_full_bundle_at_u": 4.738
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 2.882,
+          "spare_drives_in_pool": 20,
+          "nines_fill_only": 9.311,
+          "nines_lost_fill_only": 1.374,
+          "nines_full_bundle_at_u": 5.589,
+          "nines_lost_full_bundle_at_u": 5.096
+        }
+      ]
+    },
+    "bb_17_3_clustered_24h_measured_ge5": {
+      "code": "Backblaze 17+3 (Clustered Tome)",
+      "n": 20,
+      "k": 17,
+      "r": 3,
+      "thinned_code": "18+2",
+      "fill_mode": "realistic_declustered",
+      "n_pool": 20,
+      "declustered_parallel_repair": false,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 24.0,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 4.4706,
+      "baseline_nines": 9.909,
+      "baseline_annual_dl": 1.233000904993089e-10,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 6.701033654081801e-10,
+          "durability_nines": 9.174,
+          "nines_lost": 0.735,
+          "nines_lost_per_1pct_capacity": 0.1287
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=4.47x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 1.3268321713652078e-08,
+          "durability_nines": 7.877,
+          "nines_lost": 2.032,
+          "nines_lost_per_1pct_capacity": 0.1727
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 17+3 -> 18+2",
+          "capacity_conjured_pct": 5.882,
+          "annual_dl_prob": 1.757582972823219e-07,
+          "durability_nines": 6.755,
+          "nines_lost": 3.154,
+          "nines_lost_per_1pct_capacity": 0.5362
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 1.3572132248043105e-05,
+          "durability_nines": 4.867,
+          "nines_lost": 5.042,
+          "nines_lost_per_1pct_capacity": 0.2009
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.101,
+          "annual_dl_prob": 4.6347193727484204e-05,
+          "durability_nines": 4.334,
+          "nines_lost": 5.575,
+          "nines_lost_per_1pct_capacity": 0.2221
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.706,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 10.362,
+          "nines_lost_fill_only": -0.453,
+          "nines_full_bundle_at_u": 6.505,
+          "nines_lost_full_bundle_at_u": 3.404
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 9.909,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 6.204,
+          "nines_lost_full_bundle_at_u": 3.705
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.853,
+          "spare_drives_in_pool": 1,
+          "nines_fill_only": 8.256,
+          "nines_lost_fill_only": 1.654,
+          "nines_full_bundle_at_u": 5.245,
+          "nines_lost_full_bundle_at_u": 4.664
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 2.97,
+          "spare_drives_in_pool": 1,
+          "nines_fill_only": 8.052,
+          "nines_lost_fill_only": 1.857,
+          "nines_full_bundle_at_u": 5.042,
+          "nines_lost_full_bundle_at_u": 4.867
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 4.471,
+          "spare_drives_in_pool": 1,
+          "nines_fill_only": 7.877,
+          "nines_lost_fill_only": 2.032,
+          "nines_full_bundle_at_u": 4.867,
+          "nines_lost_full_bundle_at_u": 5.042
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 7.988,
+          "spare_drives_in_pool": 0,
+          "nines_fill_only": 7.829,
+          "nines_lost_fill_only": 2.08,
+          "nines_full_bundle_at_u": 4.82,
+          "nines_lost_full_bundle_at_u": 5.089
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 12.394,
+          "spare_drives_in_pool": 0,
+          "nines_fill_only": 7.829,
+          "nines_lost_fill_only": 2.08,
+          "nines_full_bundle_at_u": 4.82,
+          "nines_lost_full_bundle_at_u": 5.089
+        }
+      ]
+    },
+    "hs_16_4_declustered_24h_measured_ge5": {
+      "code": "Hyperscaler 16+4",
+      "n": 20,
+      "k": 16,
+      "r": 4,
+      "thinned_code": "17+3",
+      "fill_mode": "realistic_declustered",
+      "n_pool": 100,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 24.0,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 4.4706,
+      "baseline_nines": 14.467,
+      "baseline_annual_dl": 3.411793401515848e-15,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 2.8324816794270443e-14,
+          "durability_nines": 13.548,
+          "nines_lost": 0.919,
+          "nines_lost_per_1pct_capacity": 0.1609
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=4.47x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 1.3311210967285208e-12,
+          "durability_nines": 11.876,
+          "nines_lost": 2.591,
+          "nines_lost_per_1pct_capacity": 0.2203
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 16+4 -> 17+3",
+          "capacity_conjured_pct": 6.25,
+          "annual_dl_prob": 2.0625902302185305e-11,
+          "durability_nines": 10.686,
+          "nines_lost": 3.781,
+          "nines_lost_per_1pct_capacity": 0.605
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 9.787922322442437e-09,
+          "durability_nines": 8.009,
+          "nines_lost": 6.458,
+          "nines_lost_per_1pct_capacity": 0.2529
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 5.053711873588178e-08,
+          "durability_nines": 7.296,
+          "nines_lost": 7.171,
+          "nines_lost_per_1pct_capacity": 0.2808
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.706,
+          "spare_drives_in_pool": 19,
+          "nines_fill_only": 15.071,
+          "nines_lost_fill_only": -0.604,
+          "nines_full_bundle_at_u": 10.403,
+          "nines_lost_full_bundle_at_u": 4.064
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 15,
+          "nines_fill_only": 14.467,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 9.95,
+          "nines_lost_full_bundle_at_u": 4.517
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.853,
+          "spare_drives_in_pool": 9,
+          "nines_fill_only": 13.398,
+          "nines_lost_fill_only": 1.069,
+          "nines_full_bundle_at_u": 9.149,
+          "nines_lost_full_bundle_at_u": 5.318
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 2.97,
+          "spare_drives_in_pool": 6,
+          "nines_fill_only": 12.582,
+          "nines_lost_fill_only": 1.885,
+          "nines_full_bundle_at_u": 8.538,
+          "nines_lost_full_bundle_at_u": 5.929
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 4.471,
+          "spare_drives_in_pool": 5,
+          "nines_fill_only": 11.876,
+          "nines_lost_fill_only": 2.591,
+          "nines_full_bundle_at_u": 8.009,
+          "nines_lost_full_bundle_at_u": 6.458
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 7.988,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 10.484,
+          "nines_lost_fill_only": 3.983,
+          "nines_full_bundle_at_u": 7.263,
+          "nines_lost_full_bundle_at_u": 7.204
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 12.394,
+          "spare_drives_in_pool": 2,
+          "nines_fill_only": 9.842,
+          "nines_lost_fill_only": 4.625,
+          "nines_full_bundle_at_u": 6.623,
+          "nines_lost_full_bundle_at_u": 7.844
+        }
+      ]
+    },
+    "hs_16_4_declustered_47h_20tb_measured_ge5": {
+      "code": "Hyperscaler 16+4 (20TB)",
+      "n": 20,
+      "k": 16,
+      "r": 4,
+      "thinned_code": "17+3",
+      "fill_mode": "realistic_declustered",
+      "n_pool": 100,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 47.22,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 4.4706,
+      "baseline_nines": 13.294,
+      "baseline_annual_dl": 5.0793519626965804e-14,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 4.2147638313716957e-13,
+          "durability_nines": 12.375,
+          "nines_lost": 0.919,
+          "nines_lost_per_1pct_capacity": 0.1608
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=4.47x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 1.9359572793840533e-11,
+          "durability_nines": 10.713,
+          "nines_lost": 2.581,
+          "nines_lost_per_1pct_capacity": 0.2194
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 16+4 -> 17+3",
+          "capacity_conjured_pct": 6.25,
+          "annual_dl_prob": 1.561663053724283e-10,
+          "durability_nines": 9.806,
+          "nines_lost": 3.488,
+          "nines_lost_per_1pct_capacity": 0.558
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 7.238932565659719e-08,
+          "durability_nines": 7.14,
+          "nines_lost": 6.154,
+          "nines_lost_per_1pct_capacity": 0.241
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 3.7244573096498636e-07,
+          "durability_nines": 6.429,
+          "nines_lost": 6.865,
+          "nines_lost_per_1pct_capacity": 0.2688
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.706,
+          "spare_drives_in_pool": 19,
+          "nines_fill_only": 13.898,
+          "nines_lost_fill_only": -0.603,
+          "nines_full_bundle_at_u": 9.523,
+          "nines_lost_full_bundle_at_u": 3.771
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 15,
+          "nines_fill_only": 13.294,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 9.071,
+          "nines_lost_full_bundle_at_u": 4.223
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.853,
+          "spare_drives_in_pool": 9,
+          "nines_fill_only": 12.228,
+          "nines_lost_fill_only": 1.067,
+          "nines_full_bundle_at_u": 8.273,
+          "nines_lost_full_bundle_at_u": 5.022
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 2.97,
+          "spare_drives_in_pool": 6,
+          "nines_fill_only": 11.415,
+          "nines_lost_fill_only": 1.879,
+          "nines_full_bundle_at_u": 7.665,
+          "nines_lost_full_bundle_at_u": 5.63
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 4.471,
+          "spare_drives_in_pool": 5,
+          "nines_fill_only": 10.713,
+          "nines_lost_fill_only": 2.581,
+          "nines_full_bundle_at_u": 7.14,
+          "nines_lost_full_bundle_at_u": 6.154
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 7.988,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 9.623,
+          "nines_lost_fill_only": 3.671,
+          "nines_full_bundle_at_u": 6.405,
+          "nines_lost_full_bundle_at_u": 6.889
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 12.394,
+          "spare_drives_in_pool": 2,
+          "nines_fill_only": 9.282,
+          "nines_lost_fill_only": 4.012,
+          "nines_full_bundle_at_u": 6.065,
+          "nines_lost_full_bundle_at_u": 7.229
+        }
+      ]
+    },
+    "hs_16_4_optimistic_flat95_24h_measured_ge5": {
+      "code": "Hyperscaler 16+4 (Flat-95% Control)",
+      "n": 20,
+      "k": 16,
+      "r": 4,
+      "thinned_code": "17+3",
+      "fill_mode": "optimistic_hyperscaler_flat95",
+      "n_pool": 1000,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.015,
+      "base_rebuild_hours": 24.0,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 1.1176,
+      "baseline_nines": 14.467,
+      "baseline_annual_dl": 3.411793401515848e-15,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 2.8324816794270443e-14,
+          "durability_nines": 13.548,
+          "nines_lost": 0.919,
+          "nines_lost_per_1pct_capacity": 0.1609
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=1.12x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 5.3193380227418e-15,
+          "durability_nines": 14.274,
+          "nines_lost": 0.193,
+          "nines_lost_per_1pct_capacity": 0.0164
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 16+4 -> 17+3",
+          "capacity_conjured_pct": 6.25,
+          "annual_dl_prob": 2.0625902302185305e-11,
+          "durability_nines": 10.686,
+          "nines_lost": 3.781,
+          "nines_lost_per_1pct_capacity": 0.605
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 1.5641297864892022e-10,
+          "durability_nines": 9.806,
+          "nines_lost": 4.661,
+          "nines_lost_per_1pct_capacity": 0.1825
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 8.098200804720494e-10,
+          "durability_nines": 9.092,
+          "nines_lost": 5.375,
+          "nines_lost_per_1pct_capacity": 0.2105
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.941,
+          "spare_drives_in_pool": 199,
+          "nines_fill_only": 14.572,
+          "nines_lost_fill_only": -0.105,
+          "nines_full_bundle_at_u": 10.029,
+          "nines_lost_full_bundle_at_u": 4.438
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 150,
+          "nines_fill_only": 14.467,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 9.95,
+          "nines_lost_full_bundle_at_u": 4.517
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.059,
+          "spare_drives_in_pool": 99,
+          "nines_fill_only": 14.368,
+          "nines_lost_fill_only": 0.099,
+          "nines_full_bundle_at_u": 9.876,
+          "nines_lost_full_bundle_at_u": 4.591
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 1.094,
+          "spare_drives_in_pool": 69,
+          "nines_fill_only": 14.311,
+          "nines_lost_fill_only": 0.156,
+          "nines_full_bundle_at_u": 9.833,
+          "nines_lost_full_bundle_at_u": 4.634
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 1.118,
+          "spare_drives_in_pool": 50,
+          "nines_fill_only": 14.274,
+          "nines_lost_fill_only": 0.193,
+          "nines_full_bundle_at_u": 9.806,
+          "nines_lost_full_bundle_at_u": 4.661
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 1.902,
+          "spare_drives_in_pool": 30,
+          "nines_fill_only": 13.353,
+          "nines_lost_fill_only": 1.114,
+          "nines_full_bundle_at_u": 9.115,
+          "nines_lost_full_bundle_at_u": 5.352
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 2.882,
+          "spare_drives_in_pool": 20,
+          "nines_fill_only": 12.634,
+          "nines_lost_fill_only": 1.833,
+          "nines_full_bundle_at_u": 8.577,
+          "nines_lost_full_bundle_at_u": 5.89
+        }
+      ]
+    },
+    "hs_16_4_measured_ref_afr_declustered_24h": {
+      "code": "Hyperscaler 16+4 (Measured 1-3yr AFR)",
+      "n": 20,
+      "k": 16,
+      "r": 4,
+      "thinned_code": "17+3",
+      "fill_mode": "realistic_declustered",
+      "n_pool": 100,
+      "declustered_parallel_repair": true,
+      "base_afr": 0.010797000000000001,
+      "base_rebuild_hours": 24.0,
+      "age_hazard_multiplier_a": 1.5211,
+      "window_stretch_85_to_95_b": 4.4706,
+      "baseline_nines": 15.185,
+      "baseline_annual_dl": 6.524547030124045e-16,
+      "levers": {
+        "age_5yr_to_7yr": {
+          "lever": "Retire 7yr vs 5yr (age hazard a)",
+          "capacity_conjured_pct": 5.714,
+          "annual_dl_prob": 5.3871045737735645e-15,
+          "durability_nines": 14.269,
+          "nines_lost": 0.917,
+          "nines_lost_per_1pct_capacity": 0.1604
+        },
+        "fill_85_to_95": {
+          "lever": "Fill 85% -> 95% (b=4.47x)",
+          "capacity_conjured_pct": 11.765,
+          "annual_dl_prob": 2.5480328689320144e-13,
+          "durability_nines": 12.594,
+          "nines_lost": 2.592,
+          "nines_lost_per_1pct_capacity": 0.2203
+        },
+        "parity_thin_r_to_r_minus_1": {
+          "lever": "Thin 16+4 -> 17+3",
+          "capacity_conjured_pct": 6.25,
+          "annual_dl_prob": 5.491610977504453e-12,
+          "durability_nines": 11.26,
+          "nines_lost": 3.925,
+          "nines_lost_per_1pct_capacity": 0.628
+        },
+        "combined_3_lever_bundle": {
+          "lever": "ALL THREE LEVERS COMBINED",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 2.5988334591849768e-09,
+          "durability_nines": 8.585,
+          "nines_lost": 6.6,
+          "nines_lost_per_1pct_capacity": 0.2585
+        },
+        "bundle_plus_cohort_wave_1_5x": {
+          "lever": "All 3 + 1.5x Cohort Wave",
+          "capacity_conjured_pct": 25.536,
+          "annual_dl_prob": 1.3343237763180008e-08,
+          "durability_nines": 7.875,
+          "nines_lost": 7.311,
+          "nines_lost_per_1pct_capacity": 0.2863
+        }
+      },
+      "fill_sweep": [
+        {
+          "fill_u": 0.8,
+          "window_stretch_b": 0.706,
+          "spare_drives_in_pool": 19,
+          "nines_fill_only": 15.79,
+          "nines_lost_fill_only": -0.604,
+          "nines_full_bundle_at_u": 10.98,
+          "nines_lost_full_bundle_at_u": 4.206
+        },
+        {
+          "fill_u": 0.85,
+          "window_stretch_b": 1.0,
+          "spare_drives_in_pool": 15,
+          "nines_fill_only": 15.185,
+          "nines_lost_fill_only": 0.0,
+          "nines_full_bundle_at_u": 10.527,
+          "nines_lost_full_bundle_at_u": 4.659
+        },
+        {
+          "fill_u": 0.9,
+          "window_stretch_b": 1.853,
+          "spare_drives_in_pool": 9,
+          "nines_fill_only": 14.116,
+          "nines_lost_fill_only": 1.069,
+          "nines_full_bundle_at_u": 9.726,
+          "nines_lost_full_bundle_at_u": 5.46
+        },
+        {
+          "fill_u": 0.93,
+          "window_stretch_b": 2.97,
+          "spare_drives_in_pool": 6,
+          "nines_fill_only": 13.3,
+          "nines_lost_fill_only": 1.885,
+          "nines_full_bundle_at_u": 9.114,
+          "nines_lost_full_bundle_at_u": 6.071
+        },
+        {
+          "fill_u": 0.95,
+          "window_stretch_b": 4.471,
+          "spare_drives_in_pool": 5,
+          "nines_fill_only": 12.594,
+          "nines_lost_fill_only": 2.592,
+          "nines_full_bundle_at_u": 8.585,
+          "nines_lost_full_bundle_at_u": 6.6
+        },
+        {
+          "fill_u": 0.97,
+          "window_stretch_b": 7.988,
+          "spare_drives_in_pool": 3,
+          "nines_fill_only": 11.201,
+          "nines_lost_fill_only": 3.984,
+          "nines_full_bundle_at_u": 7.839,
+          "nines_lost_full_bundle_at_u": 7.347
+        },
+        {
+          "fill_u": 0.98,
+          "window_stretch_b": 12.394,
+          "spare_drives_in_pool": 2,
+          "nines_fill_only": 10.559,
+          "nines_lost_fill_only": 4.627,
+          "nines_full_bundle_at_u": 7.197,
+          "nines_lost_full_bundle_at_u": 7.988
+        }
+      ]
+    }
+  },
+  "kill_gate_verdict": {
+    "gate_1_declustered_bundle_loses_ge_4_nines_for_ge_20pct_cap": true,
+    "primary_17_3_declustered_nines_lost": 5.473,
+    "primary_17_3_declustered_nines_per_1pct_cap": 0.218,
+    "primary_16_4_declustered_nines_lost": 6.458,
+    "primary_16_4_declustered_nines_per_1pct_cap": 0.2529,
+    "optimistic_flat95_17_3_nines_lost": 4.278,
+    "optimistic_flat95_16_4_nines_lost": 4.661,
+    "gate_2_within_model_hr_ge5_ge_1_5_ci_excl_1": true,
+    "within_model_mh_irr_ge5_vs_1_3": 1.5211,
+    "within_model_mh_ci95_ge5_vs_1_3": [
+      1.3656,
+      1.6943
+    ],
+    "within_model_mh_irr_ge6_vs_1_3": 1.9757,
+    "within_model_mh_ci95_ge6_vs_1_3": [
+      1.6953,
+      2.3025
+    ],
+    "gate_3_fleet_aged_share_ge5_ratio_ge_1_5": true,
+    "gate_3_fleet_aged_share_ge6_ratio_ge_1_5": false,
+    "fleet_ratio_ge5_2026q3_vs_2023h2": 1.5192,
+    "fleet_ratio_ge6_2026q3_vs_2023h2": 0.6996,
+    "overall_status": "FULL PASS (ALL 3 PRE-REGISTERED GATES CLEARED)"
+  }
+}

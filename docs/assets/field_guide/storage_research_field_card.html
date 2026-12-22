@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud &amp; AI Storage Systems Operator Field Card</title>
+<style>
+  @page { size: 11in 8.5in; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: #FFFFFF; color: #111318;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .serif { font-family: "Georgia", "Times New Roman", serif; }
+  .mono  { font-family: "Menlo", "Courier New", monospace; }
+
+  .page {
+    max-width: 1080px; margin: 0 auto;
+    padding: 28px 32px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+
+  /* Header */
+  header {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+    border-bottom: 2px solid #111318; padding-bottom: 8px;
+  }
+  .kicker { font-size: 8pt; letter-spacing: 0.08em; text-transform: uppercase; color: #4B505C; margin-bottom: 3px; }
+  h1 { font-size: 16.2pt; line-height: 1.12; font-weight: 700; color: #111318; }
+  .header-right { text-align: right; font-size: 8pt; color: #4B505C; line-height: 1.38; }
+  .header-right strong { color: #111318; }
+
+  /* 2x2 Quadrant Grid (reflows to 1 column on narrow screens) */
+  .grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px 16px;
+  }
+  @media screen and (max-width: 820px) {
+    .grid { grid-template-columns: 1fr; }
+    .header-right { text-align: left; }
+    .ws-fields { flex-wrap: wrap; }
+  }
+  .quad {
+    border: 1px solid #D5D2CA; border-radius: 4px;
+    padding: 9px 12px 8px 12px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    background: #FFFFFF;
+  }
+  .q-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    border-left: 5px solid var(--acc); padding-left: 8px; margin-bottom: 4px;
+  }
+  .q-pillar { font-size: 7.8pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--acc); }
+  .q-tag { font-size: 7.2pt; color: #5B6472; white-space: nowrap; }
+  .q-hero { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 3px; }
+  .q-num { font-size: 22pt; font-weight: 700; color: #111318; line-height: 1; white-space: nowrap; }
+  .q-num small { font-size: 9.5pt; font-weight: 400; color: #4B505C; }
+  .q-title { font-size: 9.8pt; font-weight: 700; color: #111318; line-height: 1.22; }
+  .q-rule { font-size: 8.1pt; line-height: 1.33; color: #2B303A; margin: 2px 0 5px 0; }
+  .eq-box {
+    background: #F7F6F2; border: 1px solid #E2DFD7; border-radius: 3px;
+    padding: 4.5px 7px; font-size: 8.2pt; color: #111318; margin-bottom: 5px;
+    line-height: 1.35;
+  }
+  .mini-tbl { width: 100%; border-collapse: collapse; font-size: 7.4pt; }
+  .mini-tbl th {
+    text-align: left; font-weight: 700; color: #4B505C;
+    border-bottom: 1px solid #D5D2CA; padding: 2px 4px 2.5px 0;
+  }
+  .mini-tbl td {
+    padding: 1.8px 4px 1.8px 0; border-bottom: 1px solid #EFECE6; color: #111318;
+  }
+  .mini-tbl tr:last-child td { border-bottom: none; }
+  .mini-tbl .r { text-align: right; }
+
+  /* Compact Operator Worksheet Strip */
+  .worksheet {
+    border: 1px dashed #8A8F9B; border-radius: 4px; padding: 5.5px 11px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: #FAF9F6;
+  }
+  .ws-title { font-size: 7.8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #111318; white-space: nowrap; }
+  .ws-fields { display: flex; gap: 14px; flex: 1; justify-content: space-between; font-size: 7.6pt; color: #4B505C; }
+  .ws-field { border-bottom: 1px solid #9AA1AD; padding-bottom: 1px; min-width: 104px; }
+
+  /* Footer Verification Bar */
+  footer {
+    border-top: 1.5px solid #111318; padding-top: 6px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 7.1pt; color: #4B505C;
+  }
+  .cmd { background: #111318; color: #FFFFFF; padding: 2.5px 7px; border-radius: 3px; font-size: 7.1pt; }
+  .dois { color: #111318; }
+
+  /* Fixed 1-page landscape sheet strictly for print / PDF export */
+  @media print {
+    html, body { width: 11in; height: 8.48in; overflow: hidden; }
+    .page {
+      max-width: none; width: 11in; height: 8.48in; overflow: hidden;
+      padding: 0.30in 0.42in 0.28in 0.42in;
+      gap: 0; justify-content: space-between;
+    }
+    header { flex-wrap: nowrap; align-items: flex-end; }
+    h1 { font-size: 15.0pt; white-space: nowrap; }
+    .header-right { font-size: 7.4pt; flex-shrink: 0; }
+    .grid { flex: 1; grid-template-rows: 1fr 1fr; margin: 8px 0; }
+    .worksheet { margin-bottom: 6px; }
+    footer { flex-wrap: nowrap; white-space: nowrap; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <div class="kicker mono">CLOUD &amp; AI STORAGE SYSTEMS · OPERATOR FIELD CARD · 3 PILLARS · 14 OPEN MANUSCRIPTS</div>
+      <h1 class="serif">Four Quantitative Checks Before You Trust the Architecture</h1>
+    </div>
+    <div class="header-right mono">
+      <strong>James Kurz · Filecoin Foundation</strong><br>
+      james@fil.org<br>
+      github.com/jameskurz-filecoin/storage-research
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Q1: Pillar 01 Coding -->
+    <section class="quad" style="--acc:#0066CC;">
+      <div>
+        <div class="q-bar">
+          <h2 class="q-pillar mono">01 · Multi-Region Coding &amp; Repair</h2>
+          <span class="q-tag mono">001a / 001b / 001c · Zenodo v3</span>
+        </div>
+        <div class="q-hero">
+          <div class="q-title">Count round trips before bytes; use bit-level trace maps.</div>
+          <div class="q-num serif">261.3 <small class="mono">ms</small></div>
+        </div>
+        <p class="q-rule">Normalized single-link RAM-backed HTTP/1.1 transfer microbenchmark (64 MiB shard, 104.6 ms RTT; no trace extraction or multi-helper assembly): 60b P1 (32 MiB = 64*60/120; 68b 4-cycle) beats 64-GET Clay (16 MiB, c=8) 3.5x. Balanced 17-run ordering cuts Clay WAN 2.9x, speeds measured NVMe QD=1 reads 2.00x and modeled archival HDD reads 2.77x.</p>
+        <div class="eq-box mono">
+          Total*(s) = (2s - 1)2^(s-1) + 3s (even s) &nbsp;|&nbsp; T &gt;= max(ceil(runs/c)*RTT, bytes/BW)
+        </div>
+      </div>
+      <table class="mini-tbl mono">
+        <thead><tr><th>Scheme / Grid</th><th class="r">Exact / Wire</th><th class="r">Baseline</th><th class="r">104.6ms WAN</th></tr></thead>
+        <tbody>
+          <tr><td>Norm-One s=4 GF(256)</td><td class="r"><strong>60b P1</strong> / 68b 4C</td><td class="r">120b (-43.3% 4C)</td><td class="r"><strong>261.3 ms</strong> (32 MiB)</td></tr>
+          <tr><td>Norm-One s=6 / s=8</td><td class="r">370b / 1,944b</td><td class="r">756b / 4,080b</td><td class="r">-51.1% / -52.4%</td></tr>
+          <tr><td>Balanced vs 64-run Clay</td><td class="r">17 vs 64 GETs</td><td class="r">16.0 MiB (c=8)</td><td class="r">318.4 vs 921.8 ms</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Q2: Pillar 02 Durability -->
+    <section class="quad" style="--acc:#A85D0B;">
+      <div>
+        <div class="q-bar">
+          <h2 class="q-pillar mono">02 · Durability Limits (HDD &amp; SSD Fleets)</h2>
+          <span class="q-tag mono">Backblaze + Alibaba FAST '21</span>
+        </div>
+        <div class="q-hero">
+          <div class="q-title">Separate exposure benchmarks from correlated-domain bounds.</div>
+          <div class="q-num serif">~4.24 <small class="mono">nines</small></div>
+        </div>
+        <p class="q-rule">Optimistic independent-exposure 95% benchmark on 52,302 nominal Backblaze stripe-years. Separate monotonicity gaps on RS(14,10) (24h): +1.53 nines Alibaba fleet cross-rack vs +1.75-1.80 Backblaze pod/vault (distinct from local mixing-class incompatibility).</p>
+        <div class="eq-box mono">
+          95% CI benchmark: -log10(-expm1(ln(0.05)/n)) &nbsp;|&nbsp; 11 nines directly ~300B stripe-yrs
+        </div>
+      </div>
+      <table class="mini-tbl mono">
+        <thead><tr><th>RS(14,10) 24h Evidence Level</th><th class="r">Backblaze HDD</th><th class="r">Alibaba SSD</th><th class="r">Model Scope</th></tr></thead>
+        <tbody>
+          <tr><td>Optimistic Indep.-Exposure 95%</td><td class="r"><strong>~4.24</strong></td><td class="r">n/a</td><td class="r">0-loss bench.</td></tr>
+          <tr><td>Cond. Mixture Ceilings (m=2..3)</td><td class="r">6.06 to 9.78</td><td class="r">5.43 to 8.07</td><td class="r">Sturm cert.</td></tr>
+          <tr><td>Fleet-Diverse m=4 Ceiling</td><td class="r"><strong>12.06</strong> (11.93*)</td><td class="r">n/a</td><td class="r">*boot.-cons.</td></tr>
+          <tr><td>Parametric i.i.d. Baseline</td><td class="r">15.47</td><td class="r">n/a</td><td class="r">Indep. shards</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Q3: Pillar 02 Flash NVMe FDP -->
+    <section class="quad" style="--acc:#B84523;">
+      <div>
+        <div class="q-bar">
+          <h2 class="q-pillar mono">02 · Flash Storage Limits (NVMe FDP)</h2>
+          <span class="q-tag mono">Active Physical-RU Bounds</span>
+        </div>
+        <div class="q-hero">
+          <div class="q-title">Lifetime hints drive asymptotic write-amplification gains.</div>
+          <div class="q-num serif">28.57 <small class="mono">RUs</small></div>
+        </div>
+        <p class="q-rule">Single-RG active physical RUs (S != raw host handle count), i.i.d. lifetimes, large-system average-space dynamic-relocation oracle. Without arrival hints, Exp(1) asymptotic WA stays flat (7.82x at 7% OP); finite-buffer controllers may differ.</p>
+        <div class="eq-box mono">
+          S_c(rho) = exp(h_{1/2}(T)) / (2*rho*L) &nbsp;|&nbsp; Exp(1) [L=1] &amp; Pareto(2.0): 2/rho
+        </div>
+      </div>
+      <table class="mini-tbl mono">
+        <thead><tr><th>Spare Space (rho)</th><th class="r">S_c Exp(1)</th><th class="r">Oracle WA (S=8 / 16)</th><th class="r">Unhinted Exp(1)</th></tr></thead>
+        <tbody>
+          <tr><td>7% OP (Enterprise)</td><td class="r"><strong>28.57</strong></td><td class="r">1.2294x / 1.0687x</td><td class="r">7.82x asymp.</td></tr>
+          <tr><td>14% OP</td><td class="r">14.29</td><td class="r">1.0739x / 1.0000x</td><td class="r"><strong>4.25x</strong> asymp.</td></tr>
+          <tr><td>25% / 28% OP</td><td class="r">8.00 / 7.14</td><td class="r">~1.0033x (@25%, S=8)</td><td class="r"><strong>2.48x</strong> (28% OP)</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Q4: Pillar 03 AI Serving & Vectors -->
+    <section class="quad" style="--acc:#0D736E;">
+      <div>
+        <div class="q-bar">
+          <h2 class="q-pillar mono">03 · AI Serving &amp; Vector Search</h2>
+          <span class="q-tag mono">Prefix Cache · 1M Merkle · GPU Certs</span>
+        </div>
+        <div class="q-hero">
+          <div class="q-title">Cap concurrency before tuning eviction; prove vector deletes.</div>
+          <div class="q-num serif">N* = 35 <small class="mono">reqs</small></div>
+        </div>
+        <p class="q-rule">Shared HBM prefix caches hit an exact fold catastrophe: smarter eviction widens the hysteresis trap (1.26x to 7.45x). Static cap N* had 0/48 simulated cap trials collapse (0% shed, 0.060% analytical baseline capacity cost).</p>
+        <div class="eq-box mono">
+          (M_T-M*)/(M*+M_0) = sqrt(K/(c*h_max*M_0)) &nbsp;|&nbsp; 0.50 ms 1M Merkle update
+        </div>
+      </div>
+      <table class="mini-tbl mono">
+        <thead><tr><th>Policy (288 GB HBM)</th><th class="r">Recover lam</th><th class="r">Fold lam</th><th class="r">Cache M* / Cap N*</th></tr></thead>
+        <tbody>
+          <tr><td>LRU (M0 = 72 GB)</td><td class="r">5.04 req/s</td><td class="r"><strong>7.36 req/s</strong></td><td class="r">108.1 GB / <strong>N*=35</strong></td></tr>
+          <tr><td>LFU-Oracle (M0 = 36 GB)</td><td class="r">5.04 req/s</td><td class="r">8.72 req/s</td><td class="r">98.3 GB / N*=37</td></tr>
+          <tr><td>Belady / MIN (M0 = 24 GB)</td><td class="r">5.04 req/s</td><td class="r">9.58 req/s</td><td class="r">90.3 GB / N*=39</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <section class="worksheet" aria-label="Cluster audit scratchpad">
+    <div class="ws-title mono">Your Cluster Check:</div>
+    <div class="ws-fields mono">
+      <div class="ws-field">RTT: _______ ms</div>
+      <div class="ws-field">GET runs: _____</div>
+      <div class="ws-field">Stripe-yrs: _______</div>
+      <div class="ws-field">SSD OP rho: ____%</div>
+      <div class="ws-field">Measured N*: _____</div>
+    </div>
+  </section>
+
+  <footer>
+    <div>
+      <span class="mono cmd">bash verifiers/verify_all.sh</span>
+      <span style="margin-left:7px;">Coding verification suite (C11 SIMD + Lean 4 + Python)</span>
+    </div>
+    <div class="mono dois">
+      Zenodo v3: 10.5281/zenodo.25509271 (001c) · 25509164 (001a) · 25509194 (001b) · CC BY 4.0 / MIT
+    </div>
+  </footer>
+</div>
+</body>
+</html>

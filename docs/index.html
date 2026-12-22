@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var t = 'light';
+  try { t = localStorage.getItem('sr-theme') || 'light'; } catch (e) {}
+  document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+})();
+</script>
+<title>Storage Research: Interactive Drop Guide</title>
+<meta name="description" content="What breaks when cloud storage and AI servers recover from failure, and what operators can change. A plain-language guide to 14 open manuscripts, with motion briefings, interactive labs, notebooks, and a printable field card.">
+<meta name="author" content="James Kurz, Filecoin Foundation">
+<link rel="canonical" href="https://jameskurz-filecoin.github.io/storage-research/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Storage Research: Interactive Drop Guide">
+<meta property="og:description" content="14 open manuscripts across three pure-research pillars, four interactive labs, three motion briefings, two notebooks, and a one-page printable operator field card.">
+<meta property="og:url" content="https://jameskurz-filecoin.github.io/storage-research/">
+<meta property="og:image" content="https://jameskurz-filecoin.github.io/storage-research/assets/cards/og_card_1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Storage Research Interactive Drop Guide across three pure-research pillars (14 manuscripts): Multi-Region Coding and Repair, Durability and Flash Storage Limits, and AI Serving and Vector Search.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Storage Research: Interactive Drop Guide">
+<meta name="twitter:description" content="14 open manuscripts, four interactive labs, three motion briefings, and a printable field card on cloud and AI storage limits.">
+<meta name="twitter:image" content="https://jameskurz-filecoin.github.io/storage-research/assets/cards/og_card_1200x630.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:ital,wght@0,400;0,600;1,400&amp;display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header>
+  <div class="bar">
+    <a class="brand" href="#top">
+      <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false">
+        <rect x="1.75" y="1.75" width="7.5" height="7.5"/>
+        <rect x="12.75" y="1.75" width="7.5" height="7.5"/>
+        <rect x="1.75" y="12.75" width="7.5" height="7.5"/>
+        <rect x="12.75" y="12.75" width="7.5" height="7.5" fill="currentColor"/>
+        <path d="M9.25 5.5h3.5M5.5 9.25v3.5M9.25 9.25l3.5 3.5"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-title">Storage Research</span>
+        <span class="brand-sub">Interactive Drop Guide</span>
+      </span>
+    </a>
+    <nav aria-label="Main">
+      <a href="#flagship">Flagship</a>
+      <a href="#media">Briefings</a>
+      <a href="#labs">Interactive Labs</a>
+      <a href="#pillars">Three Pillars</a>
+      <a href="#catalogue">14-Paper Index</a>
+      <a href="#verification">Open Access</a>
+    </nav>
+    <details class="mobile">
+      <summary>Menu</summary>
+      <nav aria-label="Mobile">
+        <a href="#flagship">Flagship</a>
+        <a href="#media">Briefings</a>
+        <a href="#labs">Interactive Labs</a>
+        <a href="#pillars">Three Pillars</a>
+        <a href="#catalogue">14-Paper Index</a>
+        <a href="#verification">Open Access</a>
+      </nav>
+    </details>
+    <button id="theme" type="button" aria-pressed="false">Dark</button>
+    <a href="https://github.com/jameskurz-filecoin/storage-research" target="_blank" rel="noopener">GitHub</a>
+  </div>
+  <nav class="jumps" aria-label="Thematic pillars">
+    <a href="#p-coding" data-pillar="p-coding">01 Multi-Region Coding</a>
+    <a href="#p-durability" data-pillar="p-durability">02 Durability &amp; Flash</a>
+    <a href="#p-ai" data-pillar="p-ai">03 AI Serving &amp; Vectors</a>
+    <a href="#media">Briefings &amp; Toolkit</a>
+    <a href="#labs">Interactive Labs</a>
+    <a href="#catalogue">14-Paper Index</a>
+  </nav>
+  <div id="reading-progress" aria-hidden="true"></div>
+</header>
+
+<main id="main">
+
+  <!-- Hero -->
+  <section class="opening" aria-label="Introduction">
+    <p class="hero-kicker">PUBLIC RESEARCH DROP · 14 MANUSCRIPTS · DECEMBER 2026</p>
+    <h1>Cloud storage and AI servers often struggle most while recovering. Here is what to change.</h1>
+    <p class="hero-lead">A lost drive can trigger dozens of slow cross-region reads. A durability figure can rest on failures being independent when racks fail together. Flash write streams cannot cut wear without lifetime hints. An AI server can stay stalled even after traffic recedes. Each problem has a concrete lever: data layout, domain placement, spare capacity, or a static concurrency limit.</p>
+    <p class="hero-sub">This guide explains all 14 open manuscripts in plain language. Every entry opens with the operational problem, then gives what to change, the verified numbers, and the honest boundaries of the evidence.</p>
+    <p class="byline">James Kurz · Filecoin Foundation · December 2026 · <a href="mailto:james@fil.org">james@fil.org</a> · <a href="https://github.com/jameskurz-filecoin/storage-research" target="_blank" rel="noopener">GitHub</a> · CC BY 4.0 manuscripts / MIT code</p>
+    <div class="hero-actions">
+      <a class="primary" href="#flagship">See the key findings</a>
+      <a href="#labs">Open interactive labs</a>
+      <a href="assets/field_guide/storage_research_field_card.pdf" download>1-Page Field Card (PDF)</a>
+    </div>
+    <aside class="ai-boundary" aria-labelledby="ai-boundary-title">
+  <h2 id="ai-boundary-title">AI assistance and verification boundary</h2>
+  <p>AI tools assisted with drafting, code and the production of this guide. AI output is not treated as evidence. Claims rest on the proofs, verifier scripts, public datasets and hardware measurements described in each manuscript, and James Kurz is responsible for the content.</p>
+  <p>Each check has a boundary. A Lean proof covers the formal statement, not every engineering assumption around it. A deterministic verifier confirms a calculation, not that the model fits your fleet. A benchmark describes the tested setup. Archiving and preprint status are not peer review.</p>
+</aside>
+  </section>
+
+  <!-- Three-pillar executive strip -->
+  <section class="strip" aria-label="Three thematic pillars at a glance">
+    <div data-pillar="p-coding">
+      <span class="strip-num">Pillar 01 · 6 papers</span>
+      <h2><a href="#p-coding">Multi-Region Coding &amp; Repair</a></h2>
+      <p>Cut cross-site direct-helper repair traffic 43.3% to 52.4% with zero disk migration, map exact byte-field boundaries, and align on-disk runs with WAN round trips.</p>
+    </div>
+    <div data-pillar="p-durability">
+      <span class="strip-num">Pillar 02 · 4 papers</span>
+      <h2><a href="#p-durability">Durability, Flash &amp; Hardware Physics</a></h2>
+      <p>Price the correlation assumptions behind multi-nine durability on public HDD and SSD datasets, evaluate cloud-format HAMR PMDS codes, and bound NVMe FDP wear.</p>
+    </div>
+    <div data-pillar="p-ai">
+      <span class="strip-num">Pillar 03 · 4 papers</span>
+      <h2><a href="#p-ai">AI Serving &amp; Vector Search</a></h2>
+      <p>Screen billion-scale vectors and million-token contexts in 70.0 B/item HBM3, certify 1M deletions in 0.50 ms, eliminate prefix-cache collapse, and bound sub-FP8 attention.</p>
+    </div>
+  </section>
+
+  <!-- Verification & Maturity Tier Legend -->
+  <div class="verification" role="group" aria-label="Maturity and verification tiers">
+    <span><strong>14 public manuscripts</strong></span>
+    <span><span class="tier tier-zenodo">Zenodo v3 · Archived</span> 3 permanent DOIs</span>
+    <span><span class="tier tier-lean">Preprint · Hardware &amp; Lean 4</span> 4 formal + systems</span>
+    <span><span class="tier tier-verifier">Preprint · Deterministic Verifier</span> 7 repeatable verifiers</span>
+    <span>CC BY 4.0 / MIT</span>
+  </div>
+
+  <!-- Flagship Spotlight -->
+  <section id="flagship" aria-labelledby="flagship-title">
+    <div class="section-head">
+      <p class="kicker">Flagship spotlight</p>
+      <h2 id="flagship-title">Six failure points, ordered by impact</h2>
+      <p>Leading with the live Zenodo v3 trace-repair and characteristic-gap archive, flanked by seek-optimal byte-field MSR codes, certified durability limits, billion-scale GPU screening, and collapse-free LLM serving.</p>
+    </div>
+    <div class="specimen-grid">
+
+      <a class="specimen" href="#paper-01" data-pillar="p-coding">
+        <span class="specimen-badge tier-zenodo">Zenodo v3 · Archived · Paper 01</span>
+        <div class="specimen-stat">
+          <span>43%–52%</span>
+          <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
+            <path d="M4 38H116" stroke="var(--rule)"/>
+            <path d="M62 6V38" stroke="var(--rule)" stroke-dasharray="2 3"/>
+            <path d="M4 13H114" stroke="var(--ink-3)" stroke-width="1.5"/>
+            <path class="trace" d="M4 27H62"/>
+            <circle class="mark" cx="62" cy="27" r="3"/>
+          </svg>
+        </div>
+        <h3>Exact bit-level trace repair cuts cross-datacenter wire traffic</h3>
+        <p class="specimen-body">Instead of sending full surviving blocks across costly WAN links to rebuild a failed disk, each helper applies a four-line bit-level map. Direct-helper repair traffic drops 43.3% to 52.4% (68/120 bits at byte scale) with zero migration of stored shards.</p>
+        <p class="specimen-foot"><span>Multi-Region Coding</span><span>DOI 10.5281/zenodo.25509271</span></p>
+      </a>
+
+      <a class="specimen" href="#paper-02" data-pillar="p-coding">
+        <span class="specimen-badge tier-zenodo">Zenodo v3 · Archived · Paper 02</span>
+        <div class="specimen-stat">
+          <span>n<sup>1+o(1)</sup></span>
+          <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
+            <path d="M4 38H116M4 6V38" stroke="var(--rule)"/>
+            <path d="M6 34L112 24" stroke="var(--ink-3)" stroke-width="1.5"/>
+            <path class="trace" d="M6 34C38 32 76 22 112 6"/>
+            <circle class="mark" cx="112" cy="6" r="3"/>
+          </svg>
+        </div>
+        <h3>Optimal multi-row grid field sizes and the binary characteristic gap</h3>
+        <p class="specimen-body">Settles the optimal n^(1+o(1)) field size for multi-row maximally recoverable grids (m &ge; 4) over growing primes while proving binary hardware arithmetic incurs an unbounded polynomial field-size penalty as rows grow.</p>
+        <p class="specimen-foot"><span>Multi-Region Coding</span><span>DOI 10.5281/zenodo.25509164</span></p>
+      </a>
+
+      <a class="specimen" href="#paper-03" data-pillar="p-coding">
+        <span class="specimen-badge tier-lean">Hardware &amp; Lean 4 · Paper 03</span>
+        <div class="specimen-stat">
+          <span>1.36×–2.45×</span>
+          <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
+            <path d="M4 38H116" stroke="var(--rule)"/>
+            <path class="trace" d="M8 14H46M8 26H110"/>
+            <circle class="mark" cx="46" cy="14" r="3"/>
+            <circle class="mark" cx="110" cy="26" r="3"/>
+          </svg>
+        </div>
+        <h3>Seek-optimal byte-field MSR and Mosaic array codes</h3>
+        <p class="specimen-body">Co-designs six frozen GF(256) codes with 11/11 verified Euler seek-optimal layouts (up to 161,051 words), beating LESS (FAST '26) 1.29× on Zen 5 GFNI and 1.55× on M4 Pro NEON, with 1.36×–2.45× NVMe O_DIRECT speedups and 222 pure-kernel Lean 4 theorems.</p>
+        <p class="specimen-foot"><span>Multi-Region Coding</span><span>4,982L Lean 4 · Dual KIOXIA NVMe</span></p>
+      </a>
+
+      <a class="specimen" href="#paper-07" data-pillar="p-durability">
+        <span class="specimen-badge tier-verifier">Deterministic Verifier · Paper 07</span>
+        <div class="specimen-stat">
+          <span>+1.53–1.80<small class="unit"> nines</small></span>
+          <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
+            <path d="M4 38H116M4 6V38" stroke="var(--rule)"/>
+            <path d="M4 35L112 8" stroke="var(--ink-3)" stroke-width="1.5"/>
+            <path class="trace" d="M4 35C34 29 66 25 112 22"/>
+            <path d="M112 8V22" stroke="var(--rule-strong)" stroke-dasharray="2 3"/>
+            <circle class="mark" cx="112" cy="22" r="3"/>
+          </svg>
+        </div>
+        <h3>How correlated domain failures shape certified tail durability</h3>
+        <p class="specimen-body">Across public Backblaze Drive Stats and Alibaba FAST '21 SSD datasets, measured local-domain pair correlations are incompatible with gamma &gt; 6 mixing classes, and monotone extrapolation overstates five-failure RS(14,10) tail durability by 1.53 to 1.80 nines.</p>
+        <p class="specimen-foot"><span>Durability &amp; Flash</span><span>52/52 Sturm duals · Lab 02</span></p>
+      </a>
+
+      <a class="specimen" href="#paper-11" data-pillar="p-ai">
+        <span class="specimen-badge tier-lean">Hardware &amp; Lean 4 · Paper 11</span>
+        <div class="specimen-stat">
+          <span>70.0<small class="unit"> B/item</small></span>
+          <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
+            <rect x="6" y="8" width="108" height="28" stroke="var(--rule)"/>
+            <path class="trace" d="M16 15V29M26 15V29M36 15V29M46 15V29M56 15V29"/>
+            <circle class="mark" cx="96" cy="22" r="4"/>
+          </svg>
+        </div>
+        <h3>Exact 4-bit GPU sparse attention and billion-scale screening</h3>
+        <p class="specimen-body">Packs deterministic zero-false-dismissal 4-bit screening into 70.0 B/item HBM3: serves live B=4×1M Qwen2.5-7B-1M decoding on one H100 and hits 10,000/10,000 exact BIGANN-1B at 359.5 QPS inside 70.22 GB, backed by 42 public (54 total) Lean 4 theorems.</p>
+        <p class="specimen-foot"><span>AI Serving &amp; Vectors</span><span>Single H100 · Exact 1B</span></p>
+      </a>
+
+      <a class="specimen" href="#paper-13" data-pillar="p-ai">
+        <span class="specimen-badge tier-verifier">Deterministic Verifier · Paper 13</span>
+        <div class="specimen-stat">
+          <span>0/48<small class="unit"> collapses</small></span>
+          <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
+            <path d="M4 38H116" stroke="var(--rule)"/>
+            <path d="M80 4V38" stroke="var(--rule-strong)" stroke-dasharray="2 3"/>
+            <path class="trace" d="M4 9C36 9 64 11 80 20C68 29 52 31 44 33"/>
+            <path d="M44 33C64 36 92 36 116 36" stroke="var(--alert)" stroke-width="1.5"/>
+            <circle class="mark" cx="80" cy="20" r="3"/>
+          </svg>
+        </div>
+        <h3>Stop sudden LLM prefix-cache collapses with one static cap</h3>
+        <p class="specimen-body">On a 288 GB HBM server, active requests can evict cached prefixes and lock throughput from 7.36 down to 5.04 req/s. Better eviction widens that trap 1.26×–7.47× across 262,309 traces, while static cap N*=35 prevents all 48 simulated collapses (0% shed, 0.060% cost).</p>
+        <p class="specimen-foot"><span>AI Serving &amp; Vectors</span><span>Lab 03 · Motion Briefing 03</span></p>
+      </a>
+
+    </div>
+  </section>
+
+  <!-- Visual Briefings, Reference Plates & Operator Downloads -->
+  <section id="media">
+  <div class="section-head">
+    <h2>See where recovery slows down, then take the tools with you</h2>
+    <p>Three silent motion briefings, two reference plates, a printable field card and two notebooks. Videos load only when you choose to play them.</p>
+  </div>
+
+  <div class="media-grid">
+
+    <figure class="media-plate" id="fig-wan-race" data-pillar="p-coding">
+      <video poster="assets/animations/wan_race_poster.png" preload="none" controls muted playsinline width="1280" height="720" aria-label="Animated comparison of three repair transfers over a long-distance link" aria-describedby="cap-wan-race">
+        <source src="assets/animations/wan_race.webm" type="video/webm">
+        <source src="assets/animations/wan_race.mp4" type="video/mp4">
+        <img src="assets/animations/wan_race_poster.png" width="1280" height="720" alt="Timing comparison of three repair transfers: one request finishes at 261.3 ms, 17 requests at 318.4 ms and 64 requests at 921.8 ms.">
+      </video>
+      <img class="media-poster-static" src="assets/animations/wan_race_poster.png" width="1280" height="720" loading="lazy" alt="Timing comparison of three repair transfers: one request finishes at 261.3 ms, 17 requests at 318.4 ms and 64 requests at 921.8 ms.">
+      <div class="media-bar"><span class="lab-tag">Motion Briefing 01 · Paper 04</span><button type="button" class="media-toggle" aria-pressed="false">Play briefing</button></div>
+      <figcaption id="cap-wan-race">Twice the bytes, finished first. Normalized single-link RAM-backed HTTP/1.1 transfer microbenchmark (64 MiB shard baseline, 104.6 ms RTT; no trace extraction or multi-helper assembly; no server-side range coalescing). Norm-One 60b Phase-1 (1 GET, 32.0 MiB = 64*60/120; 68b completed four-cycle): 261.3 ms; Balanced Clay (17 GETs, 16.0 MiB, c=8, 3 RTT batches): 318.4 ms; Lexicographic Clay (64 GETs, 16.0 MiB, 8 RTT batches): 921.8 ms (c=8) and 6,734 ms (c=1).</figcaption>
+    </figure>
+
+    <figure class="media-plate" id="fig-durability-gap" data-pillar="p-durability">
+      <video poster="assets/animations/durability_reality_gap_poster.png" preload="none" controls muted playsinline width="1200" height="800" aria-label="Animated ladder of durability evidence and assumptions" aria-describedby="cap-durability-gap">
+        <source src="assets/animations/durability_reality_gap.webm" type="video/webm">
+        <source src="assets/animations/durability_reality_gap.mp4" type="video/mp4">
+        <img src="assets/animations/durability_reality_gap_poster.png" width="1200" height="800" alt="Durability ladder rising from about 4.24 nines of direct exposure evidence to 15.47 nines under independent failures.">
+      </video>
+      <img class="media-poster-static" src="assets/animations/durability_reality_gap_poster.png" width="1200" height="800" loading="lazy" alt="Durability ladder rising from about 4.24 nines of direct exposure evidence to 15.47 nines under independent failures.">
+      <div class="media-bar"><span class="lab-tag">Motion Briefing 02 · Paper 07</span><button type="button" class="media-toggle" aria-pressed="false">Play briefing</button></div>
+      <figcaption id="cap-durability-gap">Evidence hierarchy on RS(14,10) (24h window). Backblaze optimistic independent-exposure 95% benchmark is ~4.24 nines (52,302 nominal stripe-years); Sturm m=2 to m=3 conditional mixture ceilings span 6.06 to 9.78 on Backblaze HDD and 5.43 to 8.07 on Alibaba FAST '21 SSD; Backblaze fleet-diverse m=4 point-moment ceiling is 12.06 (11.93 bootstrap-conservative); parametric i.i.d. baseline is 15.47. Monotonicity overstatement is +1.53 nines on Alibaba fleet cross-rack and +1.75 to +1.80 on Backblaze vault/pod models.</figcaption>
+    </figure>
+
+    <figure class="media-plate" id="fig-ouroboros-fold" data-pillar="p-ai">
+      <video poster="assets/animations/ouroboros_fold_poster.png" preload="none" controls muted playsinline width="1200" height="800" aria-label="Animated curve showing an AI server moving from a healthy state to a stalled state" aria-describedby="cap-ouroboros-fold">
+        <source src="assets/animations/ouroboros_fold.webm" type="video/webm">
+        <source src="assets/animations/ouroboros_fold.mp4" type="video/mp4">
+        <img src="assets/animations/ouroboros_fold_poster.png" width="1200" height="800" alt="Folded curve of active requests against arrival rate, with collapse at 7.36 requests per second and recovery below 5.04.">
+      </video>
+      <img class="media-poster-static" src="assets/animations/ouroboros_fold_poster.png" width="1200" height="800" loading="lazy" alt="Folded curve of active requests against arrival rate, with collapse at 7.36 requests per second and recovery below 5.04.">
+      <div class="media-bar"><span class="lab-tag">Motion Briefing 03 · Paper 13</span><button type="button" class="media-toggle" aria-pressed="false">Play briefing</button></div>
+      <figcaption id="cap-ouroboros-fold">Traffic went back down. The server did not come back. Active concurrency N against arrival rate lambda on a 288 GB HBM LLM server under LRU (M0=72 GB). The healthy branch folds at 7.36 req/s (M*=108.1 GB) and recovers only below 5.04 req/s. Static concurrency cap N*=35 removes the stalled branch (0/48 simulated cap trials collapsed; 0% requests shed; 0.060% analytical baseline capacity cost).</figcaption>
+    </figure>
+
+  </div>
+
+  <div class="plate-grid">
+    <figure class="still-plate" data-pillar="p-durability">
+      <img src="assets/cards/nines_ruler.svg" width="960" height="640" loading="lazy" alt="Ruler of durability figures for RS(14,10): about 4.24 nines from direct exposure, conditional ceilings up to 12.06, and 15.47 under independent failures.">
+      <figcaption>A high durability figure may be mostly assumption. This RS(14,10), 24-hour-window ruler runs from an optimistic exposure benchmark of ~4.24 nines, through conditional ceilings up to 12.06, to 15.47 if failures are independent. Ask which rung supports a quoted number.</figcaption>
+    </figure>
+    <figure class="still-plate" data-pillar="p-durability">
+      <picture>
+        <source media="(max-width: 768px)" srcset="assets/cards/flash_lanes_mobile.svg">
+        <img src="assets/cards/flash_lanes.svg" width="1200" height="640" loading="lazy" alt="Schematic of flash write lanes: data grouped by expected lifetime reaches 1.2294x write amplification, compared with 7.82x without hints.">
+      </picture>
+      <figcaption>Mixing short-lived and long-lived data makes a drive copy more. This schematic shows active physical reclaim-unit (RU) placement with NVMe Flexible Data Placement (FDP). At 7% overprovisioning (OP), the critical stream count is S_c = 28.57. Perfect lifetime hints reach 1.2294x write amplification, against a 7.82x unhinted Exp(1) limit.</figcaption>
+    </figure>
+  </div>
+
+  <div class="resource-grid">
+    <article class="resource-card">
+      <h3>Printable 1-Page Operator Field Card</h3>
+      <p>Bring the main failure points, levers and limits to a design review. Formatted for US Letter landscape.</p>
+      <ul>
+        <li><a href="assets/field_guide/storage_research_field_card.pdf" download>Download PDF</a></li>
+        <li><a href="assets/field_guide/storage_research_field_card.svg" download>Download vector SVG</a></li>
+        <li><a href="assets/field_guide/storage_research_field_card.html">Open accessible HTML</a></li>
+      </ul>
+    </article>
+    <article class="resource-card">
+      <h3>Notebook 01: 68-Bit Trace-Repair Playground</h3>
+      <p>Check whether fewer repair bits still rebuild the right data. The notebook verifies exact P1*(s) and even-s Total*(s), decodes 100 codewords bit for bit in the 60b/68b cases, and explores the long-distance RTT crossover.</p>
+      <p><a href="assets/notebooks/01_trace_repair_68bit_playground.ipynb" download>Download notebook 01 (.ipynb)</a></p>
+    </article>
+    <article class="resource-card">
+      <h3>Notebook 02: Durability, FDP &amp; Ouroboros Calculators</h3>
+      <p>Test the assumptions behind three operating limits. The notebook covers the exact binomial 95% exposure benchmark, skewed-domain reversals, NVMe FDP S_c(rho) tables and a boundary-clamped Ouroboros N* solver.</p>
+      <p><a href="assets/notebooks/02_cloud_durability_fdp_ouroboros_calculators.ipynb" download>Download notebook 02 (.ipynb)</a></p>
+    </article>
+  </div>
+</section>
+
+  <!-- Four Interactive Labs -->
+  <section id="labs" aria-labelledby="labs-title">
+    <div class="section-head">
+      <p class="kicker">Interactive labs</p>
+      <h2 id="labs-title">Test the tradeoffs directly</h2>
+      <p>Adjust round-trip time, fault-domain placement, arrival rate, eviction policy, or NVMe FDP stream counts. Every chart runs directly on the verified measurements and closed-form equations in the manuscripts, with full source tables underneath.</p>
+      <noscript><p>Interactive controls require JavaScript. Every source table below remains readable without it.</p></noscript>
+    </div>
+
+    <!-- Lab 01 -->
+    <figure class="exhibit" id="lab-1" data-pillar="p-coding" aria-labelledby="lab-1-title">
+      <figcaption>
+        <span class="lab-tag">Lab 01 · Papers 01 and 04</span>
+        <p class="q" id="lab-1-title">Multi-Site Repair and WAN Ranged-GET Explorer</p>
+        <p class="note">Fewer bytes on the wire do not guarantee faster repair when a code splits each helper read into dozens of network round trips or disk seeks. Compare contiguous 1-GET trace repair against balanced 17-GET and lexicographic 64-GET Clay on our normalized single-link RAM-backed HTTP/1.1 microbenchmark (104.6 ms RTT) and local NVMe / HDD paths.</p>
+      </figcaption>
+      <div class="controls"></div>
+      <div class="plot"></div>
+      <div class="readout" aria-live="polite"></div>
+      <details class="deeper">
+        <summary>Source measurements: 104.6 ms RTT HTTP/1.1 microbenchmark and local disks</summary>
+        <div class="body">
+          <div class="table-scroll" role="region" aria-label="Normalized WAN repair measurements" tabindex="0">
+            <table class="swiss numbers">
+              <caption>Normalized single-link RAM-backed HTTP/1.1 transfer microbenchmark at 104.6 ms RTT (64 MiB shard baseline; no trace extraction, multi-helper assembly, or server-side range coalescing).</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Repair scheme</th>
+                  <th scope="col">HTTP GETs</th>
+                  <th scope="col">Payload</th>
+                  <th scope="col">c = 1 (ms)</th>
+                  <th scope="col">c = 8 (ms)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Full-symbol contiguous</th><td>1</td><td>64.0 MiB</td><td>413.4</td><td>413.4</td></tr>
+                <tr><th scope="row">Trace RS(20,16) contiguous</th><td>1</td><td>42.5 MiB</td><td>312.2</td><td>312.2</td></tr>
+                <tr><th scope="row">Trace Norm-One 60b Phase-1</th><td>1</td><td>32.0 MiB</td><td>261.3</td><td>261.3</td></tr>
+                <tr><th scope="row">Balanced Clay [4]^4 (3 batches)</th><td>17</td><td>16.0 MiB</td><td>1,850.9</td><td>318.4</td></tr>
+                <tr><th scope="row">Lexicographic Clay [4]^4 (8 batches)</th><td>64</td><td>16.0 MiB</td><td>6,734.0</td><td>921.8</td></tr>
+                <tr><th scope="row">Unoptimized Clay scatter</th><td>256</td><td>16.0 MiB</td><td>26,837.6 (model)</td><td>3,440.0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Local NVMe and HDD read timings" tabindex="0">
+            <table class="swiss numbers">
+              <caption>Local helper read timings (64 MiB shard) across uncached NVMe QD=1, deep-queue NVMe QD=16, and modeled HDD seek latency.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Helper read layout</th>
+                  <th scope="col">Runs</th>
+                  <th scope="col">Read vol.</th>
+                  <th scope="col">NVMe QD=1</th>
+                  <th scope="col">NVMe QD=16</th>
+                  <th scope="col">HDD model</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Balanced Clay [4]^4</th><td>17</td><td>16.0 MiB</td><td>3.57 ms</td><td>1.26 ms</td><td>186 ms</td></tr>
+                <tr><th scope="row">Trace 1-seek full shard</th><td>1</td><td>64.0 MiB</td><td>6.79 ms</td><td>6.76 ms</td><td>275 ms</td></tr>
+                <tr><th scope="row">Lexicographic Clay [4]^4</th><td>64</td><td>16.0 MiB</td><td>7.15 ms</td><td>1.40 ms</td><td>515 ms</td></tr>
+                <tr><th scope="row">Unoptimized Clay 256-run</th><td>256</td><td>16.0 MiB</td><td>23.72 ms</td><td>2.07 ms</td><td>1,855 ms</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </figure>
+
+    <!-- Lab 02 -->
+    <figure class="exhibit" id="lab-2" data-pillar="p-durability" aria-labelledby="lab-2-title">
+      <figcaption>
+        <span class="lab-tag">Lab 02 · Papers 07 and 10</span>
+        <p class="q" id="lab-2-title">Cloud "Nines" Durability Reality Checker</p>
+        <p class="note">Direct telemetry certifies only a few nines; every higher nine is purchased by an explicit structural assumption about correlated failures. Compare independent baselines, monotone extrapolation, and exact Sturm-certified mixtures across public Backblaze Drive Stats and Alibaba FAST '21 SSD datasets.</p>
+      </figcaption>
+      <div class="controls"></div>
+      <div class="plot"></div>
+      <div class="readout" aria-live="polite"></div>
+      <details class="deeper">
+        <summary>Source figures: public HDD and SSD telemetry on RS(14,10)</summary>
+        <div class="body">
+          <div class="table-scroll" role="region" aria-label="Durability bounds by method on RS(14,10)" tabindex="0">
+            <table class="swiss numbers">
+              <caption>Annual durability in nines on an RS(14,10) 24h model across public Backblaze Drive Stats (267.4M drive-days; 52,302 nominal stripe-years) and Alibaba FAST '21 SSDs (965,495 drives; 28,585 racks; 18,387 failures).</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Method / placement</th>
+                  <th scope="col">Public dataset</th>
+                  <th scope="col">Nines</th>
+                  <th scope="col">Interpretation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Optimistic independent-exposure 95% benchmark</th><td>Backblaze Drive Stats</td><td>~4.24</td><td>Maximum supported by observation alone</td></tr>
+                <tr><th scope="row">Sturm-certified mixture (m = 2)</th><td>Backblaze / Alibaba FAST '21</td><td>6.06 / 5.43</td><td>52/52 exact rational Sturm duals + 26/26 primals</td></tr>
+                <tr><th scope="row">Sturm-certified mixture (m = 3)</th><td>Backblaze / Alibaba FAST '21</td><td>9.78 / 8.07</td><td>Exact third-moment mixture ceiling</td></tr>
+                <tr><th scope="row">Monotone extrapolation overstatement</th><td>Alibaba cross-rack / Backblaze pod</td><td>+1.53 / +1.75–1.80</td><td>Overstatement relative to five-failure tail</td></tr>
+                <tr><th scope="row">Cross-pod diverse m = 4 ceiling</th><td>Backblaze Drive Stats</td><td>12.06 (11.93 boot.)</td><td>Diverse fault-domain spreading</td></tr>
+                <tr><th scope="row">Parametric i.i.d. baseline</th><td>Independent model</td><td>15.47</td><td>Assumes zero shared-domain correlation</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </figure>
+
+    <!-- Lab 03 -->
+    <figure class="exhibit" id="lab-3" data-pillar="p-ai" aria-labelledby="lab-3-title">
+      <figcaption>
+        <span class="lab-tag">Lab 03 · Paper 13</span>
+        <p class="q" id="lab-3-title">LLM Prefix-Cache Collapse and Concurrency-Cap Explorer</p>
+        <p class="note">Active LLM requests and cached prompt prefixes share one finite HBM pool. Watch how upgrading eviction (LRU to LFU or Belady) raises peak throughput yet widens the bistable collapse zone (1.26×–7.47× across 262,309 Mooncake/Qwen requests), while toggling the static concurrency cap N* removes the collapsed attractor completely.</p>
+      </figcaption>
+      <div class="controls"></div>
+      <div class="plot"></div>
+      <div class="readout" aria-live="polite"></div>
+      <details class="deeper">
+        <summary>Source figures: 288 GB HBM baseline and trace widening ratios</summary>
+        <div class="body">
+          <p>Baseline parameters: <var>M<sub>T</sub></var> = 288 GB, <var>L<sub>a</sub></var> = 5.0 GB/prompt, <var>K</var> = 10.0 GB·s, <var>c</var> = 0.16384 s, <var>H(M)</var> = 0.85<var>M</var>/(<var>M</var> + <var>M<sub>0</sub></var>), with <var>M*</var> clamped at &ge; 0. Completion-driven recovery takes 1.72 s.</p>
+          <div class="table-scroll" role="region" aria-label="Collapse thresholds by eviction policy" tabindex="0">
+            <table class="swiss numbers">
+              <caption>Exact fold thresholds and static concurrency caps on the 288 GB HBM baseline.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Eviction policy</th>
+                  <th scope="col">Knee M<sub>0</sub></th>
+                  <th scope="col">&lambda;<sub>low</sub> (req/s)</th>
+                  <th scope="col">&lambda;<sub>fold</sub> (req/s)</th>
+                  <th scope="col">Fold cache M*</th>
+                  <th scope="col">Static cap N*</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">LRU (baseline)</th><td>72 GB</td><td>5.04</td><td>7.36</td><td>108.1 GB</td><td>35 slots</td></tr>
+                <tr><th scope="row">LFU-Oracle</th><td>36 GB</td><td>5.04</td><td>8.72</td><td>98.3 GB</td><td>37 slots</td></tr>
+                <tr><th scope="row">Belady / MIN</th><td>24 GB</td><td>5.04</td><td>9.58</td><td>90.3 GB</td><td>39 slots</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>On production Mooncake and Qwen traces (262,309 requests), upgrading LRU toward Belady widens the bistable collapse window 1.26× to 7.47×. Enforcing static cap <var>N*</var> yields 0/48 simulated cap collapses, 0% requests shed, and 0.060% analytical baseline capacity cost.</p>
+        </div>
+      </details>
+    </figure>
+
+    <!-- Lab 04 -->
+    <figure class="exhibit" id="lab-4" data-pillar="p-durability" aria-labelledby="lab-4-title">
+      <figcaption>
+        <span class="lab-tag">Lab 04 · Paper 09</span>
+        <p class="q" id="lab-4-title">Flash NVMe FDP Streams vs. Write Amplification Calculator</p>
+        <p class="note">NVMe 2.4 Flexible Data Placement (FDP) streams cut garbage-collection wear only when software provides arrival lifetime hints and opens enough active physical RUs relative to S<sub>c</sub>(&rho;). Without lifetime hints, Exp(1) asymptotic WA stays flat at 7.82× (7% OP), 4.25× (14% OP), and 2.48× (28% OP) at every stream count.</p>
+      </figcaption>
+      <div class="controls"></div>
+      <div class="plot"></div>
+      <div class="readout" aria-live="polite"></div>
+      <details class="deeper">
+        <summary>Source figures: certified oracle finite-stream write amplification table</summary>
+        <div class="body">
+          <div class="table-scroll" role="region" aria-label="Certified oracle write amplification values" tabindex="0">
+            <table class="swiss numbers" id="oracle-table">
+              <caption>Exact certified oracle write amplification 1 + Q<sub>S</sub>(&rho;) across S active physical RUs and over-provisioning &rho; (1,049/1,049 solver checks), alongside critical threshold S<sub>c</sub>(&rho;).</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Lifetime law</th>
+                  <th scope="col">OP &rho;</th>
+                  <th scope="col">S<sub>c</sub>(&rho;)</th>
+                  <th scope="col">S = 1</th>
+                  <th scope="col">S = 2</th>
+                  <th scope="col">S = 4</th>
+                  <th scope="col">S = 8</th>
+                  <th scope="col">S = 16</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Exponential(1)</th><td>7%</td><td>28.57</td><td>1.6710</td><td>1.5506</td><td>1.4006</td><td>1.2294</td><td>1.0687</td></tr>
+                <tr><th scope="row">Exponential(1)</th><td>14%</td><td>14.29</td><td>1.5598</td><td>1.4093</td><td>1.2369</td><td>1.0739</td><td>1.0000</td></tr>
+                <tr><th scope="row">Exponential(1)</th><td>28%</td><td>7.14</td><td>1.4255</td><td>1.2511</td><td>1.0841</td><td>1.0004</td><td>1.0000</td></tr>
+                <tr><th scope="row">Pareto(2.0)</th><td>7%</td><td>28.57</td><td>1.4752</td><td>1.3233</td><td>1.1744</td><td>1.0596</td><td>1.0063</td></tr>
+                <tr><th scope="row">Pareto(2.0)</th><td>14%</td><td>14.29</td><td>1.3512</td><td>1.1944</td><td>1.0701</td><td>1.0088</td><td>1.0000</td></tr>
+                <tr><th scope="row">Pareto(2.0)</th><td>28%</td><td>7.14</td><td>1.2314</td><td>1.0911</td><td>1.0149</td><td>1.0001</td><td>1.0000</td></tr>
+                <tr><th scope="row">Pareto(1.5)</th><td>7%</td><td>57.14</td><td>1.4694</td><td>1.3214</td><td>1.1797</td><td>1.0707</td><td>1.0139</td></tr>
+                <tr><th scope="row">Pareto(1.5)</th><td>14%</td><td>28.57</td><td>1.3512</td><td>1.2002</td><td>1.0814</td><td>1.0172</td><td>1.0007</td></tr>
+                <tr><th scope="row">Pareto(1.5)</th><td>28%</td><td>14.29</td><td>1.2386</td><td>1.1029</td><td>1.0244</td><td>1.0014</td><td>1.0000</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>In matched LLM KV-cache reuse controls (1.26M spans), correlated group deaths raise excess write amplification by 4.0× to 4.6×.</p>
+        </div>
+      </details>
+    </figure>
+  </section>
+
+  <!-- Three Thematic Pillars (All 14 Manuscripts) -->
+  <section id="pillars" aria-labelledby="pillars-title">
+    <div class="section-head">
+      <p class="kicker">Three thematic pillars</p>
+      <h2 id="pillars-title">All 14 manuscripts in plain English</h2>
+      <p>Ordered most significant first within each pillar. Every entry starts with what breaks and what operators can change, followed by expandable evidence, honest boundaries, and direct links.</p>
+    </div>
+
+    <div class="pillar" id="p-coding" data-pillar="p-coding">
+      <div class="pillar-header">
+        <span class="pillar-kicker">Pillar 01 · 6 papers</span>
+        <h2 class="pillar-title">Multi-Region Coding and Repair</h2>
+        <p class="pillar-intro">Storage systems split data into coded pieces so they can rebuild what is lost. The rebuild can flood links between sites or issue too many small reads. These six papers help operators choose what to send, how to arrange it, and how wide each code should be.</p>
+      </div>
+      <div class="paper-list">
+        <article class="paper-card" id="paper-01" data-paper="01" aria-labelledby="paper-01-title">
+          <span class="paper-num">01</span>
+          <div class="paper-meta">
+            <span class="tier tier-zenodo">Zenodo v3 · Archived</span>
+            <span>28 pp. + 6 pp. ISIT</span>
+          </div>
+          <h3 class="paper-title" id="paper-01-title">Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes</h3>
+          <p class="paper-sowhat"><strong>Rebuilding one lost block can fill the links between data centers.</strong> What to change: have direct helpers send a few computed bits instead of full symbols. This cuts their cross-datacenter repair traffic by 43.3% to 52.4% in the cases studied, using a four-line bit-level map.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>Repair needs 68 of 120 bits at byte scale, 370 of 756 bits at the next size and 1,944 of 4,080 bits at the largest size listed.</li>
+          <li>The method beats subfield projections by 2^(s-1)-s bits. Exact Baer subline geometry closes a remaining 1-bit linear-programming gap.</li>
+          <li>The saving applies to direct-helper traffic between sites, not to all repair work or local reads.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://doi.org/10.5281/zenodo.25509271" target="_blank" rel="noopener">Paper 01 on Zenodo</a>
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001c-mr-grid-trace-repair" target="_blank" rel="noopener">Paper 01 source</a>
+            <a href="assets/notebooks/01_trace_repair_68bit_playground.ipynb">Notebook 01</a>
+            <button type="button" data-open-paper="01">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-02" data-paper="02" aria-labelledby="paper-02-title">
+          <span class="paper-num">02</span>
+          <div class="paper-meta">
+            <span class="tier tier-zenodo">Zenodo v3 · Archived</span>
+            <span>23 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-02-title">An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes</h3>
+          <p class="paper-sowhat"><strong>Codes that look efficient on paper can cost more in binary hardware.</strong> What to change: check the number system behind a grid code before planning a wide deployment. Prime-number arithmetic and the binary arithmetic used in hardware can scale very differently, and the gap grows as rows are added.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>For multi-row maximally recoverable (MR) grid codes with m &gt;= 4, the paper settles the optimal field size at n^(1+o(1)) over growing primes.</li>
+          <li>It proves that the polynomial cost penalty in binary arithmetic has no fixed bound as rows grow.</li>
+          <li>This is a scaling result. It does not predict the speed of a particular implementation.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://doi.org/10.5281/zenodo.25509164" target="_blank" rel="noopener">Paper 02 on Zenodo</a>
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001a-mr-grid-characteristic-gap" target="_blank" rel="noopener">Paper 02 source</a>
+            <button type="button" data-open-paper="02">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-03" data-paper="03" aria-labelledby="paper-03-title">
+          <span class="paper-num">03</span>
+          <div class="paper-meta">
+            <span class="tier tier-lean">Preprint · Hardware &amp; Lean 4</span>
+            <span>19 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-03-title">Seek-Optimal Byte-Field MSR and Mosaic Array Codes: Exact Combinatorial Limits, Pure-Kernel Lean 4 Proofs, and Bare-Metal NVMe/GFNI Evaluation</h3>
+          <p class="paper-sowhat"><strong>Repairs waste time when a drive must jump between small reads.</strong> What to change: choose the code and its on-disk order together, so repair reads fall in longer runs. Direct-I/O tests on two NVMe drives showed speedups of 1.36x to 2.45x across queue depths 1 to 32.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>Six frozen GF(256) codes outperformed LESS (FAST '26) by 1.29x on Zen 5 with GFNI and by 1.55x on M4 Pro with NEON.</li>
+          <li>The storage tests used dual KIOXIA NVMe drives with O_DIRECT at QD=1..32.</li>
+          <li>All 11 of 11 Euler seek-optimal layouts tested were verified, up to 161,051 words.</li>
+          <li>The formal work contains 222 pure-kernel Lean 4 theorems in 4,982 lines. The proofs cover the mathematics; the speedups apply to the tested hardware.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/002-seek-optimal-msr-mosaic-codes" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <button type="button" data-open-paper="03">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-04" data-paper="04" aria-labelledby="paper-04-title">
+          <span class="paper-num">04</span>
+          <div class="paper-meta">
+            <span class="tier tier-verifier">Preprint · Deterministic Verifier</span>
+            <span>15 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-04-title">Zero-Migration Direct-Helper Trace Repair: SIMD Silicon Performance, the Bandwidth-I/O-Seek Trilemma, and libtrace_repair</h3>
+          <p class="paper-sowhat"><strong>Saving bytes can still make a repair slower.</strong> What to change: count requests and drive seeks as well as bytes. Reordering one Clay layout cut its maximum number of separate reads from 64 to 17 and halved uncached NVMe read time at queue depth 1.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>Balanced [4]^4 Clay ordering cuts maximum runs by 3.76x. NVMe time at QD=1 falls from 7.15 to 3.57 ms, and modeled hard-drive time falls 2.77x, from 515 to 186 ms.</li>
+          <li>In a normalized single-link RAM-backed HTTP/1.1 transfer microbenchmark at 104.6 ms RTT, 1-GET Norm-One 60b Phase-1 finishes in 261.3 ms. Balanced 17-GET Clay takes 318.4 ms at c=8, and lexicographic 64-GET Clay takes 921.8 ms at c=8 over 8 RTT batches.</li>
+          <li>rsrepair.c keeps the single-thread lead on Zen 5. The NVMe layouts converge at QD=16 to 32.</li>
+          <li>Trace repair still needs full local reads at each helper. It reduces what helpers send, not what they read.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/003-zero-migration-trace-repair-systems" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <a href="#lab-1">Lab 01</a>
+            <a href="#fig-wan-race">Motion briefing</a>
+            <button type="button" data-open-paper="04">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-05" data-paper="05" aria-labelledby="paper-05-title">
+          <span class="paper-num">05</span>
+          <div class="paper-meta">
+            <span class="tier tier-zenodo">Zenodo v3 · Archived</span>
+            <span>22 pp. + 6 pp. ISIT</span>
+          </div>
+          <h3 class="paper-title" id="paper-05-title">Characteristic-Two Maximally Recoverable Grid Codes over Small Fields</h3>
+          <p class="paper-sowhat"><strong>A grid code can outgrow fast byte-sized arithmetic.</strong> What to change: check the field-size atlas before choosing a grid shape. Of its 94 configurations, 66 fit in byte-scale GF(256), which suits common hardware instructions.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>The atlas gives exact minimum field sizes for 45 of the 94 cells. The other cells are not presented as exact minima.</li>
+          <li>The paper includes a runnable C99 codec, a non-Moore grid family for q=16^a and exact binary coding boundaries.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://doi.org/10.5281/zenodo.25509194" target="_blank" rel="noopener">Paper 05 on Zenodo</a>
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001b-mr-grid-char2-small-fields" target="_blank" rel="noopener">Paper 05 source</a>
+            <button type="button" data-open-paper="05">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-06" data-paper="06" aria-labelledby="paper-06-title">
+          <span class="paper-num">06</span>
+          <div class="paper-meta">
+            <span class="tier tier-verifier">Preprint · Deterministic Verifier</span>
+            <span>17 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-06-title">Nine Reversals and Two-Width Optimality: Exact Permutohedron Capacity Laws for Erasure Coding on Skewed Failure Domains</h3>
+          <p class="paper-sowhat"><strong>Uneven clusters can strand capacity and reverse the better code choice.</strong> What to change: compare code widths against your real mix of large and small failure domains. A code with less overhead on paper can store less in practice, and a mix of two widths may recover the lost space.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>The paper proves nine strict ranking reversals between (10,6) and (14,10), using 858 exact-rational primal-dual certificates and 85 Bernstein certificates.</li>
+          <li>Usable capacity rises by 16.00% on restricted two-width portfolios. Against the full unrestricted menu, the gain is 0.53%.</li>
+          <li>Tests cover an anonymized 39-cluster multi-region topology and synthetic heavy-tail cloud topologies.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/004-two-width-erasure-coding" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <a href="assets/notebooks/02_cloud_durability_fdp_ouroboros_calculators.ipynb">Notebook 02</a>
+            <button type="button" data-open-paper="06">Inspect details</button>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <div class="pillar" id="p-durability" data-pillar="p-durability">
+      <div class="pillar-header">
+        <span class="pillar-kicker">Pillar 02 · 4 papers</span>
+        <h2 class="pillar-title">Durability, Flash and Hardware Physics</h2>
+        <p class="pillar-intro">High-durability claims, HAMR density roadmaps, and SSD endurance estimates all depend on assumptions that rarely appear on spec sheets. These four papers separate direct evidence from model assumptions, verify repair safety, and bound NVMe FDP flash wear.</p>
+      </div>
+      <div class="paper-list">
+        <article class="paper-card" id="paper-07" data-paper="07" aria-labelledby="paper-07-title">
+          <span class="paper-num">07</span>
+          <div class="paper-meta">
+            <span class="tier tier-verifier">Preprint · Deterministic Verifier</span>
+            <span>25 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-07-title">The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids</h3>
+          <p class="paper-sowhat"><strong>A long string of nines may go beyond what failure data can show.</strong> What to change: publish the assumption beside the durability figure. Then measure how often failures arrive together within and across racks, because estimates from smaller failure events can overstate protection against larger ones.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>The study uses 267.4M drive-days from public Backblaze Drive Stats, with an optimistic 95% benchmark of ~4.24 nines. It also uses the public Alibaba Cloud FAST '21 dataset: 965,495 SSDs, 28,585 racks and 18,387 failures.</li>
+          <li>All 52/52 Sturm duals and 26/26 feasible primals check in exact rational arithmetic.</li>
+          <li>Measured local-domain pair correlations are incompatible with standard gamma &gt; 6 mixing classes.</li>
+          <li>Monotone extrapolation overstates five-failure RS(14,10) tail durability by 1.53 nines in the Alibaba fleet cross-rack model and by 1.75 to 1.80 nines in the Backblaze vault/pod models.</li>
+          <li>These are conditional modeling results, not durability ratings for a provider, service or device.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/005-durability-certification-ceiling" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <a href="#lab-2">Lab 02</a>
+            <a href="#fig-durability-gap">Motion briefing</a>
+            <button type="button" data-open-paper="07">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-08" data-paper="08" aria-labelledby="paper-08-title">
+          <span class="paper-num">08</span>
+          <div class="paper-meta">
+            <span class="tier tier-lean">Preprint · Hardware &amp; Lean 4</span>
+            <span>15 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-08-title">Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes</h3>
+          <p class="paper-sowhat"><strong>Denser hard drives can bring more unreadable sectors.</strong> What to change: consider an opt-in cloud format that accepts more raw read errors and corrects them with a stronger code across drives. In the model, durability stays at 13.71 nines, to two decimals, through an uncorrectable bit error rate (UBER) of 10^-9.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>The model-conditional bound is 8.12 nines above a 1 MiB Reed-Solomon (RS) layout, which reaches 5.58.</li>
+          <li>The byte-field GF(256) PMDS codec runs at 45.6 to 57.7 GB/s on ARM64 NEON. The Lean 4 verification is 398 lines.</li>
+          <li>The 2.29 MB/rev cross-track figure depends on drive-maker specifications, and the tail-quantile examples are illustrative.</li>
+          <li>The operating point needs drive-maker support. It is not a setting to apply to existing drives.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/006-hamr-byte-field-pmds" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <button type="button" data-open-paper="08">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-09" data-paper="09" aria-labelledby="paper-09-title">
+          <span class="paper-num">09</span>
+          <div class="paper-meta">
+            <span class="tier tier-verifier">Preprint · Deterministic Verifier</span>
+            <span>19 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-09-title">Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage</h3>
+          <p class="paper-sowhat"><strong>Flash wears faster when short-lived and long-lived data are mixed.</strong> What to change: group data by when it will be deleted, and match the number of open streams to spare capacity. Adding streams without useful lifetime hints does not lower the modeled write limit.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>For NVMe 2.4 FDP, the exact critical stream count is S_c(rho) = e^(h_{1/2}(T))/(2*rho*L). Here rho is the spare-capacity ratio; T and L are defined in the manuscript.</li>
+          <li>Unhinted Exp(1) write amplification (WA) stays at 7.82x with 7% OP, 4.25x with 14% and 2.48x with 28%, whatever the stream count.</li>
+          <li>With perfect lifetime hints and S=16 at 7% OP, WA reaches 1.0063 for Pareto(2.0) and 1.0139 for Pareto(1.5). Real hints will be less accurate.</li>
+          <li>Across 1.26M LLM KV-cache reuse spans, correlated group deaths raised matched excess WA by 4.0x to 4.6x.</li>
+          <li>All 1,049 of 1,049 solver checks passed.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/007-flash-write-amplification-limits" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <a href="#lab-4">Lab 04</a>
+            <a href="assets/notebooks/02_cloud_durability_fdp_ouroboros_calculators.ipynb">Notebook 02</a>
+            <button type="button" data-open-paper="09">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-10" data-paper="10" aria-labelledby="paper-10-title">
+          <span class="paper-num">10</span>
+          <div class="paper-meta">
+            <span class="tier tier-lean">Preprint · Hardware &amp; Lean 4</span>
+            <span>14 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-10-title">Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage</h3>
+          <p class="paper-sowhat"><strong>A crash during repair can turn a recoverable fault into data loss.</strong> What to change: test repair logic against crashes, lost messages and silent corruption, then combine diverse placement with faster repair. Together, those two changes lift modeled durability by 3.4 to 4.8 nines.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>The safety argument contains 38 pure-kernel Lean 4 declarations.</li>
+          <li>Deterministic simulation ran 10,000 crash, RPC and bit-rot histories over 800,000 steps. It caught 20 of 20 deliberately seeded faults.</li>
+          <li>Correlated durability bounds are enclosed to 100 digits. That is numerical precision, not certainty about real failure rates.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/008-proved-nines-dst" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <button type="button" data-open-paper="10">Inspect details</button>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <div class="pillar" id="p-ai" data-pillar="p-ai">
+      <div class="pillar-header">
+        <span class="pillar-kicker">Pillar 03 · 4 papers</span>
+        <h2 class="pillar-title">AI Serving and Vector Search</h2>
+        <p class="pillar-intro">Production AI infrastructure faces scarce GPU memory, nonlinear serving cliffs under prefix-cache pressure, and vector indexes whose deletions are hard to audit cryptographically. These four papers bring certified screening, auditable deletion, collapse-free concurrency caps, and bounded attention paging.</p>
+      </div>
+      <div class="paper-list">
+        <article class="paper-card" id="paper-11" data-paper="11" aria-labelledby="paper-11-title">
+          <span class="paper-num">11</span>
+          <div class="paper-meta">
+            <span class="tier tier-lean">Preprint · Hardware &amp; Lean 4</span>
+            <span>19 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-11-title">Cert4: Certified 4-Bit Exact Sparse GPU Attention Serving and Single-GPU Billion-Scale Vector Screening</h3>
+          <p class="paper-sowhat"><strong>Long prompts and billion-item searches can overwhelm one GPU.</strong> What to change: keep a compact 4-bit record in GPU memory, use it to rule out items safely, and check only the survivors in full. The screening rule is designed never to discard a true match.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>Orthogonal-residual screening uses 70.0 B per item in HBM3, with a deterministic zero-false-dismissal guarantee.</li>
+          <li>One H100 served live B=4x1M concurrent million-token decoding with Qwen2.5-7B-1M.</li>
+          <li>On BIGANN-1B, one H100 returned 10,000/10,000 exact results at 359.5 QPS (batch-2048) inside 70.22 GB.</li>
+          <li>The work is backed by 42 public Lean 4 discrete algebraic theorems, from 54 in total. They support the algebra, not the measured speed.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/009-certified-gpu-attention-and-bigann" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <button type="button" data-open-paper="11">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-12" data-paper="12" aria-labelledby="paper-12-title">
+          <span class="paper-num">12</span>
+          <div class="paper-meta">
+            <span class="tier tier-verifier">Preprint · Deterministic Verifier</span>
+            <span>18 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-12-title">Strongly History-Independent Approximate Nearest Neighbor Search: Navigating Nets, Opaque-Handle Separations, and Cryptographically Auditable Erasure</h3>
+          <p class="paper-sowhat"><strong>Deleted records can leave traces in a search index.</strong> What to change: where deletion must be auditable, use an index whose final form depends only on the records it holds now. Two operators with the same records get the same fingerprint, whatever was added or removed before.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>Logical and serialized 256-bit Merkle CIDs stayed the same regardless of insert and delete history, from 20K to 1,000,000 SIFT-1M vectors.</li>
+          <li>Incremental Merkle updates take 0.50 ms, standalone deletion proofs are 2.04 KB, and FP32 exact pruning reaches 99.963%.</li>
+          <li>The paper reports 1.41x to 2.71x single-thread comparisons with HNSW at equal recall. Weigh speed against auditability for your workload.</li>
+          <li>The proof covers the index. Backups, logs and other copies need their own deletion controls.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/010-history-independent-vector-indexes" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <button type="button" data-open-paper="12">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-13" data-paper="13" aria-labelledby="paper-13-title">
+          <span class="paper-num">13</span>
+          <div class="paper-meta">
+            <span class="tier tier-verifier">Preprint · Deterministic Verifier</span>
+            <span>18 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-13-title">The Ouroboros Bifurcation: Exact Fold Catastrophes, Concurrency Capping, and the Eviction Paradox in Disaggregated LLM Prefix-Cache Serving</h3>
+          <p class="paper-sowhat"><strong>An overloaded AI server may stay stalled after traffic falls.</strong> What to change: cap active requests before memory pressure starts a loop of cache loss and repeated work. In the modeled 288 GB system, a cap of 35 prevented collapse in all 48 simulated trials without rejecting requests.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>The healthy state ends at 7.36 req/s, but the stalled state clears only below 5.04 req/s.</li>
+          <li>Completion-driven recovery takes 1.72 s. The static cap has a 0.060% analytical capacity cost and sheds 0% of requests.</li>
+          <li>The eviction paradox widens the collapse zone by 1.26x to 7.47x across 262,309 Mooncake and Qwen requests.</li>
+          <li>Single-GPU NVIDIA A100 measurements ground the model. The 0/48 result comes from simulation, and the cap must be recalculated for other systems.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/011-ouroboros-prefix-cache-bifurcation" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <a href="#lab-3">Lab 03</a>
+            <a href="#fig-ouroboros-fold">Motion briefing</a>
+            <a href="assets/notebooks/02_cloud_durability_fdp_ouroboros_calculators.ipynb">Notebook 02</a>
+            <button type="button" data-open-paper="13">Inspect details</button>
+          </div>
+        </article>
+
+        <article class="paper-card" id="paper-14" data-paper="14" aria-labelledby="paper-14-title">
+          <span class="paper-num">14</span>
+          <div class="paper-meta">
+            <span class="tier tier-verifier">Preprint · Deterministic Verifier</span>
+            <span>17 pp.</span>
+          </div>
+          <h3 class="paper-title" id="paper-14-title">Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees</h3>
+          <p class="paper-sowhat"><strong>Compressing model memory can change an answer without warning.</strong> What to change: keep a smaller copy of attention data in GPU memory and calculate the largest error it could cause. Fetch more detail when that error could matter. At 16K context, this used 52.6% to 57.2% of the FP8 key-value memory.</p>
+          <details class="deeper">
+        <summary>Evidence and limits</summary>
+        <ul>
+          <li>Charnes-Cooper and Karnik-Mendel methods give exact fractional attention bounds.</li>
+          <li>A partition-free exact argmax pass takes 0.018 ms.</li>
+          <li>Validation used the real 28-layer Qwen2.5-7B-Instruct model on an NVIDIA A100.</li>
+          <li>The split-conformal results use non-exchangeable data, so the usual statistical coverage guarantee does not carry over. The deterministic bounds are separate.</li>
+        </ul>
+      </details>
+          <div class="paper-links">
+            <a href="https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/012-softmax-certificates-subfp8-paging" target="_blank" rel="noopener">Paper &amp; code on GitHub</a>
+            <button type="button" data-open-paper="14">Inspect details</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Filterable & Searchable 14-Paper Index -->
+  <section id="catalogue" aria-labelledby="catalogue-title">
+    <div class="section-head">
+      <p class="kicker">Complete index</p>
+      <h2 id="catalogue-title">Filter and inspect all 14 manuscripts</h2>
+      <p>Filter by thematic pillar, intended audience, or verification tier, or search across metrics and hardware. Click any row to open the full summary drawer.</p>
+    </div>
+    <div id="directory">
+      <div class="catalogue-controls">
+        <fieldset>
+          <legend>Pillar</legend>
+          <div class="seg" data-filter="pillar" role="group" aria-label="Filter by pillar">
+            <button type="button" data-value="all" aria-pressed="true">All</button>
+            <button type="button" data-value="p-coding" aria-pressed="false">Multi-Region Coding</button>
+            <button type="button" data-value="p-durability" aria-pressed="false">Durability &amp; Flash</button>
+            <button type="button" data-value="p-ai" aria-pressed="false">AI Serving &amp; Vectors</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Audience</legend>
+          <div class="seg" data-filter="audience" role="group" aria-label="Filter by audience">
+            <button type="button" data-value="all" aria-pressed="true">All</button>
+            <button type="button" data-value="Cloud Architect" aria-pressed="false">Cloud Architect</button>
+            <button type="button" data-value="AI Infra" aria-pressed="false">AI Infra</button>
+            <button type="button" data-value="Storage Theory" aria-pressed="false">Storage Theory</button>
+            <button type="button" data-value="Systems Eng" aria-pressed="false">Systems Eng</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Verification tier</legend>
+          <div class="seg" data-filter="status" role="group" aria-label="Filter by verification tier">
+            <button type="button" data-value="all" aria-pressed="true">All</button>
+            <button type="button" data-value="Zenodo v3 · Archived" aria-pressed="false">Zenodo v3</button>
+            <button type="button" data-value="Preprint · Hardware &amp; Lean 4" aria-pressed="false">Hardware &amp; Lean 4</button>
+            <button type="button" data-value="Preprint · Deterministic Verifier" aria-pressed="false">Deterministic Verifier</button>
+          </div>
+        </fieldset>
+        <input id="catalog-search" class="field" type="search" placeholder="Search topic, metric, or hardware..." aria-label="Search the 14-paper index" aria-controls="catalog-body" autocomplete="off">
+        <output id="result-count">Showing 14 of 14 papers</output>
+        <button id="reset-filters" type="button" hidden>Reset filters</button>
+      </div>
+      <div class="table-scroll" role="region" aria-label="14-paper index" tabindex="0">
+        <table class="swiss catalog">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Manuscript</th>
+              <th scope="col">Pillar</th>
+              <th scope="col">Audience</th>
+              <th scope="col">Pages</th>
+              <th scope="col">Tier &amp; Links</th>
+            </tr>
+          </thead>
+          <tbody id="catalog-body"></tbody>
+        </table>
+      </div>
+      <noscript><p>Filtering requires JavaScript. All 14 manuscripts are listed in the <a href="#pillars">three thematic pillars</a> above.</p></noscript>
+    </div>
+  </section>
+
+  <!-- Open Access & Verification -->
+  <section id="verification" aria-labelledby="verification-title">
+    <div class="section-head">
+      <p class="kicker">Open access and reproducibility</p>
+      <h2 id="verification-title">Read, verify, and build on this work</h2>
+    </div>
+    <div class="footer-grid">
+      <div>
+        <h3>Open licensing</h3>
+        <p>All 14 manuscripts are released under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> for unrestricted sharing and adaptation with attribution. Reference codecs, Lean 4 proofs, notebooks, and deterministic verifiers are released under the <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT</a> license.</p>
+      </div>
+      <div>
+        <h3>Reproducible verification</h3>
+        <p>Papers <a href="https://doi.org/10.5281/zenodo.25509271" target="_blank" rel="noopener">01</a>, <a href="https://doi.org/10.5281/zenodo.25509164" target="_blank" rel="noopener">02</a>, and <a href="https://doi.org/10.5281/zenodo.25509194" target="_blank" rel="noopener">05</a> carry live Zenodo v3 DOIs. Run the coding verification suite with <code>bash verifiers/verify_all.sh</code> in <a href="https://github.com/jameskurz-filecoin/storage-research" target="_blank" rel="noopener">github.com/jameskurz-filecoin/storage-research</a>, or inspect <a href="CLAIMS.json">CLAIMS.json</a>.</p>
+      </div>
+      <div>
+        <h3>Author and contact</h3>
+        <p>James Kurz · Filecoin Foundation · December 2026 · <a href="mailto:james@fil.org">james@fil.org</a>. Independent replications, errata, and engineering feedback are welcome.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="colophon">
+    <p>Storage Research: Interactive Drop Guide · James Kurz · Filecoin Foundation · December 2026</p>
+    <p><a href="https://github.com/jameskurz-filecoin/storage-research" target="_blank" rel="noopener">GitHub</a> · <a href="mailto:james@fil.org">james@fil.org</a> · <a href="CLAIMS.json">CLAIMS.json</a> · CC BY 4.0 manuscripts / MIT code · <a href="#top">Back to top</a></p>
+  </div>
+</footer>
+
+<dialog id="paper-drawer" aria-labelledby="drawer-title">
+  <div class="drawer-bar">
+    <span id="drawer-kicker"></span>
+    <button type="button" id="drawer-close" autofocus>Close</button>
+  </div>
+  <div class="drawer-content" id="drawer-content"></div>
+  <div class="drawer-paging">
+    <button type="button" id="drawer-prev">Previous</button>
+    <button type="button" id="drawer-next">Next</button>
+  </div>
+</dialog>
+
+<script src="data.js" defer></script>
+<script src="exhibits.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>

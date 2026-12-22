@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 850" width="1100" height="850" role="img" aria-label="Cloud and AI Storage Systems 1-Page Operator Field Card covering Multi-Region Coding, Hardware Durability Limits, NVMe FDP Active Physical-RU Bounds, and AI Prefix-Cache Fold Control across 3 pillars and 14 open manuscripts.">
+  <rect x="0" y="0" width="1100" height="850" fill="#FFFFFF"/>
+  <text x="48" y="46" font-family="Menlo, monospace" font-size="10.5" fill="#4B505C" letter-spacing="1">CLOUD &amp; AI STORAGE SYSTEMS · OPERATOR FIELD CARD · 3 PILLARS · 14 OPEN MANUSCRIPTS</text>
+  <text x="48" y="76" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#111318">Four Quantitative Checks Before You Trust the Architecture</text>
+  <text x="1052" y="54" text-anchor="end" font-family="Menlo, monospace" font-size="11" font-weight="700" fill="#111318">James Kurz · Filecoin Foundation</text>
+  <text x="1052" y="72" text-anchor="end" font-family="Menlo, monospace" font-size="10" fill="#4B505C">james@fil.org · github.com/jameskurz-filecoin/storage-research</text>
+  <line x1="48" y1="90" x2="1052" y2="90" stroke="#111318" stroke-width="2"/>
+
+  <!-- Q1 -->
+  <rect x="48" y="108" width="492" height="308" rx="4" fill="#FFFFFF" stroke="#D5D2CA" stroke-width="1.2"/>
+  <rect x="64" y="124" width="5" height="18" fill="#0066CC"/>
+  <text x="76" y="137" font-family="Menlo, monospace" font-size="10.5" font-weight="700" fill="#0066CC">01 · MULTI-REGION CODING &amp; REPAIR</text>
+  <text x="524" y="137" text-anchor="end" font-family="Menlo, monospace" font-size="9.5" fill="#5B6472">001a / 001b / 001c · Zenodo v3</text>
+  <text x="64" y="176" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#111318">261.3 ms</text>
+  <text x="205" y="168" font-family="Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#111318">Count round trips before bytes.</text>
+  <text x="205" y="185" font-family="Helvetica Neue, sans-serif" font-size="10.2" fill="#4B505C">60b P1 (32 MiB = 64*60/120) beats 64-GET Clay (921.8 ms).</text>
+  <rect x="64" y="200" width="460" height="44" rx="3" fill="#F7F6F2" stroke="#E2DFD7"/>
+  <text x="74" y="218" font-family="Menlo, monospace" font-size="10.2" fill="#111318">Total*(s) = (2s - 1)*2^(s-1) + 3s  (even s Norm-One MR grids)</text>
+  <text x="74" y="234" font-family="Menlo, monospace" font-size="10.2" fill="#4B505C">WAN lower bound: T &gt;= max(ceil(runs / c) * RTT, bytes / BW)</text>
+  <text x="64" y="270" font-family="Menlo, monospace" font-size="10.0" fill="#111318">Norm-One s=4 GF(256):  60b P1 (32 MiB) / 68b 4C (-43.3%) · 261.3 ms</text>
+  <text x="64" y="294" font-family="Menlo, monospace" font-size="10.0" fill="#111318">Norm-One s=6 / s=8:    370b / 1,944b (-51.1% / -52.4% 4C WAN cut)</text>
+  <text x="64" y="318" font-family="Menlo, monospace" font-size="10.0" fill="#111318">Balanced 17-run Clay:  318.4 ms WAN; 2.00x NVMe; 2.77x modeled HDD</text>
+  <text x="64" y="342" font-family="Menlo, monospace" font-size="10.0" fill="#4B505C">Lexicographic 64-run:  921.8 ms WAN (c=8, 8 batches) · 6,734 (c=1)</text>
+  <text x="64" y="394" font-family="Helvetica Neue, sans-serif" font-size="9.6" fill="#4B505C">Normalized single-link RAM-backed HTTP/1.1 microbenchmark (no extraction/assembly).</text>
+
+  <!-- Q2 -->
+  <rect x="560" y="108" width="492" height="308" rx="4" fill="#FFFFFF" stroke="#D5D2CA" stroke-width="1.2"/>
+  <rect x="576" y="124" width="5" height="18" fill="#A85D0B"/>
+  <text x="588" y="137" font-family="Menlo, monospace" font-size="10.5" font-weight="700" fill="#A85D0B">02 · DURABILITY LIMITS (HDD &amp; SSD)</text>
+  <text x="1036" y="137" text-anchor="end" font-family="Menlo, monospace" font-size="9.5" fill="#5B6472">Backblaze + Alibaba FAST '21</text>
+  <text x="576" y="176" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#111318">~4.24</text>
+  <text x="668" y="168" font-family="Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#111318">optimistic indep.-exposure 95% bench.</text>
+  <text x="668" y="185" font-family="Helvetica Neue, sans-serif" font-size="10.5" fill="#4B505C">RS(14,10) 24h: +1.53 Ali cross-rack; +1.75-1.80 BB pod/vault.</text>
+  <rect x="576" y="200" width="460" height="44" rx="3" fill="#F7F6F2" stroke="#E2DFD7"/>
+  <text x="586" y="218" font-family="Menlo, monospace" font-size="10.2" fill="#111318">Exact 95% benchmark: -log10(-expm1(ln(0.05) / n))  [n = 52,302]</text>
+  <text x="586" y="234" font-family="Menlo, monospace" font-size="10.2" fill="#4B505C">11 nines directly requires ~300 billion loss-free stripe-years.</text>
+  <text x="576" y="270" font-family="Menlo, monospace" font-size="10.2" fill="#111318">Optimistic 95% bench. (BB):      ~4.24 nines (52,302 nominal sy)</text>
+  <text x="576" y="294" font-family="Menlo, monospace" font-size="10.2" fill="#111318">Cond. mixture ceilings (m=2..3): 6.06-9.78 (BB) · 5.43-8.07 (Ali)</text>
+  <text x="576" y="318" font-family="Menlo, monospace" font-size="10.2" fill="#111318">BB fleet-diverse m=4 ceiling:   12.06 nines (11.93 boot.-cons.)</text>
+  <text x="576" y="342" font-family="Menlo, monospace" font-size="10.2" fill="#4B505C">BB parametric i.i.d. baseline:  15.47 nines (independent shards)</text>
+  <text x="576" y="394" font-family="Helvetica Neue, sans-serif" font-size="10.2" fill="#4B505C">Monotonicity failure is distinct from local fault-domain mixing incompatibility.</text>
+
+  <!-- Q3 -->
+  <rect x="48" y="432" width="492" height="296" rx="4" fill="#FFFFFF" stroke="#D5D2CA" stroke-width="1.2"/>
+  <rect x="64" y="448" width="5" height="18" fill="#B84523"/>
+  <text x="76" y="461" font-family="Menlo, monospace" font-size="10.5" font-weight="700" fill="#B84523">02 · FLASH STORAGE LIMITS (NVMe FDP)</text>
+  <text x="524" y="461" text-anchor="end" font-family="Menlo, monospace" font-size="9.5" fill="#5B6472">Active Physical-RU Bounds</text>
+  <text x="64" y="500" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#111318">28.57</text>
+  <text x="158" y="492" font-family="Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#111318">active physical RUs at 7% OP (Exp(1)).</text>
+  <text x="158" y="509" font-family="Helvetica Neue, sans-serif" font-size="10.5" fill="#4B505C">Single-RG i.i.d. average-space dynamic-relocation oracle.</text>
+  <rect x="64" y="524" width="460" height="44" rx="3" fill="#F7F6F2" stroke="#E2DFD7"/>
+  <text x="74" y="542" font-family="Menlo, monospace" font-size="10.2" fill="#111318">Critical RUs:  S_c(rho) = exp(h_{1/2}(T)) / (2 * rho * L)</text>
+  <text x="74" y="558" font-family="Menlo, monospace" font-size="10.2" fill="#4B505C">Exp(1) [L=1] &amp; Pareto(2.0): S_c = 2/rho  |  Pareto(1.5): 4/rho</text>
+  <text x="64" y="594" font-family="Menlo, monospace" font-size="10.2" fill="#111318">7% OP (Enterprise):  S_c = 28.57 | S=8 WA 1.2294x | unhint 7.82x</text>
+  <text x="64" y="618" font-family="Menlo, monospace" font-size="10.2" fill="#111318">14% OP:              S_c = 14.29 | S=8 WA 1.0739x | unhint 4.25x</text>
+  <text x="64" y="642" font-family="Menlo, monospace" font-size="10.2" fill="#111318">25% / 28% OP:        S_c = 8.00  | S=8 ~1.0033x   | unhint 2.48x</text>
+  <text x="64" y="704" font-family="Helvetica Neue, sans-serif" font-size="10.2" fill="#4B505C">S counts active physical RUs (not raw host handles); finite-buffer SSDs may differ.</text>
+
+  <!-- Q4 -->
+  <rect x="560" y="432" width="492" height="296" rx="4" fill="#FFFFFF" stroke="#D5D2CA" stroke-width="1.2"/>
+  <rect x="576" y="448" width="5" height="18" fill="#0D736E"/>
+  <text x="588" y="461" font-family="Menlo, monospace" font-size="10.5" font-weight="700" fill="#0D736E">03 · AI SERVING &amp; VECTOR SEARCH</text>
+  <text x="1036" y="461" text-anchor="end" font-family="Menlo, monospace" font-size="9.5" fill="#5B6472">Prefix Cache · 1M Merkle · Certs</text>
+  <text x="576" y="500" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#111318">N*=35</text>
+  <text x="688" y="492" font-family="Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#111318">Cap concurrency before tuning eviction.</text>
+  <text x="688" y="509" font-family="Helvetica Neue, sans-serif" font-size="10.5" fill="#4B505C">0/48 simulated cap trials collapsed; 0.060% analytical cost.</text>
+  <rect x="576" y="524" width="460" height="44" rx="3" fill="#F7F6F2" stroke="#E2DFD7"/>
+  <text x="586" y="542" font-family="Menlo, monospace" font-size="10.2" fill="#111318">Fold: (M_T - M*) / (M* + M_0) = sqrt(K / (c * h_max * M_0))</text>
+  <text x="586" y="558" font-family="Menlo, monospace" font-size="10.2" fill="#4B505C">Cap: N* = floor((M_T - M*) / L_a)  |  0.50 ms 1M Merkle update</text>
+  <text x="576" y="594" font-family="Menlo, monospace" font-size="10.2" fill="#111318">LRU (M0=72G):        5.04 to 7.36 req/s fold | M*=108.1G · N*=35</text>
+  <text x="576" y="618" font-family="Menlo, monospace" font-size="10.2" fill="#111318">LFU-Oracle (M0=36G): 5.04 to 8.72 req/s fold | M*= 98.3G · N*=37</text>
+  <text x="576" y="642" font-family="Menlo, monospace" font-size="10.2" fill="#111318">Belady/MIN (M0=24G): 5.04 to 9.58 req/s fold | trap 1.26-7.45x</text>
+  <text x="576" y="704" font-family="Helvetica Neue, sans-serif" font-size="10.2" fill="#4B505C">History-independent 1M deletion + exact K+V Softmax + certified GPU screening.</text>
+
+  <!-- Worksheet strip -->
+  <rect x="48" y="744" width="1004" height="36" rx="4" fill="#FAF9F6" stroke="#8A8F9B" stroke-dasharray="5 3"/>
+  <text x="64" y="766" font-family="Menlo, monospace" font-size="10" font-weight="700" fill="#111318">YOUR CLUSTER CHECK:</text>
+  <text x="220" y="766" font-family="Menlo, monospace" font-size="10" fill="#4B505C">RTT: _______ ms    GET runs: _____    Stripe-yrs: _______    OP rho: ____%    Cap N*: _____</text>
+
+  <!-- Footer -->
+  <line x1="48" y1="796" x2="1052" y2="796" stroke="#111318" stroke-width="1.5"/>
+  <rect x="48" y="806" width="188" height="22" rx="3" fill="#111318"/>
+  <text x="142" y="821" text-anchor="middle" font-family="Menlo, monospace" font-size="10" fill="#FFFFFF">bash verifiers/verify_all.sh</text>
+  <text x="248" y="821" font-family="Helvetica Neue, sans-serif" font-size="10" fill="#4B505C">Coding verification suite (C11 SIMD + Lean 4 + Python)</text>
+  <text x="1052" y="821" text-anchor="end" font-family="Menlo, monospace" font-size="9.6" fill="#111318">Zenodo v3: 10.5281/zenodo.25509271 · 25509164 · 25509194 · CC BY 4.0 / MIT</text>
+</svg>

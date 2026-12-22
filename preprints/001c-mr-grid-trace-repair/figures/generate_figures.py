@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate museum-grade publication figures for Paper 2T v3 (IEEE Trans. IT & ISIT 2027).
+"""Generate publication figures for Preprint 001c v3 (IEEE Trans. IT & ISIT 2027).
 
 Exports (with pdf.fonttype = 42, STIXGeneral / stix math, zero Type 3 fonts):
   - fig_q3q_regulus_architecture.{pdf,png}        (full paper numbering)

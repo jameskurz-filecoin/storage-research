@@ -1,0 +1,823 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[top=0.65in,bottom=0.65in,left=0.72in,right=0.72in]{geometry}
+\linespread{0.95}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+% Crisp theorem styling
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{2.2pt}
+\setlength{\parindent}{12pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+
+% Notation shortcuts
+\newcommand{\lflow}{\lambda_{\mathrm{low}}}
+\newcommand{\lfold}{\lambda_{\mathrm{fold}}}
+\newcommand{\Mmid}{M_{\mathrm{mid}}}
+\newcommand{\Mhigh}{M_{\mathrm{high}}}
+\newcommand{\Mres}{M_{\mathrm{res}}}
+\newcommand{\Mcrit}{M_{\mathrm{crit}}}
+\newcommand{\Cpref}{C_{\mathrm{pref}}}
+\newcommand{\Bio}{B_{\mathrm{io}}}
+\newcommand{\Sio}{S_{\mathrm{io}}}
+\newcommand{\Ggain}{\mathcal{G}}
+\newcommand{\R}{\mathbb{R}}
+
+\title{\textbf{The Ouroboros Bifurcation: Exact Fold Catastrophes, Concurrency Capping, and the Eviction Paradox in Disaggregated LLM Prefix-Cache Serving}}
+
+\author{James Kurz\\
+Filecoin Foundation\\
+\texttt{james@fil.org}}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Prefix caching accelerates large language model (LLM) serving by reusing key-value (KV) tensors across shared prompts, yet active requests and cached prefixes share the same finite high-bandwidth memory (HBM) pool. When queueing or prefill contention prolongs sojourn times, pinned active KV blocks evict cached prefixes, raising the miss ratio, inflating GPU utilization, and pinning still more HBM. We analyze this positive feedback loop, the Ouroboros bifurcation, via a unified three-state coupled fluid model of waiting backlog, active HBM occupancy, and resident cache, paired with a finite-capacity stochastic birth-death analysis and a discrete-event block-level simulator. Under processor sharing, interior equilibria reduce to one strictly convex scalar equation $1/\lambda = \Phi(M) = K/(M_T - M) + c(1 - H(M))$, yielding exact thresholds for the bistable window $(\lflow, \lfold)$, collapsed goodput $\lflow$, and fold sensitivities to HBM, compute, and Tier-2 I/O. We prove four counterintuitive laws: (1) minimum wipe-recovery load shedding $f^* = 1 - \lflow/\lambda$ is independent of the unstable separatrix $\Mmid$; (2) blocking prefix writes fails, whereas a static concurrency cap $N^* = \lfloor (M_T - M^*)/L_a \rfloor$ globally eliminates collapse on the work-conserving state space with zero shedding and 0.06\% capacity loss; (3) better eviction obeys an Amdahl fold law rather than naive miss-ratio scaling; and (4) no eviction policy, including offline Belady/MIN, eliminates super-critical collapse, while better eviction widens the bistable trap ($1.26\times$--$7.47\times$ across five traces). Discrete-event simulations and five-trace calibration (262,309 requests, 20.17M block references) validate our tested fold, control, Amdahl, eviction, and escape-time predictions.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Modern large language model (LLM) inference engines such as vLLM~\cite{kwon2023vllm}, SGLang~\cite{zheng2024sglang}, DistServe~\cite{zhong2024distserve}, and Mooncake~\cite{qin2025mooncake} rely heavily on automatic prefix caching to avoid recomputing key-value (KV) attention states for shared system prompts, tool definitions, retrieval documents, and multi-turn conversation histories. Across production workloads, prefix reuse eliminates 35\% to 62\% of prompt prefill work, enabling serving clusters to operate well above their uncached GPU prefill capacity $\Cpref / L$.
+
+Operating above uncached compute capacity, however, creates a latent nonlinear coupling inside each GPU's high-bandwidth memory (HBM). In unified paged-KV allocators, in-flight requests pin active KV blocks for their entire queueing, prefill, and decode residency, while reusable prefix blocks occupy whatever HBM remains unpinned. When a transient arrival burst, cache flush, or Tier-2 offload stall increases active concurrency, active requests evict cached prefix blocks. Lower prefix residency raises the miss ratio $m(M) = 1 - H(M)$, which drives up GPU prefill load $\rho$, prolongs request sojourn times $W(\rho)$, increases active occupancy via Little's law, and evicts even more prefix cache. Once this self-reinforcing loop pushes resident cache below an unstable threshold $\Mmid$, the cluster undergoes a discontinuous fold catastrophe: resident prefix cache collapses to the boundary $M \approx 0$ and sustainable goodput drops precipitously to an uncached floor $\lflow$, remaining permanently trapped even after the transient fault ends.
+
+Metastable failures driven by retry amplification or cache thrashing have been documented qualitatively in web and microservice fleets~\cite{bronson2021metastable,huang2022metastable}. Yet LLM prefix-cache serving possesses a clean physical conservation law: active KV memory $L_a A$ and resident prefix cache $M$ partition a fixed HBM budget $M_T$. This conservation law makes the coupled queue-cache system analytically tractable. In this paper, we derive the exact bifurcation geometry, recovery control laws, eviction scaling limits, and stochastic escape-time behavior of this feedback loop, and validate the theory using both a genuine discrete-event stochastic simulator and five public production KV-cache traces totaling 262,309 requests and 20.17 million block references~\cite{qin2025mooncake,bailian2025traces}.
+
+\paragraph{Four Counterintuitive Results.}
+Our formal analysis corrects four widespread operational assumptions about prefix-cached LLM serving:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Shedding Independence from the Separatrix.} Escaping a wiped cache at super-critical arrival rate $\lambda \in (\lflow, \lfold)$ via constant load shedding requires shedding strictly more than $f^* = 1 - \lflow / \lambda$, which depends only on the zero-cache boundary rate $\lflow$ and \emph{not} on the unstable separatrix $\Mmid$ or its hit rate $H(\Mmid)$. The separatrix governs only recovery duration, whereas the naive rule of shedding until uncached GPU utilization falls below unity ($f_{\mathrm{naive}} = 1 - \Cpref/(\lambda L)$) leaves the cluster permanently trapped.
+\item \textbf{Write Blocking Fails; Static Concurrency Capping Globally Eliminates Collapse.} Blocking HBM prefix writes below a low-memory watermark makes the collapsed state strictly absorbing. Blocking Tier-2 writes merely shifts thresholds upward while preserving the collapsed corner. In contrast, capping active concurrency at the single static integer $N^* = \lfloor (M_T - M^*)/L_a \rfloor$ reserves $M^*$ bytes of HBM for prefix caching, globally eliminates the collapsed attractor from all work-conserving initial states (even a 100\% wipe with arbitrary backlog) with \emph{zero} load shedding, and converts the discontinuous fold cliff into a continuous throughput plateau at $\lfold$ (losing only 0.06\% of peak capacity in our 288~GiB baseline).
+\item \textbf{Amdahl Law for Eviction.} Upgrading cache replacement from LRU to an improved policy with miss-ratio reduction $r(M) = (1 - H_{\mathrm{opt}}(M))/(1 - H_{\mathrm{LRU}}(M)) \le 1$ does \emph{not} multiply peak fold throughput $\lfold$ by $1/r$. Because pinned HBM accounts for a fraction $1 - \rho^*$ of the inverse capacity budget $\Phi(M^*)$, the throughput gain obeys tight Amdahl bounds: $[1 - \rho_L(1 - r(M_L^*))]^{-1} \le \lfold^{\mathrm{opt}} / \lfold^{\mathrm{LRU}} \le 1 + \rho_O(1/r(M_O^*) - 1)$.
+\item \textbf{The Eviction Paradox.} Every eviction policy satisfies $H(0) = 0$, leaving the lower collapse threshold $\lflow$ strictly invariant. Consequently, \emph{no} eviction policy, including the offline Belady/MIN oracle~\cite{belady1966study}, removes the collapsed state at super-critical load $\lambda > \lflow$. Worse, improving eviction raises $\lfold$ while keeping $\lflow$ fixed, \emph{strictly widening} the bistable hysteresis zone $(\lflow, \lfold)$ and increasing the throughput drop suffered if a fault triggers collapse.
+\end{enumerate}
+
+\paragraph{Contributions and Roadmap.}
+Section~\ref{sec:model} formulates a unified three-state coupled dynamical system $(Q, A, M)$ that cleanly separates free unpinned HBM from resident cache, eliminates ad-hoc saturation clipping, and accommodates both processor-sharing and workload-consistent two-stage prefill-plus-decode residency. Section~\ref{sec:fold} proves the exact fold-bifurcation theorem (Theorem~\ref{thm:fold}), rational/Lomax closed forms, differential sensitivities, and Tier-2 I/O extension. Section~\ref{sec:control} proves the recovery shedding theorem (Theorem~\ref{thm:shed}) and global stability under concurrency capping (Theorem~\ref{thm:control}). Section~\ref{sec:eviction} proves the Amdahl eviction law (Theorem~\ref{thm:amdahl}), the Eviction Paradox (Theorem~\ref{thm:paradox}), and a generalized proposition covering non-concave empirical LRU curves. Section~\ref{sec:stochastic} derives exact birth-death stochastic escape times and Freidlin-Wentzell scale margins. Section~\ref{sec:eval} evaluates our fold thresholds, recovery controllers, eviction bounds, and stochastic escape scaling via discrete-event block-level simulation and 5-trace production calibration. Section~\ref{sec:related} situates our results against prior work and states scope limits.
+
+% ==============================================================================
+\section{Unified Coupled Queue-Cache Model}
+\label{sec:model}
+
+Consider an LLM serving replica (or homogeneous $k$-GPU pool) with total usable KV-cache HBM capacity $M_T > 0$ (bytes or GiB) and GPU prefill compute rate $\Cpref > 0$ (tokens/s). Requests arrive as a Poisson process of rate $\lambda > 0$ (req/s), each carrying a prompt of effective length $L$ tokens and pinning $L_a > 0$ bytes of active KV state in HBM while in service. Let $c := L / \Cpref$ denote the cold prefill compute time of a zero-hit prompt, and let $N_T := M_T / L_a$ denote the maximum number of active requests that can physically reside in HBM simultaneously.
+
+\subsection{Standing Regularity Assumptions}
+
+Let $H(M)$ denote the steady-state prefix-cache hit fraction when $M \in [0, M_T]$ bytes of HBM hold cached prefixes, and let $m(M) := 1 - H(M)$ be the corresponding miss ratio.
+
+\begin{assumption}[Hit-Rate Curve]
+\label{assump:H}
+The hit curve $H : [0, M_T] \to [0, 1)$ is $C^2$ on $[0, M_T]$ with $H(0) = 0$, strictly positive marginal utility $H'(M) > 0$, and non-positive curvature $H''(M) \le 0$ (concave). For the general queueing-delay result (Theorem~\ref{thm:fold}), we require strict concavity $H''(M) < 0$ on $[0, M_T]$; for the processor-sharing specialization (Corollary~\ref{cor:ps}), mere concavity $H''(M) \le 0$ suffices. (Section~\ref{sec:nonconcave} extends our capacity and control guarantees to non-concave piecewise-linear empirical LRU curves.)
+\end{assumption}
+
+\begin{assumption}[General Queueing Sojourn Law]
+\label{assump:W}
+For general delay analysis, the mean HBM sojourn time $W : [0, 1) \to (0, \infty)$ as a function of compute utilization $\rho = \lambda c m(M)$ is $C^2$, strictly increasing ($W'(\rho) > 0$), convex ($W''(\rho) \ge 0$), positive at zero load ($W(0) = S_0 > 0$), and diverges continuously at saturation: $\lim_{\rho \uparrow 1^-} W(\rho) = +\infty$, with $W(\rho) = +\infty$ for $\rho \ge 1$.
+\end{assumption}
+
+Explicit continuous divergence in Assumption~\ref{assump:W} is essential for threshold existence. Without it, a convex increasing delay law that jumps discontinuously to infinity at $\rho = 1$ (for instance, $W(\rho) = 1 + \rho$ for $\rho < 1$ and $W(\rho) = \infty$ for $\rho \ge 1$, with $H(M) = 1 - e^{-M}$, $M_T = 3$, $L_a = c = 1$) satisfies $G(0, \lambda) = \lambda(1+\lambda) < 2 < M_T$ for all $\lambda < 1$, so the boundary equation $G(0,\lambda) = M_T$ has no root. Continuous divergence guarantees well-posed thresholds for every valid parameter tuple.
+
+\subsection{Unified Three-State Coupled Fluid Dynamics}
+\label{sec:unified_ode}
+
+A subtle pitfall in reduced one-dimensional cache models is equating resident cache $M(t)$ identically with unpinned memory $M_T - L_a A(t)$. Doing so conflates \emph{freeing} HBM with \emph{refilling} the prefix cache (implying cache grows even at zero arrival rate), requires ad-hoc clipping when $\rho \ge 1$, and leaves post-collapse goodput undefined when $W = \infty$. To eliminate all such inconsistencies, we formulate a single unified three-state coupled fluid system $(Q(t), A(t), M(t))$ matching the two-queue architecture (waiting vs.\ running) of production serving engines~\cite{kwon2023vllm,qin2025mooncake}:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item $Q(t) \ge 0$: external waiting backlog residing in host DRAM (pinning zero HBM).
+\item $A(t) \in [0, N_{\max}]$: active in-flight requests pinning $L_a A(t)$ bytes of HBM, where $N_{\max} \le N_T$ is the configured concurrency cap ($N_{\max} = N_T$ for uncontrolled serving).
+\item $M(t) \in [0, M_T - L_a A(t)]$: actual resident prefix-cache bytes in HBM. Free unpinned HBM is $M_{\mathrm{free}}(t) = M_T - L_a A(t) - M(t) \ge 0$.
+\end{itemize}
+
+\paragraph{Processor-Sharing Completion Law.}
+In steady state under processor-sharing contention with serial dwell $S_0 > 0$ (representing decode residency and fixed per-request latency) and utilization $\rho = \lambda c m(M)$, Little's law gives active occupancy $A = \lambda W(\rho) = \lambda S_0 / (1 - \lambda c m(M))$. Solving this exact identity for the completion rate $\lambda$ as a function of active occupancy $A$ and resident cache $M$ yields the smooth, everywhere-bounded service rate:
+\begin{equation}
+\label{eq:mu_unified}
+\mu(A, M) \;:=\; \frac{A}{S_0 + A\, c\, m(M)} \;=\; \frac{1}{\dfrac{S_0}{A} + c\, m(M)}, \qquad A > 0,
+\end{equation}
+with $\mu(0, M) := 0$. Equation~\eqref{eq:mu_unified} possesses three exact physical properties: (i) at low concurrency ($A c m(M) \ll S_0$), $\mu(A, M) \approx A/S_0$ (linear serial parallelism); (ii) as $A$ grows, $\mu(A, M)$ approaches the physical GPU prefill ceiling $1/(c\,m(M)) = \Cpref / (L m(M))$ smoothly without ever turning negative or requiring saturation clipping; and (iii) whenever HBM is saturated by active requests ($A = N_T = M_T/L_a$, $M = 0$), the cluster sustains the exact positive uncached completion rate
+\begin{equation}
+\label{eq:collapsed_goodput}
+\mu(N_T, 0) \;=\; \frac{1}{\dfrac{L_a S_0}{M_T} + c} \;=\; \frac{1}{\dfrac{K}{M_T} + c} \;=:\; \lflow,
+\end{equation}
+where $K := L_a S_0$ (in GiB$\cdot$s).
+
+\paragraph{State Evolution Equations and Work-Conserving Manifold.}
+Let $\lambda_{\mathrm{in}}(t) = (1 - f(t))\lambda$ be the offered admission rate after any load-shedding fraction $f(t) \in [0, 1]$, and let $\alpha_w(t) \in \{0, 1\}$ denote the HBM prefix-write gate ($\alpha_w = 1$ under normal caching; $\alpha_w = 0$ if prefix writes are blocked). Under work-conserving instantaneous admission subject to concurrency cap $N_{\max} \le N_T$, waiting requests never remain queued while active HBM slots are free ($Q > 0 \implies A = N_{\max}$). Formally, any raw initial state $(Q_0, A_0, M_0)$ with $Q_0 > 0$ and $A_0 < N_{\max}$ immediately admits $\Delta A = \min(Q_0, N_{\max} - A_0)$ queued requests at $t = 0^+$ (simultaneously evicting excess resident cache via $M \leftarrow \min(M_0,\, M_T - L_a(A_0 + \Delta A))$ whenever $L_a(A_0 + \Delta A) + M_0 > M_T$), projecting $(Q_0, A_0, M_0) \mapsto \big(Q_0 - \Delta A,\, A_0 + \Delta A,\, \min(M_0,\, M_T - L_a(A_0 + \Delta A))\big)$ onto the \emph{work-conserving manifold}
+\begin{equation}
+\label{eq:D_wc}
+\mathcal{D}_{\mathrm{wc}} \;:=\; \Big\{(Q, A, M) \in \R_{\ge 0}^3 \;:\; A \le N_{\max},\;\; M \le M_T - L_a A,\;\; \text{and } (Q = 0 \text{ or } A = N_{\max})\Big\}.
+\end{equation}
+On $\mathcal{D}_{\mathrm{wc}}$, the instantaneous admission rate into HBM is well-defined everywhere:
+\begin{equation}
+u(t) \;=\;
+\begin{cases}
+\lambda_{\mathrm{in}}(t), & \text{if } Q(t) = 0 \text{ and } A(t) < N_{\max},\\
+\min\{\lambda_{\mathrm{in}}(t),\, \mu(A, M)\}, & \text{if } Q(t) = 0 \text{ and } A(t) = N_{\max},\\
+\mu(N_{\max}, M), & \text{if } Q(t) > 0 \text{ (where } A(t) = N_{\max} \text{ on } \mathcal{D}_{\mathrm{wc}}\text{)}.
+\end{cases}
+\end{equation}
+The coupled state $(Q, A, M)$ evolves on $\mathcal{D}_{\mathrm{wc}}$ (which is strictly forward-invariant under~\eqref{eq:ode_Q}--\eqref{eq:ode_M}, since $Q > 0$ keeps $\dot{A} = 0$ at $A = N_{\max}$, while $Q = 0, A < N_{\max}$ keeps $\dot{Q} = 0$) according to:
+\begin{align}
+\dot{Q} &= \lambda_{\mathrm{in}}(t) - u(t), \label{eq:ode_Q}\\
+\dot{A} &= u(t) - \mu(A, M), \label{eq:ode_A}\\
+\dot{M} &=
+\begin{cases}
+\alpha_w\, \mu(A, M)\, L_{\mathrm{cache}}\, m(M), & \text{if } M < M_T - L_a A,\\
+\min\!\big\{\alpha_w\, \mu(A, M)\, L_{\mathrm{cache}}\, m(M),\; -L_a \dot{A}\big\}, & \text{if } M = M_T - L_a A,
+\end{cases} \label{eq:ode_M}
+\end{align}
+projected onto $M \ge 0$ (where $L_{\mathrm{cache}}$ is the KV size per prompt written to prefix cache; in standard prompt caching $L_{\mathrm{cache}} = L_a$ when decode output tokens are small relative to prompt length, or $L_{\mathrm{cache}} \le L_a$ in general).
+
+Observe how cleanly~\eqref{eq:ode_Q}--\eqref{eq:ode_M} unifies all regimes. At any unsaturated equilibrium ($Q = 0, A < N_T, \dot{A} = 0, \dot{M} = 0$) with $\alpha_w = 1$, positive miss generation $\mu(A, M) L_{\mathrm{cache}} m(M) > 0$ drives resident cache up to the unpinned ceiling $M = M_T - L_a A$, so $A = (M_T - M)/L_a$ and $\lambda = \mu((M_T - M)/L_a, M) = 1/\Phi(M)$. Conversely, whenever $M = M_T - L_a A$ and $Q = 0$ with $A < N_T$, expanding occupancy ($\dot{A} > 0$) evicts cache at rate $-L_a \dot{A} = L_a(\mu - \lambda)$, while shrinking occupancy ($\dot{A} < 0$) allows cache to grow at the minimum of space-freeing rate $L_a(\mu - \lambda_{\mathrm{in}})$ and miss-refill rate $\alpha_w \mu L_{\mathrm{cache}} m(M)$. Thus the space-limited and refill-limited recovery regimes emerge directly from~\eqref{eq:ode_M} without switching models.
+
+\paragraph{Workload-Consistent Two-Stage Disaggregated Model.}
+A literal single-server M/M/1-PS queue with hit-dependent service demand $b(M) = c\,m(M)$ has sojourn time $b(M)/(1 - \lambda b(M))$ rather than constant numerator $S_0/(1 - \lambda b(M))$. In LLM serving, constant numerator $S_0$ reflects colocated continuous batching where prefill contention slows decode tokens uniformly. In strictly disaggregated serving (separate prefill and decode pools, or prefill-PS followed by an independent decode phase of mean duration $D > 0$), a request pins its HBM KV blocks across both stages, giving the workload-consistent residence time
+\begin{equation}
+\label{eq:W_PD}
+W_{\mathrm{PD}}(M, \lambda) \;=\; \frac{c\,m(M)}{1 - \lambda c\,m(M)} + D, \qquad \lambda c\,m(M) < 1.
+\end{equation}
+In Section~\ref{sec:fold} and Section~\ref{sec:eval}, we prove that~\eqref{eq:W_PD} preserves the exact fold catastrophe geometry and verify our control laws on a literal two-stage discrete-event prefill-plus-decode engine.
+
+% ==============================================================================
+\section{Exact Fold Catastrophe Geometry and Sensitivity Laws}
+\label{sec:fold}
+
+We first establish the bifurcation theorem for general queueing delay $W(\rho)$, then specialize to the exact processor-sharing scalar reduction, the workload-consistent two-stage model, differential sensitivities, and Tier-2 I/O offload.
+
+\subsection{General Queueing Fold Theorem}
+
+To analyze arbitrary sojourn laws $W(\rho)$ satisfying Assumption~\ref{assump:W} beyond the processor-sharing specialization~\eqref{eq:mu_unified}, we define the associated \emph{general-$W$ throughput-vs-occupancy dynamical model}. For each fixed $M \in [0, M_T]$, the steady-state active occupancy map $\lambda \mapsto \lambda W(\lambda c m(M))$ is continuous and strictly increasing from $0$ to $+\infty$ on $[0, 1/(c\,m(M)))$ by Assumption~\ref{assump:W}, and therefore admits a unique smooth inverse $\mu_W(A, M) \in [0, 1/(c\,m(M)))$ solving
+\begin{equation}
+\label{eq:mu_W}
+A \;=\; \mu_W(A, M)\, W\!\big(\mu_W(A, M)\, c\, m(M)\big), \qquad A \ge 0,
+\end{equation}
+with $\mu_W(0, M) := 0$ (which specializes directly to~\eqref{eq:mu_unified} when $W(\rho) = S_0/(1 - \rho)$). Substituting $\mu_W(A, M)$ for $\mu(A, M)$ in~\eqref{eq:ode_Q}--\eqref{eq:ode_M} defines the general-$W$ coupled fluid dynamics on $\mathcal{D}_{\mathrm{wc}}$.
+
+For any arrival rate $\lambda > 0$ and resident cache level $M \in [0, M_T]$, define the total HBM demand function
+\begin{equation}
+\label{eq:G_def}
+G(M, \lambda) \;:=\; M + \lambda L_a\, W\!\big(\lambda c\, m(M)\big),
+\end{equation}
+on the finite domain $\Omega_\lambda := \{M \in [0, M_T] : \lambda c\, m(M) < 1\}$, with $G(M, \lambda) := +\infty$ for $M \notin \Omega_\lambda$. Unsaturated full-state equilibria ($Q = 0, A < N_T$) solve $G(M, \lambda) = M_T$ with $A = (M_T - M)/L_a$. Conversely, whenever $G(0, \lambda) > M_T$ (equivalently $\lambda > \lflow$), the saturated boundary $(A = N_T, M = 0)$ is a \emph{collapsed operating branch} (a quasi-steady cache-occupancy boundary state with sustainable goodput $\mu_W(N_T, 0) = \lflow < \lambda$ and linearly diverging queue $\dot{Q} = \lambda - \lflow > 0$, rather than a finite full-state $(Q, A, M)$ equilibrium).
+
+\begin{theorem}[Exact Fold Catastrophe and Bistability Window]
+\label{thm:fold}
+Under Assumptions~\ref{assump:H} (with $H'' < 0$) and~\ref{assump:W} for the general-$W$ coupled dynamics~\eqref{eq:ode_Q}--\eqref{eq:ode_M} with service law~\eqref{eq:mu_W}, define two unique finite thresholds:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item $\lflow \in (0, 1/c)$: the unique root of $G(0, \lambda) = M_T$ (equivalently $\lflow = \mu_W(N_T, 0)$);
+\item $\lfold \in [\lflow, 1/(c\,m(M_T)))$: the unique root of $\min_{M \in [0, M_T]} G(M, \lambda) = M_T$.
+\end{itemize}
+Then:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Bistability characterization.} The reduced cache-occupancy subsystem $(A, M)$ exhibits bistability (a locally stable warm equilibrium coexisting with a locally attracting collapsed operating branch, separated by an unstable interior saddle) if and only if
+\begin{equation}
+\min_{M \in [0, M_T]} G(M, \lambda) \;<\; M_T \;<\; G(0, \lambda), \quad \text{equivalently} \quad \lflow < \lambda < \lfold.
+\end{equation}
+\item \textbf{Non-emptiness criterion.} The bistable window $(\lflow, \lfold)$ is non-empty ($\lfold > \lflow$) if and only if
+\begin{equation}
+\label{eq:window_cond_gen}
+\lflow^2\, L_a\, c\, W'(\lflow c)\, H'(0) \;>\; 1.
+\end{equation}
+\item \textbf{Operating-branch structure and local stability.} For every $\lambda \in (\lflow, \lfold)$, there are exactly two interior full-state equilibria $(0, (M_T - \Mmid)/L_a, \Mmid)$ (unstable separatrix) and $(0, (M_T - \Mhigh)/L_a, \Mhigh)$ (locally asymptotically stable warm equilibrium) with $0 < \Mmid(\lambda) < M^* < \Mhigh(\lambda) < M_T$, together with the locally attracting collapsed boundary branch $(A = N_T, M = 0)$ on which goodput locks at $\lflow < \lambda$ and backlog grows as $\dot{Q} = \lambda - \lflow > 0$. Defining the dimensionless open-loop gain
+\begin{equation}
+\label{eq:loop_gain}
+\Ggain(M, \lambda) \;:=\; \lambda^2 L_a c\, W'(\rho)\, H'(M), \qquad \rho = \lambda c\, m(M),
+\end{equation}
+we have $\Ggain(\Mmid, \lambda) > 1$, $\Ggain(\Mhigh, \lambda) < 1$, and $\Ggain(M^*, \lfold) = 1$ at the fold point. Along the full-cache manifold $M = M_T - L_a A$ ($Q = 0$), the linearized stability eigenvalue at any interior equilibrium has the exact sign of $-(1 - \Ggain)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Differentiating $G(M, \lambda)$ twice with respect to $M$ on $\Omega_\lambda$ gives
+\begin{align}
+G_M(M, \lambda) &= 1 - \lambda^2 L_a c\, W'(\rho)\, H'(M) \;=\; 1 - \Ggain(M, \lambda), \label{eq:GM}\\
+G_{MM}(M, \lambda) &= \lambda L_a \Big[ (\lambda c)^2 W''(\rho)(H'(M))^2 - \lambda c\, W'(\rho)\, H''(M) \Big]. \label{eq:GMM}
+\end{align}
+By Assumptions~\ref{assump:H} and~\ref{assump:W}, $W'(\rho) > 0$, $W''(\rho) \ge 0$, and $H''(M) < 0$, so $G_{MM}(M, \lambda) > 0$ strictly everywhere on $\Omega_\lambda$. Hence $M \mapsto G(M, \lambda)$ is strictly convex on $\Omega_\lambda$ and intersects the level $M_T$ at most twice.
+
+Next, for fixed $M \in [0, M_T]$, $\lambda \mapsto G(M, \lambda)$ is continuous and strictly increasing on $[0, 1/(c\,m(M)))$, with $G(M, 0) = M$ and $\lim_{\lambda \uparrow 1/(c\,m(M))} G(M, \lambda) = +\infty$ by Assumption~\ref{assump:W}. Setting $M = 0$ ($m(0) = 1$) yields $G(0, 0) = 0 < M_T$ and $\lim_{\lambda \uparrow 1/c} G(0, \lambda) = +\infty$, establishing existence and uniqueness of $\lflow \in (0, 1/c)$, which by~\eqref{eq:mu_W} satisfies $\lflow = \mu_W(N_T, 0)$. Similarly, $g(\lambda) := \min_{M \in [0, M_T]} G(M, \lambda)$ is continuous, strictly increasing in $\lambda$ (by Berge's maximum theorem and strict monotonicity in $\lambda$), satisfies $g(0) = 0 < M_T$, and diverges as $\lambda \uparrow 1/(c\,m(M_T))$, proving existence and uniqueness of $\lfold$. Because $g(\lambda) \le G(0, \lambda)$, we have $\lfold \ge \lflow$.
+
+Since $G(M_T, \lambda) = M_T + \lambda L_a W(\lambda c m(M_T)) > M_T$ for all $\lambda > 0$, strict convexity implies that $G(\cdot, \lambda) = M_T$ has two distinct interior roots $\Mmid < \Mhigh$ in $(0, M_T)$ if and only if $g(\lambda) < M_T < G(0, \lambda)$, which is equivalent to $\lflow < \lambda < \lfold$. Defining $\Lambda(M)$ implicitly via $G(M, \Lambda(M)) = M_T$,~\eqref{eq:mu_W} yields $\mu_W((M_T - M)/L_a, M) = \Lambda(M)$ identically on $[0, M_T)$. At the boundary $M = 0$, $G(0, \lambda) > M_T \iff \lambda > \lflow = \Lambda(0)$ ensures $\mu_W((M_T - M)/L_a, M) = \Lambda(M) < \lambda$ on $[0, \Mmid)$, giving strictly negative cache drift toward $M = 0$ and locking the $(A, M)$ state at the collapsed operating branch $(N_T, 0)$ while $\dot{Q} = \lambda - \mu_W(N_T, 0) = \lambda - \lflow > 0$.
+
+For the non-emptiness criterion, evaluate $G_M(0, \lflow) = 1 - \lflow^2 L_a c W'(\lflow c) H'(0)$. If $G_M(0, \lflow) \ge 0$, strict convexity implies $G(M, \lflow) > G(0, \lflow) = M_T$ for every $M > 0$, so $g(\lflow) = M_T$ and $\lfold = \lflow$. Conversely, if $G_M(0, \lflow) < 0$, then $G(\epsilon, \lflow) < M_T$ for sufficiently small $\epsilon > 0$, so $g(\lflow) < M_T$ and strict monotonicity of $g$ forces $\lfold > \lflow$.
+
+Finally, by strict convexity, $G_M(\Mmid, \lambda) < 0 < G_M(\Mhigh, \lambda)$, so~\eqref{eq:GM} gives $\Ggain(\Mmid, \lambda) > 1$ and $\Ggain(\Mhigh, \lambda) < 1$, with $\Ggain(M^*, \lfold) = 1$ at the interior minimizer $M^*$ where $G_M(M^*, \lfold) = 0$. Implicit differentiation of $G(M, \Lambda(M)) = M_T$ gives
+\begin{equation}
+\label{eq:implicit_dLam}
+\Lambda'(M) \;=\; -\frac{G_M(M, \Lambda)}{G_\lambda(M, \Lambda)} \;=\; -\frac{1 - \Ggain(M, \Lambda)}{L_a\, w(M, \Lambda)},
+\end{equation}
+where $w := \partial(\lambda W)/\partial \lambda = W(\rho) + \rho W'(\rho) > 0$ is the marginal residence time. Along the full-cache manifold $M = M_T - L_a A$ ($Q = 0$) of the general-$W$ dynamics with service law~\eqref{eq:mu_W}, $\dot{M} = -L_a \dot{A} = L_a(\mu_W((M_T - M)/L_a, M) - \lambda) = L_a(\Lambda(M) - \lambda)$ near any interior equilibrium (where $\dot{A}$ is small so $-L_a \dot{A} < \mu_W L_{\mathrm{cache}} m(M)$), whose Jacobian at $\Lambda(M) = \lambda$ is $L_a \Lambda'(M) = -(1 - \Ggain)/w$. Its sign is $-\mathrm{sgn}(1 - \Ggain)$, confirming $\Mmid$ is unstable and $\Mhigh$ is locally asymptotically stable.
+\end{proof}
+
+\subsection{Exact Processor-Sharing Scalar Reduction}
+
+Specializing to the unified processor-sharing law~\eqref{eq:mu_unified} ($W(\rho) = S_0/(1 - \rho)$, $K = L_a S_0$) collapses the nonlinear fixed-point equation $M_T - M = \lambda K / (1 - \lambda c m(M))$ into a single explicit scalar curve.
+
+\begin{corollary}[Processor-Sharing S-Curve and Exact Rational/Lomax Closed Forms]
+\label{cor:ps}
+Under Assumption~\ref{assump:H} (mere concavity $H'' \le 0$ suffices) and the processor-sharing law~\eqref{eq:mu_unified}, every interior equilibrium $(M, \lambda) \in (0, M_T) \times (0, \infty)$ satisfies
+\begin{equation}
+\label{eq:Phi_PS}
+\frac{1}{\lambda} \;=\; \Phi(M) \;:=\; \frac{K}{M_T - M} + c\big(1 - H(M)\big), \qquad \Lambda(M) := \frac{1}{\Phi(M)}.
+\end{equation}
+Moreover:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Strict convexity without strict concavity of $H$.} $\Phi''(M) = 2K/(M_T - M)^3 - c H''(M) > 0$ strictly on $[0, M_T)$, so $\Lambda(M)$ is strictly unimodal with unique constrained maximizer $M^* \in [0, M_T)$ and $\lfold = \Lambda(M^*) = 1/\min_{M \in [0, M_T)} \Phi(M)$, while $\lflow = \Lambda(0) = (K/M_T + c)^{-1}$.
+\item \textbf{Exact bistability threshold.} An interior fold ($M^* > 0$, $\lfold > \lflow$) exists if and only if
+\begin{equation}
+\label{eq:window_PS}
+H'(0) \;>\; \frac{K}{c\, M_T^2} \;=\; \frac{L_a S_0 \Cpref}{L M_T^2}.
+\end{equation}
+When~\eqref{eq:window_PS} holds, $M^*$ uniquely solves $K/(M_T - M^*)^2 = c H'(M^*)$, or equivalently $\Ggain(M^*, \lfold) = 1$. The collapsed boundary operating branch $(A = N_T, M = 0)$ exists for all $\lambda \ge \lflow$ (with $\dot{Q} = \lambda - \lflow > 0$ whenever $\lambda > \lflow$) and does not satisfy $1/\lambda = \Phi(0)$ when $\lambda > \lflow$.
+\item \textbf{Exact piecewise rational closed form.} For the hyperbolic hit curve $H(M) = h M / (M + M_0)$ with $h \in (0, 1]$ and knee $M_0 > 0$, set $s := \sqrt{c h M_0 / K}$. The exact constrained fold location and peak throughput are
+\begin{equation}
+\label{eq:rational_fold}
+M^* = \max\!\left\{0,\; \frac{s M_T - M_0}{1 + s}\right\}, \qquad
+\lfold =
+\begin{cases}
+\left[c(1 - h) + \dfrac{\big(\sqrt{K} + \sqrt{c h M_0}\big)^2}{M_T + M_0}\right]^{-1}, & \text{if } s M_T > M_0,\\[10pt]
+\lflow = \left(\dfrac{K}{M_T} + c\right)^{-1}, & \text{if } s M_T \le M_0.
+\end{cases}
+\end{equation}
+\item \textbf{Lomax curves.} For the Lomax curve $H(M) = 1 - (1 + M/M_0)^{-\beta}$ ($\beta > 0$), $M^*$ solves $K/(M_T - M)^2 = c \beta M_0^\beta / (M + M_0)^{\beta + 1}$. Elementary closed forms exist not only for $\beta = 1$ (linear, recovering~\eqref{eq:rational_fold} with $h = 1$) but also for $\beta = 3$, where taking square roots yields the quadratic $(M + M_0)^2 = \sqrt{3 c M_0^3 / K}\,(M_T - M)$.
+\end{enumerate}
+\end{corollary}
+
+\begin{proof}
+Rearranging $M_T - M = \lambda K / (1 - \lambda c m(M))$ directly yields $1/\lambda = K/(M_T - M) + c m(M) = \Phi(M)$. Since $K > 0$ and $H'' \le 0$, $\Phi''(M) = 2K/(M_T - M)^3 - c H''(M) > 0$. Setting $\Phi'(0) = K/M_T^2 - c H'(0) < 0$ yields~\eqref{eq:window_PS}. For $H(M) = h M / (M + M_0)$, $H'(M) = h M_0 / (M + M_0)^2$; equating $K/(M_T - M)^2 = c h M_0 / (M + M_0)^2$ gives $(M + M_0)/(M_T - M) = s$, whose unique solution is $M = (s M_T - M_0)/(1 + s)$. This root lies in $(0, M_T)$ iff $s M_T > M_0$ (which is equivalent to~\eqref{eq:window_PS}); substituting $M_T - M^* = (M_T + M_0)/(1 + s)$ and $M^* + M_0 = s(M_T + M_0)/(1 + s)$ into $\Phi(M^*)$ gives~\eqref{eq:rational_fold}. When $s M_T \le M_0$, $\Phi'(M) \ge 0$ on $[0, M_T)$, so the constrained minimum sits at the boundary $M^* = 0$ and $\lfold = \lflow$. (Omitting the piecewise check $s M_T > M_0$ would evaluate the unconstrained formula at a negative $M^*$: for example, keeping our Section~\ref{sec:eval} baseline with $M_0 = 10{,}000$~GiB yields unconstrained $M^* = -515.7$~GiB and spurious $\lfold = 5.439$~req/s, whereas the true constrained maximum is $\lfold = \lflow = 5.036$~req/s.)
+\end{proof}
+
+\subsection{Workload-Consistent Two-Stage Disaggregated Model}
+
+We now show that the fold catastrophe is not an artifact of the constant-$S_0$ PS numerator, but persists identically under the workload-consistent prefill-plus-decode residency law~\eqref{eq:W_PD}.
+
+\begin{proposition}[Disaggregated Prefill+Decode Fold Preservation]
+\label{prop:pd}
+Under~\eqref{eq:W_PD} with decode residency $D > 0$, the HBM demand function
+\begin{equation}
+G_{\mathrm{PD}}(M, \lambda) \;=\; M + L_a \left(\frac{\lambda c\, m(M)}{1 - \lambda c\, m(M)} + \lambda D\right)
+\end{equation}
+is strictly convex in $M$ on $\Omega_\lambda$ for any concave $H$ satisfying Assumption~\ref{assump:H} (even with $H'' \le 0$). Consequently, the exact bistability characterization of Theorem~\ref{thm:fold} holds verbatim, with unique thresholds $\lflow^{\mathrm{PD}} < \lfold^{\mathrm{PD}}$ whenever $(\lflow^{\mathrm{PD}})^2 L_a c H'(0) / (1 - \lflow^{\mathrm{PD}} c)^2 > 1$.
+\end{proposition}
+
+\begin{proof}
+Let $\phi(\rho) := \rho / (1 - \rho)$ for $\rho \in [0, 1)$. Then $\phi'(\rho) = (1 - \rho)^{-2} > 0$ and $\phi''(\rho) = 2(1 - \rho)^{-3} > 0$ strictly. Differentiating $G_{\mathrm{PD}}$ twice yields
+\begin{equation}
+\frac{\partial^2 G_{\mathrm{PD}}}{\partial M^2} \;=\; L_a \left[ \phi''(\rho)(\lambda c H'(M))^2 - \phi'(\rho)\lambda c H''(M) \right] \;>\; 0,
+\end{equation}
+since $\phi'' > 0$, $H' > 0$, and $H'' \le 0$. Monotonicity and continuous divergence as $\lambda \uparrow 1/(c\,m(M))$ follow identically as in Theorem~\ref{thm:fold}, and evaluating $\partial_M G_{\mathrm{PD}}(0, \lflow^{\mathrm{PD}}) < 0$ yields the stated window threshold.
+\end{proof}
+
+\subsection{Differential Identity, Envelope Sensitivities, and Tier-2 Offload}
+
+\begin{proposition}[Differential Identity and Hardware Sensitivities]
+\label{prop:sens}
+Along the equilibrium curve $\Lambda(M)$ under Theorem~\ref{thm:fold}, with marginal residence time $w = W + \rho W'$ ($w = S_0/(1 - \rho)^2$ for PS) and cache slots $N_{\mathrm{cache}} := M / L_a$:
+\begin{equation}
+\label{eq:diff_id}
+\frac{d\Lambda}{dM} \;=\; -\frac{1 - \Ggain}{L_a\, w}, \qquad \frac{d\Lambda}{dN_{\mathrm{cache}}} \;=\; -\frac{1 - \Ggain}{w}.
+\end{equation}
+At an interior fold $(M^*, \lfold)$ with $\rho^* = \lfold c m(M^*)$ and $w^* = w(M^*, \lfold)$, the envelope theorem yields
+\begin{equation}
+\label{eq:sens_table}
+\frac{\partial \lfold}{\partial M_T} \;=\; \frac{1}{L_a\, w^*} \;\overset{\mathrm{PS}}{=}\; \frac{(1 - \rho^*)^2}{K}, \qquad
+\frac{\partial \ln \lfold}{\partial \ln \Cpref} \;=\; \frac{\rho^* W'(\rho^*)}{w^*} \;\overset{\mathrm{PS}}{=}\; \rho^*.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Equation~\eqref{eq:diff_id} restates~\eqref{eq:implicit_dLam}. At the fold, $G_M(M^*, \lfold) = 0$. Differentiating $G(M^*, \lfold; M_T, \Cpref) = M_T$ with respect to $M_T$ gives $G_\lambda\, (\partial \lfold / \partial M_T) = 1$, hence $\partial \lfold / \partial M_T = 1/(L_a w^*)$. Differentiating with respect to $\Cpref$ (via $c = L/\Cpref$, $\partial c/\partial \Cpref = -c/\Cpref$) yields
+\begin{equation*}
+G_\lambda \frac{\partial \lfold}{\partial \Cpref} + \lfold L_a W'(\rho^*)\left(-\frac{\rho^*}{\Cpref}\right) = 0
+\;\implies\;
+\frac{\partial \ln \lfold}{\partial \ln \Cpref} = \frac{\rho^* W'(\rho^*)}{w^*}.
+\end{equation*}
+Substituting $W(\rho) = S_0/(1-\rho)$ produces both PS identities.
+\end{proof}
+
+Equation~\eqref{eq:sens_table} provides an immediate hardware-sizing rule: the elasticity of fold capacity to GPU prefill compute is literally the fold utilization $\rho^*$, while the remaining share $1 - \rho^*$ is HBM-pinning elasticity.
+
+\paragraph{Tier-2 KV Offload (Host DRAM / NVMe).}
+Now add a Tier-2 prefix cache of size $M_2 > 0$ accessed over bandwidth $\Bio > 0$ (GiB/s) with base I/O latency $\Sio > 0$ and Tier-2 write-admission probability $a \in [0, 1]$. Total cached prefixes span $M + M_2$, so GPU prefill utilization is $\rho_g = \lambda c (1 - H(M + M_2))$, while HBM-miss/Tier-2-hit reads plus Tier-2 miss writes generate I/O utilization
+\begin{equation}
+\rho_{\mathrm{io}}(M, \lambda) \;=\; \frac{\lambda L_a}{\Bio}\, q(M), \qquad q(M) \;:=\; H(M + M_2) - H(M) + a\big(1 - H(M + M_2)\big).
+\end{equation}
+With additive PS residence time $W_{\mathrm{T2}}(M, \lambda) = S_g/(1 - \rho_g) + \Sio/(1 - \rho_{\mathrm{io}})$, we obtain the following exact extension.
+
+\begin{proposition}[Tier-2 Fold Structure and Bandwidth Sensitivity]
+\label{prop:tier2}
+Suppose Assumption~\ref{assump:H} holds with $|H''(M)|$ non-increasing in $M$ (satisfied by all hyperbolic rational and Lomax curves) and $a \in [0, 1]$. Then $q'(M) = (1 - a)H'(M + M_2) - H'(M) \le 0$ and $q''(M) = (1 - a)H''(M + M_2) - H''(M) \ge 0$, so $G_{\mathrm{T2}}(M, \lambda) = M + \lambda L_a W_{\mathrm{T2}}(M, \lambda)$ is strictly convex on its finite domain. Hence the structural fold dichotomy of Theorem~\ref{thm:fold} carries over (with Tier-2 recomputed thresholds $\lflow^{\mathrm{T2}}, \lfold^{\mathrm{T2}}$). At an interior fold with fixed $\Sio$, the sensitivity to Tier-2 bandwidth is
+\begin{equation}
+\label{eq:tier2_sens}
+\frac{\partial \lfold^{\mathrm{T2}}}{\partial \Bio} \;=\; \frac{\lfold^{\mathrm{T2}}}{\Bio} \cdot \frac{\Sio\, \rho_{\mathrm{io}} / (1 - \rho_{\mathrm{io}})^2}{S_g / (1 - \rho_g)^2 + \Sio / (1 - \rho_{\mathrm{io}})^2}.
+\end{equation}
+(If base I/O serialization scales inversely with bandwidth, $\Sio \propto 1/\Bio$, replace the numerator $\Sio \rho_{\mathrm{io}} / (1 - \rho_{\mathrm{io}})^2$ with $\Sio / (1 - \rho_{\mathrm{io}})^2$.)
+\end{proposition}
+
+\begin{proof}
+Since $H' > 0$ is decreasing and $0 \le 1 - a \le 1$, $q'(M) \le H'(M+M_2) - H'(M) \le 0$. Since $H'' < 0$ and $|H''(M+M_2)| \le |H''(M)|$, we have $H''(M+M_2) \ge H''(M)$, whence $q''(M) = (1 - a)H''(M + M_2) - H''(M) \ge (1 - a)H''(M) - H''(M) = -a H''(M) \ge 0$. Thus $\rho_{\mathrm{io}}$ is convex and decreasing in $M$, so $\Sio/(1 - \rho_{\mathrm{io}})$ is convex in $M$, and $G_{\mathrm{T2}}$ inherits strict convexity from the strictly convex GPU term. Applying the envelope theorem to $G_{\mathrm{T2}}(M^*, \lfold^{\mathrm{T2}}; \Bio) = M_T$ directly yields~\eqref{eq:tier2_sens}.
+\end{proof}
+
+% ==============================================================================
+\section{Escape Thresholds, Hysteresis Recovery, and Control}
+\label{sec:control}
+
+Once a cluster operates in the bistable window $\lambda \in (\lflow, \lfold)$, a transient cache flush or Tier-2 stall can push resident cache below $\Mmid(\lambda)$ and saturate HBM with active requests ($A \to N_T$, $M \to 0$). After the fault ends, $\mu(N_T, 0) = \lflow < \lambda$, so backlog grows continuously and the cluster remains permanently trapped at low goodput $\lflow$. We now derive the exact recovery thresholds and classify all candidate controls within our unified $(Q, A, M)$ system~\eqref{eq:ode_Q}--\eqref{eq:ode_M}.
+
+\subsection{Exact Minimum Shedding Fraction and Recovery Duration}
+
+\begin{theorem}[Minimum Load Shedding and Completion-Driven Recovery Dynamics]
+\label{thm:shed}
+Suppose $\lambda \in (\lflow, \lfold)$ and the uncontrolled completion-driven system~\eqref{eq:ode_Q}--\eqref{eq:ode_M} ($N_{\max} = N_T, \alpha_w = 1$, $L_{\mathrm{cache}} \le L_a$) starts on the full-cache boundary below the separatrix at $M_1 \in [0, \Mmid(\lambda))$, $A_1 = (M_T - M_1)/L_a$, and $Q = 0$. Under constant load shedding to admitted rate $\lambda' = (1 - f)\lambda$ with $f \in [0, 1]$:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Exact escape threshold.} For every $f \in [0, 1)$, the trajectory crosses $\Mmid(\lambda)$ in finite time if and only if
+\begin{equation}
+\label{eq:fstar}
+f \;>\; f^*(M_1, \lambda) \;:=\; 1 - \frac{\Lambda(M_1)}{\lambda}, \qquad \text{and from a full wipe ($M_1 = 0$):} \quad f^*(\lambda) \;=\; 1 - \frac{\lflow}{\lambda}.
+\end{equation}
+In particular, $f^*(\lambda)$ from a wiped cache is strictly independent of $\Mmid(\lambda)$ and $H(\Mmid)$. At complete arrival halt ($f = 1$, $\lambda' = 0$), already-in-flight completions $A_1 > 0$ still refill the cache up to $M_{\max}(A_1)$ solving $\int_{M_1}^{M_{\max}} [L_{\mathrm{cache}} m(M)]^{-1}\,dM = A_1$, so $f = 1$ escapes iff $M_{\max}(A_1) > \Mmid(\lambda)$ (and stalls below $\Mmid$ whenever $A_1$ is insufficient, e.g., $A_1 = 0$).
+\item \textbf{Completion-driven recovery regimes and global time-optimal schedule.} Along any trajectory with $Q = 0$,~\eqref{eq:ode_M} gives $\dot{M} = \mu(A, M) L_{\mathrm{cache}} m(M)$ off the ceiling ($M < M_T - L_a A$) and
+\begin{equation}
+\label{eq:rec_rate}
+\dot{M} \;=\; \min\!\Big\{L_a\big(\Lambda(M) - \lambda'\big),\;\; \Lambda(M) L_{\mathrm{cache}}\, m(M)\Big\} \qquad \text{on the ceiling } M = M_T - L_a A.
+\end{equation}
+For any target $M_{\mathrm{tgt}} \in (\Mmid(\lambda), M^*]$:
+\begin{itemize}[leftmargin=12pt,itemsep=1pt]
+\item \emph{Space-limited ceiling regime:} Whenever $\lambda' \in \big[\Lambda(M_{\mathrm{tgt}})(1 - \frac{L_{\mathrm{cache}}}{L_a} m(M_{\mathrm{tgt}})),\, \Lambda(M_1)\big)$, space freeing is tighter than completion-driven refill across $[M_1, M_{\mathrm{tgt}}]$, the trajectory stays identically on $M = M_T - L_a A$, and the exact crossing time is $T_{\mathrm{shed}}(\lambda') = \int_{M_1}^{M_{\mathrm{tgt}}} [L_a(\Lambda(M) - \lambda')]^{-1}\,dM$.
+\item \emph{Off-ceiling refill-limited regime:} Whenever $\lambda' < \Lambda(M)(1 - \frac{L_{\mathrm{cache}}}{L_a} m(M))$, space frees faster than completions write misses, so $A(t)$ detaches below $(M_T - M(t))/L_a$, strictly lowering $\mu(A, M) < \Lambda(M)$ and slowing refill.
+\item \emph{Global time-optimal admission policy:} Over all measurable admission policies $\lambda'(t) \ge 0$, the unique feedback policy attaining the universal pointwise speed limit $\dot{M} \le \Lambda(M) L_{\mathrm{cache}} m(M)$ at every $M \in [M_1, M_{\mathrm{tgt}}]$ maintains ceiling occupancy by setting
+\begin{equation}
+\label{eq:lam_opt}
+\lambda_{\mathrm{opt}}(M) \;=\; \Lambda(M)\!\left(1 - \frac{L_{\mathrm{cache}}}{L_a}\, m(M)\right) \;\overset{L_{\mathrm{cache}} = L_a}{=}\; \Lambda(M)\, H(M) \;\in\; [0, \Lambda(M)),
+\end{equation}
+achieving the exact global minimum recovery time $T_{\mathrm{opt}} = \int_{M_1}^{M_{\mathrm{tgt}}} [\Lambda(M) L_{\mathrm{cache}} m(M)]^{-1}\,dM$.
+\end{itemize}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+On $[0, M^*]$, $\Lambda(M)$ is strictly increasing from $\Lambda(0) = \lflow$ to $\Lambda(M^*) = \lfold$. If $f \le 1 - \Lambda(M_1)/\lambda$, then $\lambda' \ge \Lambda(M_1)$, so $\dot{A} = \lambda' - \Lambda(M_1) \ge 0$ and $\dot{M} \le 0$ at $M_1$; the state cannot advance past $M_1$. Conversely, if $f \in (1 - \Lambda(M_1)/\lambda, 1)$, then $0 < \lambda' < \Lambda(M_1) \le \Lambda(M)$ for all $M \in [M_1, M^*]$. Whenever $(A, M)$ sits on the ceiling $M = M_T - L_a A$, both terms in~\eqref{eq:rec_rate} are strictly positive and bounded away from zero on $[M_1, \Mmid + \epsilon]$. Whenever the trajectory detaches off the ceiling ($M < M_T - L_a A$), positive admission $\lambda' > 0$ prevents $A(t)$ from vanishing (since $\dot{A} = \lambda' - \mu(A, M) > \frac{1}{2}\lambda'$ whenever $\mu < \frac{1}{2}\lambda'$), keeping $\dot{M} = \mu(A, M) L_{\mathrm{cache}} m(M)$ strictly bounded away from zero until $M(t)$ crosses $\Mmid(\lambda)$ in finite time. Once $M > \Mmid(\lambda)$ and $M = M_T - L_a A$ (or after restoring $\lambda$ once $M > \Mmid$), $\Lambda(M) > \lambda$ drives autonomous convergence to $\Mhigh(\lambda)$. At $f = 1$ ($\lambda' = 0$), off the ceiling $\dot{A} = -\mu(A, M)$ and $\dot{M} = \mu(A, M) L_{\mathrm{cache}} m(M)$ satisfy $dM/dA = -L_{\mathrm{cache}} m(M)$; integrating from $A = A_1$ down to $A = 0$ yields the exact maximum cache $M_{\max}(A_1)$ solving $\int_{M_1}^{M_{\max}} [L_{\mathrm{cache}} m(M)]^{-1}\,dM = A_1$ (and if $L_{\mathrm{cache}} = L_a$ at $M_1 = 0$, the trajectory detaches immediately for $M > 0$ since $m(M) < 1$). Note that $f^*$ applies to \emph{total admitted rate} $u(t)$: if an external backlog $Q(0) > 0$ exists, it must also be shed or throttled so $u(t) \le \lambda'$.
+
+For Part (2), because $M \le M_T - L_a A$ implies $A \le (M_T - M)/L_a$ and $\mu(A, M)$ increases strictly in $A$, every feasible trajectory obeys the pointwise upper bound $\dot{M} \le \mu(A, M) L_{\mathrm{cache}} m(M) \le \Lambda(M) L_{\mathrm{cache}} m(M)$. Because $L_{\mathrm{cache}} \le L_a$ and $m(M) \in (0, 1]$, the feedback schedule~\eqref{eq:lam_opt} satisfies $0 \le \lambda_{\mathrm{opt}}(M) < \Lambda(M)$ everywhere and equalizes both arguments of~\eqref{eq:rec_rate}: $L_a(\Lambda(M) - \lambda_{\mathrm{opt}}(M)) = \Lambda(M) L_{\mathrm{cache}} m(M)$. Thus $-L_a \dot{A} = \dot{M}$ holds identically, keeping $M(t) = M_T - L_a A(t)$ on the ceiling while saturating the universal upper bound $\dot{M} = \Lambda(M) L_{\mathrm{cache}} m(M)$ at every instant. Any policy with $\lambda'(t) > \lambda_{\mathrm{opt}}(M)$ becomes space-limited ($\dot{M} < \Lambda(M) L_{\mathrm{cache}} m(M)$), while any policy with $\lambda'(t) < \lambda_{\mathrm{opt}}(M)$ detaches $A(t)$ below $(M_T - M)/L_a$, strictly lowering $\mu(A, M) < \Lambda(M)$. Integrating $\dot{M}^{-1}$ proves global time-optimality of $T_{\mathrm{opt}}$. (By contrast, under an alternative \emph{arrival-gated} refill model where only newly admitted prompts write to cache, $\dot{M}_{\mathrm{refill}} = \lambda' L_{\mathrm{cache}} m(M)$, complete shedding $f = 1$ gives zero refill and the ceiling-maximizing rate would instead be $\Lambda(M)/(1 + m(M))$.)
+\end{proof}
+
+\begin{remark}[Why Naive Shedding Fails]
+Operators often size overload shedding by driving uncached GPU utilization below 100\%, setting $\lambda' < \Cpref / L = 1/c$, which corresponds to $f_{\mathrm{naive}} = 1 - 1/(\lambda c)$. Because $\lflow = (K/M_T + c)^{-1} < 1/c$, we always have $f_{\mathrm{naive}} < f^*(\lambda)$: shedding only to $1/c$ ignores HBM pinning ($K/M_T$) and leaves the cluster permanently trapped at $M = 0$. Furthermore, reaching $M = \Mmid$ exactly is insufficient under deterministic dynamics (as $\Mmid$ is a fixed point); practical controllers must hold shedding until $M$ strictly exceeds $\Mmid$, ideally to $M^*$.
+\end{remark}
+
+\subsection{Classification of Controls and Global Fold Elimination}
+
+We now classify four widely proposed mitigation mechanisms strictly within the unified three-state dynamical system~\eqref{eq:ode_Q}--\eqref{eq:ode_M}.
+
+\begin{theorem}[Control Classification and Concurrency-Cap Global Stabilization]
+\label{thm:control}
+Consider the unified coupled system~\eqref{eq:ode_Q}--\eqref{eq:ode_M} under Assumption~\ref{assump:H} with $\lambda \in (\lflow, \lfold)$.
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+\item \textbf{Blocking HBM prefix writes ($\alpha_w = 0$ when $M < \Mcrit$): fails.} On $\{M < \Mcrit\}$,~\eqref{eq:ode_M} yields $\dot{M} \le 0$ identically. Hence the collapsed state $M = 0$ remains an equilibrium and becomes strictly absorbing for every initial state with $M(0) < \Mcrit$.
+\item \textbf{Blocking Tier-2 writes ($a \to 0$): fails in general.} In the Tier-2 model of Proposition~\ref{prop:tier2} (holding $H(M + M_2)$ fixed), setting $a = 0$ reduces $\rho_{\mathrm{io}}$ and shifts both $\lflow^{\mathrm{T2}}$ and $\lfold^{\mathrm{T2}}$ upward, but does not eliminate the collapsed corner for any $\lambda > \lflow^{\mathrm{T2}}(a=0)$.
+\item \textbf{Threshold load shedding (shed to $\lambda' \in [0, \lflow)$ when $M < \Mcrit \le M^*$, with hysteresis band): sufficient recovery condition.} Shedding to any $\lambda' \in (0, \lflow)$ with release threshold $\Mcrit > \Mmid(\lambda)$ is \emph{sufficient} to guarantee escape from a wiped cache to $\Mhigh(\lambda)$ (and complete admission halt $\lambda' = 0$ also escapes whenever in-flight completions satisfy $M_{\max}(A_1) > \Mcrit$ per Theorem~\ref{thm:shed}); setting $\Mcrit = M^*$ with small upper release hysteresis $M^* + \delta$ covers every $\lambda < \lfold$, at the cost of dropping traffic during recovery. Conversely, $\lambda' \ge \lflow$ never escapes a wiped state ($M_1 = 0$), and along the space-limited ceiling (whenever $\lambda' \ge \Lambda(\Mcrit)(1 - \frac{L_{\mathrm{cache}}}{L_a} m(\Mcrit))$), choosing $\Mcrit < \Mmid(\lambda)$ causes a wiped trajectory to stall/chatter at $M = \Mcrit$ with throughput $\Lambda(\Mcrit) < \lambda$. (By contrast, smaller off-ceiling $\lambda' \ge 0$ can accumulate free HBM and climb past $\Mmid(\lambda)$ after release even when $\Mcrit < \Mmid(\lambda)$, so $\Mcrit > \Mmid(\lambda)$ is sufficient in general rather than strictly necessary.)
+\item \textbf{Static concurrency capping at $N_{\max} = N^* := \lfloor (M_T - M^*)/L_a \rfloor$: globally eliminates collapse with zero shedding.} Let $\Mres := M_T - L_a N^* \ge M^*$ be the permanently reserved HBM cache floor, and let $\lambda_{\mathrm{cap}} := \Lambda(\Mres) \le \lfold$. Then for every arrival rate $\lambda \in (0, \lambda_{\mathrm{cap}})$ and \emph{every} work-conserving initial state $(Q_0, A_0, M_0) \in \mathcal{D}_{\mathrm{wc}}$ (and hence every raw initial state after instantaneous admission projection into $\mathcal{D}_{\mathrm{wc}}$, including a 100\% cache wipe $M_0 = 0$ with arbitrary backlog $Q_0 \ge 0$):
+\begin{itemize}[leftmargin=12pt,itemsep=1pt]
+\item The collapsed attractor ceases to exist in the controlled dynamics.
+\item The unique warm equilibrium $(0, (M_T - \Mhigh(\lambda))/L_a, \Mhigh(\lambda))$ is \emph{globally asymptotically stable} on $\mathcal{D}_{\mathrm{wc}}$.
+\item For $\lambda \ge \lambda_{\mathrm{cap}}$, steady-state goodput saturates continuously at $\lambda_{\mathrm{cap}}$ (converting the discontinuous fold cliff into a flat plateau $\min(\lambda, \lambda_{\mathrm{cap}})$).
+\end{itemize}
+\item \textbf{Fundamental capacity ceiling.} No admissible split of HBM between active requests and prefix cache can sustain steady-state throughput exceeding $\lfold = \max_{M \in [0, M_T)} \Lambda(M)$. Control converts the fold cliff into a plateau but cannot raise $\lfold$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Parts (1)--(3) follow directly from~\eqref{eq:ode_M}, Proposition~\ref{prop:tier2}, and Theorem~\ref{thm:shed}. Part (5) holds because any stationary state with $M \in [0, M_T)$ satisfies $A \le (M_T - M)/L_a$, hence $\mu(A, M) \le \mu((M_T - M)/L_a, M) = \Lambda(M) \le \lfold$.
+
+We prove Part (4) in three stages for any $\lambda \in (0, \lambda_{\mathrm{cap}})$ and any initial state $(Q_0, A_0, M_0) \in \mathcal{D}_{\mathrm{wc}}$.
+
+\emph{Stage 1 (Guaranteed finite-time refill to $\Mres$).} Because $A(t) \le N^*$ on $\mathcal{D}_{\mathrm{wc}}$, $M_T - L_a A(t) \ge M_T - L_a N^* = \Mres$. Therefore, whenever $M(t) < \Mres$, the resident cache lies strictly below the memory ceiling $M_T - L_a A(t)$, so~\eqref{eq:ode_M} is strictly non-evicting:
+\begin{equation}
+\dot{M}(t) \;=\; \mu(A(t), M(t))\, L_{\mathrm{cache}}\, m(M(t)) \;\ge\; 0.
+\end{equation}
+Set $\underline{\mu} := \min\{\frac{1}{2}\lambda,\, (S_0/N^* + c)^{-1}\} > 0$. Whenever $M < \Mres$ and $\mu(A, M) \le \underline{\mu}$, there are two exhaustive cases on $\mathcal{D}_{\mathrm{wc}}$: (a) if $A = N^*$, then $\mu(N^*, M) \ge (S_0/N^* + c)^{-1} \ge \underline{\mu}$, so equality forces $\mu(N^*, M) = \underline{\mu} \le \frac{1}{2}\lambda < \lambda$, giving $u = \mu$ and $\dot{A} = 0$ while $\dot{M} \ge \underline{\mu} L_{\mathrm{cache}} m(\Mres) > 0$; (b) if $A < N^*$, then $(Q, A, M) \in \mathcal{D}_{\mathrm{wc}}$ \emph{forces} $Q = 0$, so $u = \lambda$ and $\dot{A} = \lambda - \mu(A, M) \ge \frac{1}{2}\lambda > 0$ while $\dot{M} \ge 0$, yielding $\frac{d}{dt}\mu(A, M) = \mu_A \dot{A} + \mu_M \dot{M} > 0$. Consequently, the set $\{\mu(A, M) \ge \underline{\mu}\}$ is entered within finite transient time $t_0 \le 2 N^* / \lambda$ and remains strictly forward-invariant throughout $M < \Mres$. For all $t \ge t_0$ with $M(t) < \Mres$, $\dot{M}(t) \ge \underline{\mu} L_{\mathrm{cache}} m(\Mres) > 0$, so $M(t)$ reaches $\Mres$ in strictly finite time $T_{\mathrm{fill}} \le t_0 + \Mres / (\underline{\mu} L_{\mathrm{cache}} m(\Mres)) < \infty$. Once $M(t) \ge \Mres$, the ceiling condition $M_T - L_a A(t) \ge \Mres$ makes $M(t) \ge \Mres$ forward-invariant for all $t \ge T_{\mathrm{fill}}$.
+
+\emph{Stage 2 (Finite-time backlog drain).} If $Q(T_{\mathrm{fill}}) > 0$, then on $\mathcal{D}_{\mathrm{wc}}$ we have $A(t) = N^*$ throughout $Q(t) > 0$, and $M(t) \in [\Mres, M_T - L_a N^*] = \{\Mres\}$ identically. By~\eqref{eq:ode_Q},
+\begin{equation}
+\dot{Q}(t) \;=\; \lambda - \mu(N^*, \Mres) \;=\; \lambda - \Lambda(\Mres) \;=\; \lambda - \lambda_{\mathrm{cap}} \;<\; 0.
+\end{equation}
+Hence $Q(t)$ drains linearly to $0$ in exact time $T_{\mathrm{drain}} = Q(T_{\mathrm{fill}}) / (\lambda_{\mathrm{cap}} - \lambda) < \infty$.
+
+\emph{Stage 3 (Global convergence to $\Mhigh(\lambda)$).} At $T_1 = T_{\mathrm{fill}} + T_{\mathrm{drain}}$, the state lies in the compact forward-invariant set $\mathcal{R} := \{Q = 0,\; 0 \le A \le N^*,\; \Mres \le M \le M_T - L_a A\}$ (since at $A = N^*, M = \Mres$, $\lambda < \lambda_{\mathrm{cap}} = \mu(N^*, \Mres)$ keeps $Q \equiv 0$). Because $\lambda < \lambda_{\mathrm{cap}} \le \lfold$ and $\Mres \ge M^*$, strict unimodality of $\Lambda$ ensures $\Mmid(\lambda) < M^* \le \Mres < \Mhigh(\lambda) < M_T$, with $\Lambda(M) > \lambda$ on $[\Mres, \Mhigh(\lambda))$ and $\Lambda(M) < \lambda$ on $(\Mhigh(\lambda), M_T)$. Partition $\mathcal{R}$ along $M = \Mhigh(\lambda)$ into $\mathcal{R}_- := \mathcal{R} \cap \{M \le \Mhigh(\lambda)\}$ and $\mathcal{R}_+ := \mathcal{R} \cap \{M \ge \Mhigh(\lambda)\}$, with free memory $M_{\mathrm{free}} := M_T - L_a A - M \ge 0$:
+\begin{itemize}[leftmargin=12pt,itemsep=1pt]
+\item On $\mathcal{R}_- \setminus \{(A_{\mathrm{high}}, \Mhigh)\}$ (after the finite transient ensuring $\mu \ge \underline{\mu}$), we have $\dot{M} = \mu(A, M) L_{\mathrm{cache}} m(M) > 0$ whenever $M_{\mathrm{free}} > 0$, and $\dot{M} = \min\{L_a(\Lambda(M) - \lambda),\, \Lambda(M) L_{\mathrm{cache}} m(M)\} > 0$ whenever $M_{\mathrm{free}} = 0$ and $M < \Mhigh(\lambda)$. Hence $M(t)$ is strictly increasing on $\mathcal{R}_-$, so every trajectory either converges monotonically along the ceiling to $(A_{\mathrm{high}}, \Mhigh)$ or reaches $M = \Mhigh(\lambda)$ with $M_{\mathrm{free}} > 0$ and enters $\mathcal{R}_+$.
+\item The region $\mathcal{R}_+$ is forward-invariant (at $M = \Mhigh$, $\dot{M} \ge 0$). Wherever $M > \Mhigh(\lambda)$, $A \le (M_T - M)/L_a$ implies $\mu(A, M) \le \Lambda(M) < \lambda$, so $\dot{A} = \lambda - \mu(A, M) > 0$ strictly. While $M_{\mathrm{free}} > 0$ in $\mathcal{R}_+$, $\dot{M}_{\mathrm{free}} = -L_a \dot{A} - \dot{M} \le -\underline{\mu} L_{\mathrm{cache}} m(M_T) < 0$ (as $H(M_T) < 1$ by Assumption~\ref{assump:H}), driving $M_{\mathrm{free}}$ to $0$ in finite time. Once on the ceiling $M_{\mathrm{free}} = 0$ in $\mathcal{R}_+$, $\dot{A} = \lambda - \Lambda(M) > 0$ keeps $M_{\mathrm{free}} \equiv 0$ and drives $\dot{M} = L_a(\Lambda(M) - \lambda) < 0$, converging monotonically to $(0, (M_T - \Mhigh(\lambda))/L_a, \Mhigh(\lambda))$.
+\end{itemize}
+Finally, if $\lambda \ge \lambda_{\mathrm{cap}}$, Stage 1 still refills $M$ to $\Mres$ in finite time, after which $A = N^*$, $M = \Mres$, and steady-state departure goodput equals $\mu(N^*, \Mres) = \lambda_{\mathrm{cap}}$ continuously.
+\end{proof}
+
+Notice how clean the operational takeaway is: because $\Lambda(M)$ is flat ($\Lambda'(M^*) = 0$) at its smooth maximum $M^*$, rounding the real-valued optimum $N_{\mathrm{real}}^* = (M_T - M^*)/L_a$ down to the integer $N^* = \lfloor N_{\mathrm{real}}^* \rfloor$ incurs only a \emph{second-order} throughput penalty $\frac{1}{2}|\Lambda''(M^*)|(L_a)^2$. In our 288~GiB baseline ($N_{\mathrm{real}}^* = 35.98 \to N^* = 35$), the capacity loss is just $0.060\%$, yet the catastrophic collapse cliff vanishes completely.
+
+% ==============================================================================
+\section{The Eviction Paradox and Amdahl Fold Scaling}
+\label{sec:eviction}
+
+A natural systems intuition is to attack prefix-cache thrashing by replacing LRU with a superior eviction policy such as LRU-$K$, S3-FIFO, LFU, or an oracle approximating Belady/MIN~\cite{belady1966study}. We prove two sharp theorems showing both the exact benefit and the paradoxical stability hazard of better eviction.
+
+\subsection{Amdahl Law for Eviction Policy Improvement}
+
+\begin{theorem}[Amdahl Law for Fold Throughput under Improved Eviction]
+\label{thm:amdahl}
+Let $H_L(M)$ and $H_O(M)$ be two concave hit curves satisfying Assumption~\ref{assump:H} with $H_O(M) \ge H_L(M)$ for all $M \in [0, M_T]$, and define the pointwise miss-ratio improvement factor
+\begin{equation}
+r(M) \;:=\; \frac{1 - H_O(M)}{1 - H_L(M)} \;\in\; (0, 1].
+\end{equation}
+Under the processor-sharing model~\eqref{eq:Phi_PS}, let $M_L^*, M_O^*$ be the fold cache sizes, $\lfold^L, \lfold^O$ the fold throughputs, and $\rho_L = \lfold^L c m_L(M_L^*)$, $\rho_O = \lfold^O c m_O(M_O^*)$ the respective fold compute utilizations. Then:
+\begin{equation}
+\label{eq:amdahl_bounds}
+\frac{1}{1 - \rho_L\big(1 - r(M_L^*)\big)} \;\le\; \frac{\lfold^O}{\lfold^L} \;\le\; 1 + \rho_O\left(\frac{1}{r(M_O^*)} - 1\right) \;\le\; \frac{1}{r(M_O^*)}.
+\end{equation}
+Moreover, if $r(M) \equiv r$ were constant over the fold region, replacing $H_L$ with $H_O$ is algebraically identical to multiplying GPU prefill compute $\Cpref$ by $1/r$, giving the exact sensitivity $d\ln \lfold / d\ln r = -\rho^*$ and exact fold ratio $\exp\!\big(\int_r^1 \rho^*(x)\,dx/x\big)$.
+\end{theorem}
+
+\begin{proof}
+At the LRU fold $M_L^*$, $\Phi_L(M_L^*) = 1/\lfold^L$, where the compute term is $c m_L(M_L^*) = \rho_L / \lfold^L$ and the pinned-memory term is $K/(M_T - M_L^*) = (1 - \rho_L)/\lfold^L$. Evaluating $\Phi_O$ at the suboptimal point $M_L^*$ bounds $\Phi_O(M_O^*) = 1/\lfold^O$ from above:
+\begin{equation}
+\frac{1}{\lfold^O} \;\le\; \Phi_O(M_L^*) \;=\; \frac{K}{M_T - M_L^*} + c\, r(M_L^*)\, m_L(M_L^*) \;=\; \frac{(1 - \rho_L) + \rho_L\, r(M_L^*)}{\lfold^L}.
+\end{equation}
+Inverting gives the lower bound in~\eqref{eq:amdahl_bounds}. Symmetrically, evaluating $\Phi_L$ at $M_O^*$ bounds $1/\lfold^L$ from above:
+\begin{equation}
+\frac{1}{\lfold^L} \;\le\; \Phi_L(M_O^*) \;=\; \frac{K}{M_T - M_O^*} + \frac{c\, m_O(M_O^*)}{r(M_O^*)} \;=\; \frac{(1 - \rho_O) + \rho_O / r(M_O^*)}{\lfold^O}.
+\end{equation}
+Multiplying both sides by $\lfold^O$ gives $\lfold^O / \lfold^L \le 1 + \rho_O(1/r(M_O^*) - 1) \le 1/r(M_O^*)$ because $\rho_O < 1$. The constant-$r$ identity follows from Proposition~\ref{prop:sens}, as $c\, r\, m_L(M) = (L/(\Cpref/r))\, m_L(M)$.
+\end{proof}
+
+Theorem~\ref{thm:amdahl} shows why estimating serving speedup from static cache miss-ratio reduction $1/r$ systematically overstates reality: pinned HBM residency $(1 - \rho^*)$ acts as the unaccelerated serial fraction in Amdahl's law. Reaching a full $1/r$ fold gain requires $\rho^* \to 1$, which occurs only when active KV memory is negligible ($K \to 0$).
+
+\subsection{The Eviction Paradox: Invariant Collapse and Widened Traps}
+
+\begin{theorem}[Eviction Paradox: Collapse Invariance and Window Widening]
+\label{thm:paradox}
+For every eviction policy satisfying $H(0) = 0$:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Exact collapse-floor invariance.} Under both the general model (Theorem~\ref{thm:fold}) and the processor-sharing model (Corollary~\ref{cor:ps}), the lower threshold $\lflow$ is strictly independent of the eviction policy ($\lflow = (K/M_T + c)^{-1}$ for PS).
+\item \textbf{Super-critical collapse universality.} Whenever offered load exceeds raw uncached prefill capacity ($\lambda L > \Cpref$, which implies $\lambda > \lflow$), the collapsed state $M = 0$ exists and attracts at least every state with $H(M) \le 1 - \Cpref / (\lambda L)$, regardless of eviction policy (including offline Belady/MIN).
+\item \textbf{Bistable window widening.} If $H_O(M) \ge H_L(M)$ pointwise on $[0, M_T]$, then the bistable window $(\lflow, \lfold)$ widens weakly ($\lfold^O \ge \lfold^L$), and widens \emph{strictly} ($\lfold^O > \lfold^L$) whenever $H_O(M_L^*) > H_L(M_L^*)$. Consequently, better eviction increases the maximum throughput drop $(\lfold - \lflow)/\lfold$ experienced upon collapse, even while lowering the separatrix $\Mmid(\lambda)$ at any fixed $\lambda \in (\lflow, \lfold^L)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+At $M = 0$, $H(0) = 0$ implies $m(0) = 1$, so $G(0, \lambda) = \lambda L_a W(\lambda c)$ and $\Phi(0) = K/M_T + c$ contain no dependence on $H$, proving (1). If $\lambda L > \Cpref$, then $\lambda c > 1$, so for every $M$ with $H(M) \le 1 - 1/(\lambda c)$ we have $\rho = \lambda c (1 - H(M)) \ge 1$; in the unified model~\eqref{eq:mu_unified}, $\mu((M_T - M)/L_a, M) < 1/(c m(M)) \le \lambda$, yielding strictly negative cache drift toward $M = 0$ (and $W(\rho) = \infty$ in the general model), proving (2). For (3), $H_O \ge H_L$ gives $\Phi_O(M) \le \Phi_L(M)$ for all $M$, so $\min \Phi_O \le \min \Phi_L \implies \lfold^O \ge \lfold^L$; if $H_O(M_L^*) > H_L(M_L^*)$, then $\Phi_O(M_O^*) \le \Phi_O(M_L^*) < \Phi_L(M_L^*)$, yielding strict inequality $\lfold^O > \lfold^L$ with $\lflow$ unchanged.
+\end{proof}
+
+\subsection{Extension to Non-Concave Empirical LRU Curves}
+\label{sec:nonconcave}
+
+As we document in Section~\ref{sec:traces}, real production KV-cache traces under Belady/MIN produce strictly concave hit curves, whereas LRU frequently exhibits S-shaped non-concave knees caused by scanning or working-set thrashing. When $H(M)$ is continuous and non-decreasing but not globally concave, $\Phi(M) = K/(M_T - M) + c(1 - H(M))$ can have multiple local minima (creating multiple intermediate folds). Crucially, our core capacity ceiling, Amdahl bounds, and concurrency-cap elimination theorem survive intact:
+
+\begin{proposition}[Non-Concave Generalization]
+\label{prop:nonconcave}
+Let $H : [0, M_T] \to [0, 1)$ be continuous and non-decreasing with $H(0) = 0$ (not necessarily concave). Let $M^* \in \arg\min_{M \in [0, M_T)} \Phi(M)$ be a global minimizer and $\lfold := 1/\Phi(M^*)$. Then:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item Theorem~\ref{thm:amdahl} (Amdahl bounds) and Theorem~\ref{thm:paradox}(1)--(2) hold without any concavity assumption.
+\item Under static concurrency cap $N_{\max} = N^* := \lfloor (M_T - M^*)/L_a \rfloor$ with $\Mres = M_T - L_a N^*$ and $\lambda_{\mathrm{cap}} = \Lambda(\Mres)$, for every $\lambda \in (0, \lambda_{\mathrm{cap}})$ and every initial state $(Q_0, A_0, M_0) \in \mathcal{D}_{\mathrm{wc}}$, Stage~1 and Stage~2 of Theorem~\ref{thm:control}(4) hold verbatim: $M(t)$ refills to $\Mres$ in finite time, any backlog drains linearly to zero, and all trajectories remain permanently trapped in the high-goodput region $\{Q = 0, M \ge \Mres\}$, eliminating both $M = 0$ and every intermediate local fold below $\Mres$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+The proof of Theorem~\ref{thm:amdahl} uses only the global optimality property $\Phi_O(M_O^*) \le \Phi_O(M_L^*)$ and $\Phi_L(M_L^*) \le \Phi_L(M_O^*)$, never convexity. Likewise, Stages 1 and 2 of Theorem~\ref{thm:control}(4) rely only on $M_T - L_a N^* = \Mres$, positivity of $\mu(N^*, M)$ for $M \in [0, \Mres]$, and $\lambda < \Lambda(\Mres)$. Since $M(t) \ge \Mres$ is forward-invariant after $T_{\mathrm{fill}}$, no trajectory can ever cross back below $\Mres$ into any collapsed or intermediate low-goodput basin.
+\end{proof}
+
+% ==============================================================================
+\section{Stochastic Metastability and Birth-Death Escape Scaling}
+\label{sec:stochastic}
+
+The fluid system~\eqref{eq:ode_Q}--\eqref{eq:ode_M} describes the large-cluster limit as the number of pooled GPUs $k \to \infty$ (scaling HBM as $k M_T$, prefill compute as $k \Cpref$, and arrival rate as $k \lambda$ while keeping per-request KV size $L_a$ fixed). On a finite cluster ($k = 1$ or small $k$), random Poisson arrival bursts and service-time fluctuations can drive active occupancy $A(t)$ past the unstable separatrix $A_{\mathrm{mid}}(k) = k(M_T - \Mmid)/L_a$ even when $\lambda < \lfold$, triggering \emph{spontaneous metastable collapse}.
+
+To quantify the required safety margin below $\lfold$, consider the scaled finite-capacity birth-death projection along the full-cache manifold $M_k(n) = \max(0, M_T - L_a n / k)$ for active request count $n \in \{0, 1, \dots, N_T(k)\}$, where $N_T(k) = \lfloor k M_T / L_a \rfloor$. Active requests arrive at rate $b_n = k \lambda$ and depart at state-dependent rate
+\begin{equation}
+d_n \;=\; \frac{n}{S_0 + (n / k)\, c\, m(M_k(n))} \;=\; k\, \Lambda\!\left(M_k(n)\right) \quad (n \ge 1).
+\end{equation}
+The unnormalized reversible stationary measure $\pi_n$ satisfies $\pi_0 = 1$ and $\pi_n / \pi_{n-1} = b_{n-1}/d_n = \lambda / \Lambda(M_k(n))$~\cite{kelly1979reversibility}. Defining the discrete quasi-potential $U_k(n) := -\ln \pi_n$, the potential barrier separating the warm basin $n_{\mathrm{high}} = \mathrm{round}(k(M_T - \Mhigh)/L_a)$ from the unstable saddle $n_{\mathrm{mid}} = \mathrm{round}(k(M_T - \Mmid)/L_a)$ is
+\begin{equation}
+\label{eq:barrier}
+\Delta U_k(\lambda) \;=\; \sum_{i = n_{\mathrm{high}} + 1}^{n_{\mathrm{mid}}} \ln\!\left(\frac{\Lambda(M_k(i))}{\lambda}\right) \;\approx\; k \cdot \frac{1}{L_a} \int_{\Mmid(\lambda)}^{\Mhigh(\lambda)} \ln\!\left(\frac{\Lambda(M)}{\lambda}\right) dM \;=:\; k\, u(\lambda).
+\end{equation}
+By exact birth-death first-passage theory~\cite{harchol2013performance}, the exact mean time to spontaneous collapse (MTTC) starting from $n_{\mathrm{high}}$ until HBM saturation $N_T(k)$ is
+\begin{equation}
+\label{eq:exact_mttc}
+\mathbb{E}\big[\tau_{\mathrm{collapse}}(k, \lambda)\big] \;=\; \sum_{j = n_{\mathrm{high}}}^{N_T(k) - 1} \frac{1}{k \lambda\, \pi_j} \sum_{i = 0}^{j} \pi_i \;\asymp\; \exp\!\big(k\, u(\lambda)\big) \quad \text{as } k \to \infty.
+\end{equation}
+Two structural consequences follow directly from~\eqref{eq:barrier}--\eqref{eq:exact_mttc}:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Universal $3/2$ fold-proximity scaling.} Near the fold $\lambda \uparrow \lfold$, Taylor expansion gives $\Lambda(M) \approx \lfold - \frac{1}{2}|\Lambda''(M^*)|(M - M^*)^2$, so $\Mhigh - \Mmid \propto (\lfold - \lambda)^{1/2}$ and the integral height scales as $(\lfold - \lambda)/\lfold$. Integrating yields the classic Freidlin-Wentzell fold scaling~\cite{freidlin2012random}:
+\begin{equation}
+\label{eq:three_halves}
+u(\lambda) \;\sim\; \frac{4\sqrt{2}}{3 L_a \lfold \sqrt{|\Lambda''(M^*)|}}\, (\lfold - \lambda)^{3/2}.
+\end{equation}
+Consequently, an uncapped single GPU ($k = 1$) collapses within minutes once $\lambda$ comes within $0.5$--$1.0$~req/s of $\lfold$, whereas pooling $k = 4$ GPUs multiplies the exponent by $4\times$, driving MTTC from minutes to years at the same per-GPU load (demonstrating fluid-limit convergence).
+\item \textbf{Infinite barrier under concurrency capping.} Imposing $N_{\max} = \lfloor k N^* \rfloor$ truncates the state space strictly below the saddle ($N_{\max} \le k(M_T - M^*)/L_a < n_{\mathrm{mid}}(\lambda)$ for all $\lambda < \lambda_{\mathrm{cap}}$). The collapsed region becomes unreachable in the stochastic process, raising $\mathrm{MTTC}$ to $+\infty$ even for a single GPU ($k = 1$).
+\end{enumerate}
+
+% ==============================================================================
+\section{Evaluation: Analytical Audit, Simulation, and 5-Trace Calibration}
+\label{sec:eval}
+
+We evaluate our analytical predictions across three independent tiers: (1) machine-precision numerical verification of the baseline PS, two-stage PD, eviction, and Tier-2 formulas; (2) a genuine discrete-event stochastic coupled queue and block-level prefix-cache simulator; and (3) empirical calibration across five real production LLM KV-cache traces totaling 262,309 requests and 20.17 million block references. All simulation and trace experiments are reproducible via our standalone simulator (\texttt{sim\_ouroboros\_bifurcation.py}) and JSON verification receipt (\texttt{ouroboros\_results.json}).
+
+\subsection{Baseline Numerical Audit and Model Comparison}
+\label{sec:baseline_audit}
+
+We adopt a 70B-class single-GPU HBM4 baseline using binary memory units (GiB): $M_T = 288$~GiB, prompt length $L = 16{,}384$ tokens at 327,680~B/tok (FP16 GQA), giving $L_a = 5.0$~GiB/prompt ($N_T = 57$ slots), prefill rate $\Cpref = 100\text{k}$~tok/s ($c = 0.16384$~s), base dwell $S_0 = 2.0$~s ($K = 10.0$~GiB$\cdot$s), and hit curve $H(M) = 0.85 M / (M + M_0)$ with $M_0 = 72$~GiB. Table~\ref{tab:analytical} lists the exact computed quantities.
+
+\begin{table}[t]
+\centering
+\caption{Exact machine-precision analytical results across baseline PS, workload-consistent two-stage PD, improved eviction ($M_0: 72 \to 36$~GiB), and Tier-2 offload ($M_2 = 216$~GiB, $\Bio = 50$~GiB/s, $\Sio = 0.2$~s).}
+\label{tab:analytical}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Model / Regime} & $\lflow$ (req/s) & $\lfold$ (req/s) & $M^*$ (GiB) & Drop (\%) & $N^*$ (slots) \\
+\midrule
+Baseline PS ($M_0 = 72$~GiB) & 5.0362 & 7.3618 & 108.12 & 31.59 & 35 \\
+Workload-consistent PD ($D = 2.0$~s) & 5.9727 & 11.9351 & 131.96 & 49.96 & 31 \\
+Improved eviction ($M_0 = 36$~GiB) & 5.0362 & 8.7244 & 98.31 & 42.27 & 37 \\
+Tier-2 offload ($a = 1.0$) & 9.0311 & 9.8690 & 37.48 & 8.49 & 50 \\
+Tier-2 write-block ($a = 0.0$) & 10.2012 & 10.2694 & 15.97 & 0.66 & 54 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Key Numerical Checks.}
+In the baseline PS regime, $H'(0) = 0.011806$ exceeds the Corollary~\ref{cor:ps} bistability threshold $K/(c M_T^2) = 0.000736$ by $16.04\times$. At the fold $(M^* = 108.12\text{ GiB}, \lfold = 7.3618\text{ req/s})$, $H^* = 0.5102$, $\rho^* = 0.5907$, and the envelope sensitivities match central finite differences to four digits: $\partial \lfold / \partial M_T = 0.01675$~req/s/GiB ($\lfold(298\text{ GiB}) = 7.5284$~req/s) and $\partial \ln \lfold / \partial \ln \Cpref = 0.5907$. At the super-critical operating point $\lambda = 6.5$~req/s ($106.5\text{k}$~tok/s), the unstable separatrix sits at $\Mmid = 40.92$~GiB ($H = 0.3080, \rho = 0.7369, \Ggain = 4.801$, unified eigenvalue $+0.1315~\text{s}^{-1}$) and the stable warm equilibrium sits at $\Mhigh = 175.29$~GiB ($H = 0.6025, \rho = 0.4233, \Ggain = 0.2083$, eigenvalue $-0.1317~\text{s}^{-1}$).
+
+From a wiped cache ($M_1 = 0$, $A_1 = N_T = 57.6$) at $\lambda = 6.5$, exact minimum shedding is $f^* = 22.52\%$ (versus the failing naive rule $f_{\mathrm{naive}} = 6.10\%$). Direct numerical integration of the exact completion-driven ODE~\eqref{eq:ode_A}--\eqref{eq:ode_M} confirms Theorem~\ref{thm:shed} to five digits: constant $30\%$ shedding ($\lambda' = 4.55 \ge \Lambda(\Mmid)H(\Mmid) = 2.002$~req/s, space-limited on the ceiling) crosses $\Mmid$ in $7.32$~s (exact ceiling integral $7.3154$~s vs.\ ODE $7.3156$~s); complete arrival halt ($f = 100\%$, $\lambda' = 0$, detaching off the ceiling and refilling up to $M_{\max} = 161.58$~GiB from in-flight completions) crosses $\Mmid$ in $1.725$~s (with best constant shedding $f = 99.0\%$ at $1.724$~s); and the global time-optimal feedback law~\eqref{eq:lam_opt} $\lambda_{\mathrm{opt}}(M) = \Lambda(M)H(M)$ (tapering from $f = 100\%$ at $M = 0$ to $f = 69.2\%$ at $\Mmid$) crosses $\Mmid$ in $1.719$~s (exact integral $1.71918$~s vs.\ ODE $1.71920$~s). Under static concurrency cap $N^* = 35$ ($\Mres = 113$~GiB), peak capacity is $\lambda_{\mathrm{cap}} = 7.3573$~req/s ($0.060\%$ loss); after a full wipe, HBM refills to $113$~GiB in $5.74$~s with peak backlog $Q_{\mathrm{peak}} = 2.80$ requests and drains completely in $1.93$~s ($7.67$~s total recovery) with \emph{zero} dropped requests.
+
+Halving the cache knee $M_0: 72 \to 36$~GiB raises $\lfold$ by $1.1851\times$ (to $8.7244$~req/s), tightly bracketed by Theorem~\ref{thm:amdahl}'s Amdahl bounds $[1.1816, 1.1880]$ while refuting naive $1/r$ ($1.352\times$). Meanwhile $\lflow = 5.0362$~req/s is unchanged, widening the bistable window by $1.59\times$ (from width $2.33$ to $3.69$~req/s). In the Tier-2 regime ($M_2 = 216$~GiB, $\Bio = 50$~GiB/s, $a=1$), we obtain $\rho_g = 0.5466$, $\rho_{\mathrm{io}} = 0.6997$, sensitivity fraction $0.12993$, and $\partial \lfold^{\mathrm{T2}} / \partial \Bio = 0.02565$~req/s per GiB/s (central difference $0.02566$). Notably, operating at any $\lambda \in (7.36, 9.87)$ relies on Tier-2 for survival: a Tier-2 outage removes the warm equilibrium entirely until Tier-2 returns or shedding exceeds $f^*$.
+
+\subsection{Discrete-Event Stochastic Simulation}
+\label{sec:des}
+
+To verify our theory beyond fluid ODEs, we built an event-driven stochastic simulator (\texttt{heapq}) modeling individual Poisson request arrivals, a shared Zipf-Mandelbrot prefix catalog ($650$ prefix blocks of $1$~GiB each, $\alpha = 1.24, q = 6.0, h_{\max} = 0.85$), explicit HBM pinning of $L_a = 5$~GiB per active request, real \texttt{OrderedDict} LRU and min-heap LFU-Oracle block caches that physically evict blocks whenever $L_a A + M > M_T$, and exact continuous processor-sharing work progression (plus a literal two-stage prefill-PS + decode-dwell engine). Exact Fenwick-tree Mattson~\cite{mattson1970evaluation} and offline heap-based Belady/MIN~\cite{belady1966study} measurements on 150,000 workload samples yield exact static fold thresholds: $\lflow = 5.036$~req/s across all policies, $\lfold^{\mathrm{LRU}} = 7.534$~req/s ($M^* = 110.0$~GiB, $N^* = 35$), $\lfold^{\mathrm{LFU}} = 8.679$~req/s ($M^* = 92.1$~GiB, $N^* = 39$), and $\lfold^{\mathrm{Belady}} = 9.386$~req/s ($M^* = 91.3$~GiB). The LFU/LRU gain ($1.1520\times$) sits cleanly inside Theorem~\ref{thm:amdahl}'s bracket $[1.1432, 1.1594]$ (vs.\ naive $1/r = 1.2775\times$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_fold_bifurcation_scurve.pdf}
+\caption{Discrete-event stochastic validation ($k=4$ pooled GPUs, real block-level LRU cache) against exact analytical S-curve theory. \textbf{(a)} Resident HBM prefix cache $M$ vs.\ arrival rate $\lambda$: warm-start and collapsed-start discrete-event equilibria trace the exact analytical upper ($M_{\mathrm{high}}$) and collapsed ($M \approx 0$) branches across the bistable window $(\lflow, \lfold) = (5.04, 7.53)$~req/s. \textbf{(b)} Steady-state goodput hysteresis loop: uncontrolled LRU suffers a $-33\%$ discontinuous collapse at $\lfold$ and stays trapped at $\lflow$ until $\lambda < 5.04$, whereas static concurrency cap $N^* = 35$ starting from the collapsed state jumps straight to the upper branch and forms a flat plateau at $\lfold$.}
+\label{fig:scurve}
+\end{figure}
+
+\paragraph{S-Curve and Hysteresis Loop (Figure~\ref{fig:scurve}).}
+Sweeping per-GPU arrival rate $\lambda \in [4.2, 9.2]$~req/s at $k=4$ pooled GPUs closely matches the bistable S-curve and plateau behavior predicted by Theorem~\ref{thm:fold} and Theorem~\ref{thm:control}(4). Below $\lflow = 5.04$, both warm-start and collapsed-start episodes converge to the unique warm equilibrium ($M \approx 220$--$230$~GiB). Inside the bistable window $\lambda \in [5.2, 7.6]$, warm-start trajectories track the analytical upper branch $\Mhigh(\lambda)$ while collapsed-start trajectories remain permanently trapped at $M = 3.0$~GiB (the exact integer remainder $288 - 57 \times 5 = 3$~GiB) with goodput $5.05$--$5.36$~req/s ($\approx \lflow$). Above $\lfold = 7.53$ ($\lambda \ge 8.0$), warm-start LRU collapses spontaneously to $M = 3.0$~GiB and $5.05$--$5.51$~req/s ($-33\%$ drop). In stark contrast, concurrency cap $N^* = 35$ initialized in the \emph{exact same collapsed state} recovers autonomously for all $\lambda \le 7.3$ and saturates continuously at $7.57$--$7.70$~req/s through $\lambda = 9.2$~req/s.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_control_and_eviction_paradox.pdf}
+\caption{\textbf{(a)} Post-fault recovery after a 60~s cache stall ($t \in [100, 160]$~s) at super-critical load $\lambda = 6.4$~req/s/GPU ($f^* = 21.3\%$, $k = 4$): uncontrolled LRU, prefix-write blocking, naive 10\% shedding, and uncontrolled LFU-Oracle all remain permanently collapsed, whereas 35\% shedding recovers by dropping 3.5\% of total traffic and concurrency cap $N^* = 35$ recovers automatically with 0.0\% drops. \textbf{(b)} Eviction Paradox phase diagram: upgrading LRU to LFU-Oracle or Belady raises $\lfold$ along the Amdahl law while preserving $\lflow = 5.04$, strictly widening the bistable hysteresis zone; discrete-event LFU collapsed-start runs ($\times$) confirm permanent trapping across the entire widened window.}
+\label{fig:control_eviction}
+\end{figure}
+
+\paragraph{60-Second Stall Recovery Across Six Controllers (Figure~\ref{fig:control_eviction}a and Table~\ref{tab:controllers}).}
+We inject a 60~s cache flush and Tier-2 stall ($t \in [100, 160]$~s) into a warm cluster operating at super-critical load $\lambda = 6.4$~req/s/GPU ($f^* = 21.3\%$) and observe recovery through $t = 420$~s using identical arrival seeds. Table~\ref{tab:controllers} reports steady-state post-recovery metrics ($t \in [273, 420]$~s):
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Uncontrolled LRU} stays permanently trapped at $5.10$~req/s ($M = 3.0$~GiB, backlog $348.5$/GPU).
+\item \textbf{Prefix-Write Blocking} (Theorem~\ref{thm:control}(1)) performs worst, locking at $M = 0.0$~GiB, $H = 0.000$, and $4.93$~req/s with $402.0$/GPU backlog.
+\item \textbf{Naive 10\% Shedding} ($f = 10\% < f^* = 21.3\%$) drops 11.8\% of traffic yet still fails to escape ($M = 3.0$~GiB, $5.27$~req/s), validating Theorem~\ref{thm:shed}.
+\item \textbf{Super-Threshold 35\% Shedding} ($f = 35\% > f^*$) crosses the separatrix and recovers full goodput ($6.39$~req/s, $M = 180.0$~GiB, $Q = 0$), shedding 3.5\% of total episode arrivals during the transient.
+\item \textbf{Static Concurrency Cap ($N^* = 35$)} jumps immediately after $t = 160$~s to the reserved cache floor $\Mres = 113$~GiB while draining the stall backlog, then climbs smoothly to $176.3$~GiB with $6.36$~req/s goodput, $Q = 0$, and \textbf{0.0\% shed traffic} (Figure~\ref{fig:control_eviction}a).
+\item \textbf{Uncontrolled LFU-Oracle} (Theorem~\ref{thm:paradox}) \emph{still collapses permanently} ($5.50$~req/s, $M = 3.0$~GiB, $Q = 261.2$/GPU) despite holding a fold ceiling of $8.68$~req/s, providing direct stochastic confirmation of the Eviction Paradox (Figure~\ref{fig:control_eviction}b).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Discrete-event recovery metrics after a 60~s cache stall ($k=4$ GPUs): six controllers under unified PS ($\lambda = 6.4$~req/s, $f^* = 21.3\%$) plus literal two-stage disaggregated Prefill-PS + Decode cross-check ($\lambda = 8.5$~req/s, $\lflow^{\mathrm{PD}} = 5.97$, $\lfold^{\mathrm{PD}} = 12.33$).}
+\label{tab:controllers}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+\textbf{Controller / Policy} & \textbf{Goodput} & \textbf{Cache $M$} & \textbf{Hit $H$} & \textbf{Final $Q$} & \textbf{Shed} & \textbf{Outcome} \\
+ & (req/s/GPU) & (GiB/GPU) & (frac.) & (req/GPU) & (\%) & \\
+\midrule
+Uncontrolled (LRU) & 5.10 & 3.0 & 0.033 & 348.5 & 0.0 & Trapped \\
+Prefix-write block (Thm.~\ref{thm:control}a) & 4.93 & 0.0 & 0.000 & 402.0 & 0.0 & Trapped ($M=0$) \\
+Naive shed 10\% ($< f^*$) & 5.27 & 3.0 & 0.031 & 26.5 & 11.8 & Trapped \\
+Shed 35\% ($> f^*$, Thm.~\ref{thm:control}c) & 6.39 & 180.0 & 0.641 & 0.0 & 3.5 & Recovered \\
+\textbf{Concurrency cap $N^* = 35$} & \textbf{6.36} & \textbf{176.3} & \textbf{0.633} & \textbf{0.0} & \textbf{0.0} & \textbf{Recovered (0\% shed)} \\
+Uncontrolled LFU-Oracle (Thm.~\ref{thm:paradox}) & 5.50 & 3.0 & 0.117 & 261.2 & 0.0 & Trapped (Paradox) \\
+\midrule
+Two-stage PD: Uncontrolled (LRU) & 6.30 & 3.5 & 0.036 & 374.0 & 0.0 & Trapped \\
+\textbf{Two-stage PD: Cap $N^* = 31$} & \textbf{8.62} & \textbf{194.8} & \textbf{0.664} & \textbf{0.0} & \textbf{0.0} & \textbf{Recovered (0\% shed)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Literal Two-Stage Disaggregated Cross-Check.}
+Table~\ref{tab:controllers} (bottom rows) also reports a 60~s stall injection on a literal two-stage engine where GPU prefill executes exact M/G/1-PS over miss tokens followed by an independent exponential decode stage ($D = 2.0$~s), with active HBM KV pinned through both stages. On our Zipf LRU workload, Proposition~\ref{prop:pd} predicts $\lflow^{\mathrm{PD}} = 5.97$~req/s, $\lfold^{\mathrm{PD}} = 12.33$~req/s, and $N^* = 31$. At $\lambda = 8.5$~req/s/GPU, Uncontrolled collapses permanently to $6.30$~req/s and $M = 3.5$~GiB, whereas static concurrency cap $N^* = 31$ recovers to $8.62$~req/s and $M = 194.8$~GiB with $0.0\%$ shedding.
+
+\subsection{Stochastic Metastability and Fluid-Limit Scaling}
+\label{sec:mttc_eval}
+
+Figure~\ref{fig:traces_mttc}b compares our exact birth-death MTTC curves~\eqref{eq:exact_mttc} ($k = 1$ and $k = 4$ GPUs) against right-censored maximum-likelihood MTTC estimates from 24 independent 300~s discrete-event runs per load level on a single GPU ($k = 1$). As safety margin $\lfold - \lambda$ shrinks from $1.33$ to $0.13$~req/s, uncontrolled single-GPU collapse probability within 5 minutes climbs from $20.8\%$ ($5/24$, MLE MTTC $1{,}294$~s) through $29.2\%$ ($7/24$, $904$~s) and $62.5\%$ ($15/24$, $349$~s) to $100.0\%$ ($24/24$, $89$--$120$~s), closely tracking the exact $k=1$ birth-death curve. Pooling $k = 4$ GPUs multiplies the potential barrier $\Delta U_k$ by $4.00\times$ (e.g., at $\lambda = 6.0$, $U_1 = 4.702$ vs.\ $U_4/4 = 4.701$), lifting theoretical MTTC from $1.02$~hours ($k = 1$) to $1.7 \times 10^2$~years ($k = 4$) and explaining why our $k = 4$ discrete-event hysteresis loop hugs the fluid S-curve tightly up to $\lfold$. Crucially, across all 48 single-GPU ($k = 1$) runs under concurrency cap $N^* = 35$, \textbf{0/48 simulated trials collapsed under $N^* = 35$}, consistent with elimination of the collapsed attractor in the fluid model.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_real_traces_and_metastability.pdf}
+\caption{\textbf{(a)} Theorem~\ref{thm:amdahl} validation across five real production LLM KV-cache traces (262,309 requests, 20.17M block references) on an 8-GPU HBM4 node (Llama-3.1-70B GQA): every trace's exact Belady/LRU fold multiplier lies strictly inside the Theorem~\ref{thm:amdahl} Amdahl bracket (red bars), whereas naive miss-ratio scaling $1/r(M_O^*)$ systematically overpredicts gain. \textbf{(b)} Exact birth-death $\log_{10}(\mathrm{MTTC})$ for $k=1$ and $k=4$ GPUs overlaid with discrete-event Monte Carlo MLE collapse times ($k=1$, 24 runs/point); concurrency cap $N^*$ suffers 0/48 collapses.}
+\label{fig:traces_mttc}
+\end{figure}
+
+\subsection{Calibration on Five Real Production Traces (262,309 Requests)}
+\label{sec:traces}
+
+Finally, we evaluate our exact fold equations directly on empirical LRU and Belady/MIN hit curves measured via exact Fenwick-tree Mattson and binary-heap Belady replay across five public production traces totaling 262,309 requests and 20,172,219 block references: Mooncake Conversation (12,031 requests) and ToolAgent (23,608 requests) from Moonshot AI~\cite{qin2025mooncake}, and Qwen-Bailian TraceA To-C Chat (43,058 requests), TraceB To-B API (172,800 requests), and Thinking (10,812 requests) from Alibaba Cloud~\cite{bailian2025traces}. We model an 8-GPU HBM4 serving node ($M_T = 2{,}304$~GiB, $\Cpref = 800{,}000$~tok/s, $S_0 = 2.0$~s) serving Llama-3.1-70B GQA ($327{,}680$~B/token), interpolating empirical $H(M)$ piecewise-linearly from $M=0$ to $M_T$ and minimizing $\Phi(M)$ globally per Proposition~\ref{prop:nonconcave}.
+
+\begin{table}[t]
+\centering
+\caption{Exact 8-GPU HBM4 node ($2{,}304$~GiB, Llama-3.1-70B GQA) fold calibration across five real production traces (262,309 requests, 20.17M block refs). ``NC'' counts non-concave secant-slope increases in $[0, M_T]$; ``Win.\ Ratio'' is the bistable window widening ratio $(\lfold^{\mathrm{Bel}} - \lflow)/(\lfold^{\mathrm{LRU}} - \lflow)$.}
+\label{tab:traces}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+\textbf{Trace} & \textbf{Reqs} & \textbf{NC} & $\lflow$ & $\lfold^{\mathrm{LRU}}$ & \textbf{Drop} & $\lfold^{\mathrm{Bel}}$ & \textbf{Gain} & \textbf{Amdahl} & \textbf{Naive} & \textbf{Win.} \\
+ & & \textbf{(L/B)} & (req/s) & (req/s) & \textbf{LRU} & (req/s) & \textbf{(Bel/L)} & \textbf{Bracket} & $1/r$ & \textbf{Ratio} \\
+\midrule
+Mooncake Conv. & 12,031 & 6 / 0 & 54.58 & 56.38 & 3.2\% & 68.03 & 1.207$\times$ & $[1.027, 1.239]$ & 1.334$\times$ & 7.47$\times$ \\
+Mooncake ToolAgent & 23,608 & 4 / 0 & 76.51 & 105.11 & 27.2\% & 123.18 & 1.172$\times$ & $[1.070, 1.215]$ & 1.338$\times$ & 1.63$\times$ \\
+Bailian To-C Chat & 43,058 & 3 / 0 & 274.29 & 370.82 & 26.0\% & 457.75 & 1.234$\times$ & $[1.222, 1.260]$ & 1.440$\times$ & 1.90$\times$ \\
+Bailian To-B API & 172,800 & 0 / 0 & 709.40 & 1181.05 & 39.9\% & 1331.26 & 1.127$\times$ & $[1.112, 1.140]$ & 1.229$\times$ & 1.32$\times$ \\
+Bailian Thinking & 10,812 & 0 / 0 & 122.21 & 167.43 & 27.0\% & 179.40 & 1.071$\times$ & $[1.060, 1.077]$ & 1.134$\times$ & 1.26$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:traces} and Figure~\ref{fig:traces_mttc}a reveal three empirical findings:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Concavity dichotomy (Belady vs.\ LRU).} Belady/MIN is 100\% concave (0 secant-slope increases) across all 5/5 traces, whereas LRU exhibits 3 to 6 non-concave knees on Mooncake Conversation, Mooncake ToolAgent, and Bailian To-C Chat due to working-set thrashing. Proposition~\ref{prop:nonconcave} directly covers these non-concave regimes.
+\item \textbf{Universal Amdahl law verification (5/5 traces).} Across all five traces, the exact Belady-over-LRU fold multiplier lies strictly inside Theorem~\ref{thm:amdahl}'s Amdahl bracket (e.g., Bailian To-C: $1.234\times \in [1.222, 1.260]$ vs.\ naive $1.440\times$; Bailian To-B: $1.127\times \in [1.112, 1.140]$ vs.\ naive $1.229\times$).
+\item \textbf{Severe real-trace bistability and Eviction Paradox.} Under LRU, Bailian To-B API suffers a $39.9\%$ throughput cliff at its fold ($1{,}181.1 \to 709.4$~req/s), while ToolAgent and Bailian To-C suffer $27.2\%$ and $26.0\%$ cliffs. Most strikingly, on Mooncake Conversation, LRU thrashes below 1~TiB (giving a narrow $1.80$~req/s bistable window), whereas Belady lifts $\lfold$ from $56.38$ to $68.03$~req/s while leaving $\lflow = 54.58$~req/s invariant, widening the bistable trap by $7.47\times$.
+\end{enumerate}
+
+% ==============================================================================
+\section{Related Work, Operational Guidance, and Scope Limits}
+\label{sec:related}
+
+\paragraph{Metastable Failures in Distributed Systems.}
+Bronson et al.~\cite{bronson2021metastable} and Huang et al.~\cite{huang2022metastable} established the taxonomy of metastable failures in cloud services, showing how triggers push feedback-coupled systems into self-sustaining degraded states that persist after the trigger clears. Our work specializes this framework to the exact HBM conservation law of LLM prefix caching, replacing qualitative trigger-amplification diagrams with closed-form fold thresholds, exact recovery shedding bounds, Amdahl eviction inequalities, and a constructive global stability proof for static concurrency capping.
+
+\paragraph{LLM Serving and KV-Cache Management.}
+PagedAttention in vLLM~\cite{kwon2023vllm} and RadixAttention in SGLang~\cite{zheng2024sglang} pioneered unified HBM KV-block sharing between active requests and reusable prefixes, creating the exact physical memory coupling modeled here. DistServe~\cite{zhong2024distserve} and Sarathi-Serve~\cite{agrawal2024sarathi} address prefill-decode interference via disaggregation and chunked prefill; our Proposition~\ref{prop:pd} proves that disaggregation alone does not remove the HBM fold catastrophe as long as active requests share HBM with cached prefixes. Mooncake~\cite{qin2025mooncake} introduced KV-cache-centric disaggregated serving with cache-aware routing and overload rejection based on TTFT/TBT SLO heuristics. More recently, a wave of 2026 systems advances eviction, tiering, and admission across heterogeneous workloads: UniCache~\cite{ouyang2026unicache} (SIGMETRICS~'26) unifies prefix-cache eviction across heterogeneous serving workloads, Penelope~\cite{fan2026penelope} preserves shared prefixes and cached suffixes while evicting early private history in agentic SGLang serving, Strata~\cite{xie2026strata} (OSDI~'26) orchestrates hierarchical GPU-HBM, CPU-DRAM, and SSD context caching for long contexts, and PrefixShield~\cite{wang2026prefixshield} meters multi-tenant admission responsibility in vLLM prefix caches. Our theory directly clarifies the stability boundaries of these architectures: Theorem~\ref{thm:amdahl} and Theorem~\ref{thm:paradox} prove that improved eviction (such as UniCache or Penelope) obeys Amdahl fold scaling while leaving the collapsed floor $\lflow$ invariant; Proposition~\ref{prop:tier2} quantifies when hierarchical offloading (such as Strata) shifts or stalls the fold; and Theorem~\ref{thm:control}(4) complements Mooncake's overload rejection and PrefixShield's admission metering by proving that a single static active-request concurrency cap $N^* = \lfloor (M_T - M^*)/L_a \rfloor$ eliminates metastable collapse globally \emph{without} dropping requests for any offered load $\lambda < \lambda_{\mathrm{cap}}$, while preserving $99.94\%$ of theoretical peak throughput.
+
+\paragraph{Concurrent Work on Prefix-Cache Metastability.}
+Four concurrent preprints from November--December 2026 independently investigate metastable prefix-cache collapse and admission control in LLM agent serving. Lu et al.~\cite{lu2026basin} (\emph{Basin}) study prefix-cache metastability in prefill-decode disaggregated serving via a fluid population-cache feedback model and propose adaptive admission budgeting, session priorities, idle decode memory extension, and targeted load shedding. Valse and Jannesari~\cite{valse2026trap} model prefix-cache collapse in a fluid FIFO queue and prove that collapse-recovery cycles follow a linear renewal recursion governed by a Perron root. Huang and Liu~\cite{huang2026bursts} document burst-induced persistent degradation in vLLM and SGLang, demonstrate that CPU offloading only delays collapse, and introduce a resident KV-demand budgeter. Closest to our concurrency-cap analysis, Valse, Samani, and Jannesari~\cite{valse2026thrashing} prove that under FCFS scheduling with LRU eviction the true stability threshold collapses to the all-miss capacity (reporting an empirical $\sim 1.0055\times$ recovery-boundary estimate) and \emph{already prove} under processor-sharing dynamics that a concurrency cap eliminates cache collapse at all arrival rates while establishing queue stability below a closed-form arrival rate without shedding active sessions.
+
+Acknowledging this substantial overlap on processor-sharing concurrency capping in~\cite{valse2026thrashing}, our paper provides five distinct analytical and empirical contributions: (i) exact closed-form fold-catastrophe geometry and differential envelope sensitivities ($\partial \lfold / \partial M_T$, $\partial \ln \lfold / \partial \ln \Cpref$, and Tier-2 offload sensitivity $\partial \lfold^{\mathrm{T2}} / \partial \Bio$ in Corollary~\ref{cor:ps} and Propositions~\ref{prop:sens}--\ref{prop:tier2}, plus workload-consistent two-stage prefill+decode preservation in Proposition~\ref{prop:pd}); (ii) the exact minimum wipe-recovery load-shedding threshold $f^* = 1 - \lflow/\lambda$ (independent of the separatrix $\Mmid$) together with the exact completion-driven global time-optimal feedback law $\lambda_{\mathrm{opt}}(M) = \Lambda(M)H(M)$ (Theorem~\ref{thm:shed}); (iii) Amdahl fold scaling (Theorem~\ref{thm:amdahl}) and the \emph{Eviction Paradox} (Theorem~\ref{thm:paradox}, generalized to non-concave empirical LRU curves in Proposition~\ref{prop:nonconcave}), proving that even offline Belady/MIN eviction leaves $\lflow$ invariant while strictly \emph{widening} the bistable trap window by $1.26\times$--$7.47\times$ on real production traces; (iv) finite-cluster Freidlin-Wentzell birth-death escape scaling with its universal $3/2$ fold-proximity exponent (Section~\ref{sec:stochastic}); and (v) empirical fold calibration across five public Mooncake and Qwen-Bailian production traces spanning $262{,}309$ requests and $20.17\text{M}$ block references beyond agent-only workloads (Section~\ref{sec:traces}).
+
+\paragraph{Operational Sizing Recipe.}
+To deploy Theorem~\ref{thm:control}(4) in production engines such as vLLM or SGLang (e.g., via \texttt{max\_num\_seqs} or explicit HBM prefix-cache reservation): (1) measure the empirical prefix hit curve $H(M)$ on a representative request log via Mattson stack distances~\cite{mattson1970evaluation}; (2) evaluate $\Phi(M) = K/(M_T - M) + c(1 - H(M))$ over $M \in [0, M_T)$ and identify its global minimizer $M^*$; (3) configure the static concurrency cap $N^* = \lfloor (M_T - M^*)/L_a \rfloor$ (equivalently pinning a non-evictable prefix-cache reservation floor $\Mres = M^*$ in the KV block manager). Unlike dynamic load shedding, this static cap requires no real-time hit-rate estimator, introduces zero chattering, and guarantees finite-time self-healing after arbitrary cache wipes or Tier-2 stalls.
+
+\paragraph{Scope Limits.}
+Three practical boundaries merit care. First, our analytical model treats prompt length $L$ and active KV footprint $L_a$ as homogeneous means; heavy-tailed prompt-length mixtures require replacing scalar concurrency caps with a byte-level active-KV cap $P_{\max} = M_T - M^*$, which preserves Theorem~\ref{thm:control}(4) identically because the proof depends only on $L_a A(t) \le M_T - M^*$. Second, under extreme bursty traffic exceeding $\lambda_{\mathrm{cap}}$ indefinitely, concurrency capping bounds HBM collapse at the plateau $\lambda_{\mathrm{cap}}$ but external queue $Q$ will still grow unless paired with standard tail-latency admission timeouts. Third, our empirical calibration replays real production traces through exact Mattson/Belady models and our discrete-event engine; full live GPU and multi-node HBM4 cluster experiments remain valuable future work.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented an exact dynamical and stochastic theory of the Ouroboros bifurcation in prefix-cached LLM serving. By unifying active HBM pinning, waiting backlog, and resident prefix cache into a single consistent three-state coupled model, we reduced interior steady states to the strictly convex scalar curve $\Phi(M) = K/(M_T - M) + c(1 - H(M))$ and resolved four core operational misconceptions. Minimum wipe-recovery shedding depends solely on $\lflow$; better eviction policies follow a tight Amdahl law and paradoxically widen the bistable trap without eliminating collapse; prefix-write blocking exacerbates collapse; and a single static concurrency cap $N^* = \lfloor (M_T - M^*)/L_a \rfloor$ globally eliminates the collapsed attractor with zero shedding and negligible capacity cost. Discrete-event stochastic simulations (for unified PS and two-stage PD) and calibration across five production traces totaling 262,309 requests empirically validate these fold thresholds, recovery controllers, Amdahl brackets, Eviction Paradox window widenings, and birth-death escape-time trends within the tested parameter regimes.
+
+{\small
+\begin{thebibliography}{21}
+\setlength{\itemsep}{2pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{agrawal2024sarathi}
+A.~Agrawal, N.~Kedia, A.~Panwar, J.~Mohan, N.~Kwatra, B.~S. Gulavani, A.~Tumanov, and R.~Ramjee.
+\newblock Taming throughput-latency tradeoff in {LLM} inference with {Sarathi-Serve}.
+\newblock In \emph{18th USENIX Symposium on Operating Systems Design and Implementation (OSDI '24)}, pages 117--134, 2024.
+
+\bibitem{bailian2025traces}
+Alibaba Cloud.
+\newblock Qwen-Bailian anonymous production {KV}-cache inference traces (TraceA To-C, TraceB To-B, Thinking).
+\newblock Public dataset release, 2025.
+
+\bibitem{belady1966study}
+L.~A. Belady.
+\newblock A study of replacement algorithms for a virtual-storage computer.
+\newblock \emph{IBM Systems Journal}, 5(2):78--101, 1966.
+
+\bibitem{bronson2021metastable}
+N.~Bronson, A.~Aghayev, A.~Charapko, and T.~Zhu.
+\newblock Metastable failures in distributed systems.
+\newblock In \emph{Proceedings of the Workshop on Hot Topics in Operating Systems (HotOS '21)}, pages 221--227, 2021.
+
+\bibitem{fan2026penelope}
+J.~Fan, H.~Meng, Y.~Xia, H.~M. Chen, D.~Li, and D.~S. Nikolopoulos.
+\newblock Rethinking {KV} cache eviction for agentic {LLM} serving.
+\newblock \emph{arXiv preprint arXiv:2611.00391}, November 2026.
+
+\bibitem{freidlin2012random}
+M.~I. Freidlin and A.~D. Wentzell.
+\newblock \emph{Random Perturbations of Dynamical Systems}.
+\newblock Springer, 3rd edition, 2012.
+
+\bibitem{harchol2013performance}
+M.~Harchol-Balter.
+\newblock \emph{Performance Modeling and Design of Computer Systems: Queueing Theory in Action}.
+\newblock Cambridge University Press, 2013.
+
+\bibitem{huang2022metastable}
+L.~Huang, M.~Magnusson, A.~B. Muralikrishna, S.~Estyak, R.~Isaacs, A.~Aghayev, T.~Zhu, and A.~Charapko.
+\newblock Metastable failures in the wild: Lessons from real-world incidents.
+\newblock In \emph{16th USENIX Symposium on Operating Systems Design and Implementation (OSDI '22)}, pages 73--90, 2022.
+
+\bibitem{huang2026bursts}
+W.~Huang and J.~Liu.
+\newblock Bursts that outlast themselves: Persistent degradation in prefix-cached agent serving.
+\newblock \emph{arXiv preprint arXiv:2611.13412}, November 2026.
+
+\bibitem{kelly1979reversibility}
+F.~P. Kelly.
+\newblock \emph{Reversibility and Stochastic Networks}.
+\newblock John Wiley \& Sons, 1979.
+
+\bibitem{kwon2023vllm}
+W.~Kwon, Z.~Li, S.~Zhuang, Y.~Sheng, L.~Zheng, C.~H. Yu, J.~E. Gonzalez, H.~Zhang, and I.~Stoica.
+\newblock Efficient memory management for large language model serving with {PagedAttention}.
+\newblock In \emph{Proceedings of the 29th Symposium on Operating Systems Principles (SOSP '23)}, pages 611--626, 2023.
+
+\bibitem{lu2026basin}
+C.~Lu, B.~Zhou, Y.~Lin, and D.~Ustiugov.
+\newblock When cache pressure becomes a trap: Metastability in agent serving.
+\newblock \emph{arXiv preprint arXiv:2611.02543}, November 2026.
+
+\bibitem{mattson1970evaluation}
+R.~L. Mattson, J.~Gecsei, D.~R. Slutz, and I.~L. Traiger.
+\newblock Evaluation techniques for storage hierarchies.
+\newblock \emph{IBM Systems Journal}, 9(2):78--117, 1970.
+
+\bibitem{ouyang2026unicache}
+B.~Ouyang, Y.~Qiao, and J.~Xing.
+\newblock {UniCache}: Unifying prefix cache eviction for heterogeneous {LLM} serving workloads.
+\newblock In \emph{Proceedings of the ACM on Measurement and Analysis of Computing Systems (POMACS / SIGMETRICS '26)}, 2026.
+
+\bibitem{qin2025mooncake}
+R.~Qin, Z.~Li, W.~He, J.~Cui, F.~Ren, M.~Zhang, Y.~Wu, W.~Zheng, and X.~Xu.
+\newblock Mooncake: Trading more storage for less computation -- {A} {KVCache}-centric architecture for serving {LLM} chatbot.
+\newblock In \emph{23rd USENIX Conference on File and Storage Technologies (FAST '25)}, pages 155--170, 2025.
+
+\bibitem{valse2026trap}
+A.~Valse and A.~Jannesari.
+\newblock Inside the trap: A renewal law for prefix-cache collapse in {LLM} agent serving.
+\newblock \emph{arXiv preprint arXiv:2611.08902}, November 2026.
+
+\bibitem{valse2026thrashing}
+A.~Valse, M.~Samani, and A.~Jannesari.
+\newblock Prefix-cache thrashing: Stability limits and admission control in {LLM} agent serving.
+\newblock \emph{arXiv preprint arXiv:2612.29390}, December 2026.
+
+\bibitem{wang2026prefixshield}
+Z.~Wang and R.~Buyya.
+\newblock Preserving admission responsibility in multi-tenant large language model prefix caches.
+\newblock \emph{arXiv preprint arXiv:2608.01657}, August 2026.
+
+\bibitem{xie2026strata}
+Z.~Xie, Z.~Xu, M.~Zhao, Y.~An, V.~S. Mailthody, S.~Mahlke, M.~Garland, and C.~Kozyrakis.
+\newblock {Strata}: Hierarchical context caching for long context language model serving.
+\newblock In \emph{20th USENIX Symposium on Operating Systems Design and Implementation (OSDI '26)}, 2026.
+
+\bibitem{zheng2024sglang}
+L.~Zheng, L.~Yin, Z.~Xie, C.~Sun, J.~Huang, C.~H. Yu, S.~Cao, C.~Kozyrakis, I.~Stoica, J.~E. Gonzalez, C.~Barrett, and Y.~Sheng.
+\newblock {SGLang}: Efficient execution of structured language model programs.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS '24)}, 2024.
+
+\bibitem{zhong2024distserve}
+Y.~Zhong, S.~Liu, J.~Chen, J.~Hu, Y.~Zhu, X.~Liu, X.~Jin, and H.~Zhang.
+\newblock {DistServe}: Disaggregating prefill and decoding for goodput-optimized large language model serving.
+\newblock In \emph{18th USENIX Symposium on Operating Systems Design and Implementation (OSDI '24)}, pages 193--210, 2024.
+
+\end{thebibliography}
+}
+
+\end{document}

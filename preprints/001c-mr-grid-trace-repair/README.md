@@ -3,7 +3,7 @@
 - **Author:** James Kurz (Filecoin Foundation, `james@fil.org`)
 - **Version:** Version 3 (December 2026)
 - **Manuscripts:** [`paper.pdf`](paper.pdf) (28 pp., IEEE Trans. IT full manuscript) | [`paper.tex`](paper.tex) | [`isit2027.pdf`](isit2027.pdf) (6 pp., strict 5+1 ISIT 2027 conference cut, Page 6 strictly References) | [`isit2027.tex`](isit2027.tex)
-- **DOI:** Concept DOI [`10.5281/zenodo.25495472`](https://doi.org/10.5281/zenodo.25495472) (Version 2: `10.5281/zenodo.25504008`; Version 1: `10.5281/zenodo.25495473`; Version 3 prepared in this repository ahead of Zenodo v3 archival)
+- **DOI:** [`10.5281/zenodo.25509271`](https://doi.org/10.5281/zenodo.25509271) (Published Dec 22, 2026, Version 3; Version 2: `10.5281/zenodo.25504008`; Version 1: `10.5281/zenodo.25495473`; Concept DOI: `10.5281/zenodo.25495472`)
 - **Citation:** [`CITATION.bib`](CITATION.bib)
 
 ## Rebuilding Figures and PDFs

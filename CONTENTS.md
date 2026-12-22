@@ -1,30 +1,152 @@
 # Contents
 
-Catalog of preprints in `storage-research`, with links to manuscripts, BibTeX entries, Zenodo DOIs, and verification documentation. See [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md), [`lean/README.md`](lean/README.md), [`lean/formalization.yaml`](lean/formalization.yaml), and [`verifiers/README.md`](verifiers/README.md) for per-claim verification boundaries.
+A catalog of the 14 papers and their companion artifacts. Each entry gives the problem, the core result, how it is checked, and the limits of the claim. The analytic proofs have not been peer reviewed. See [REPRODUCIBILITY.md](REPRODUCIBILITY.md) for the verification status of each paper.
 
-## 001a. An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes
+| Pillar | Papers |
+|---|---|
+| [01: Multi-Region Coding and Repair](#01-multi-region-coding-and-repair) | `001c`, `001a`, `002`, `003`, `001b`, `004` |
+| [02: Durability, Flash, and Hardware Physics](#02-durability-flash-and-hardware-physics) | `005`, `006`, `007`, `008` |
+| [03: AI Serving and Vector Search](#03-ai-serving-and-vector-search) | `009`, `010`, `011`, `012` |
 
-- **Author:** James Kurz (Filecoin Foundation)
-- **Length:** 23 pages
-- **DOI:** [`10.5281/zenodo.25509164`](https://doi.org/10.5281/zenodo.25509164) (Published Dec 22, 2026, Version 3; Version 2: `10.5281/zenodo.25502606`; Version 1: `10.5281/zenodo.25500824`; Concept DOI for all versions: `10.5281/zenodo.25500823`)
-- **Files:** [PDF](preprints/001a-mr-grid-characteristic-gap/paper.pdf) | [LaTeX](preprints/001a-mr-grid-characteristic-gap/paper.tex) | [BibTeX](preprints/001a-mr-grid-characteristic-gap/CITATION.bib) | [Build notes](preprints/001a-mr-grid-characteristic-gap/README.md)
-- **Verification:** [Lean manifest](lean/formalization.yaml) (`MRGrid1ACore.lean`, `MRGridV2Theorems.lean`) | [Verifier index](verifiers/README.md) (`verify_grid_constructions.c` odd-prime checks)
-- **Summary:** Settles the minimum field size $q(m, n, 1, 1, 1) = n^{1+o(1)}$ for every fixed $m \ge 4$ (extending Brakensiek–Dhar–Gopi's $m = 3$ result over growing prime fields) while proving an unbounded polynomial separation from every fixed characteristic as $m$ grows. Over growing primes, a rank-one global parity reduces the cycle constraints to integer $R$-solution-free sets (density due to Shangguan–Ge and Wei–Zhang–Ge), and iterated digit lifting yields $n \le q(m, n, 1, 1, 1) \le n \exp(O_m((\log n)^{(m-2)/(m-1)})) = n^{1+o(1)}$. Over any fixed characteristic $p$, lifting cycle constraints to $(\mathbb{Z}/p^s\mathbb{Z})[\mathbb{F}_p^d]$ via a path/cycle linear-forest degree drop yields $q_p(m, n, 1, 1, 1) = \Omega_{p,m}(n^{1/\log_p \Gamma_{p, K_m}}) = \Omega_{p,m}(n^{\Omega_p(m/\log m)})$ ($K_m = \lfloor(m+3)/2\rfloor$; a degree-4 rational obstruction at $m = 5, 6$ shows this gives a separation rather than the exact exponent), upgraded at $m = 4$ via coupled-support slice rank to $K_4 = 4$ ($\Omega(n^{1.2326\dots})$ in characteristic 2). Appendix A adds characteristic-free $h \ge 2$ lower bounds, including $q(3, n, 1, 1, 2) \ge 2^{-1/3} n^{4/3} + (2/3)n - o(n)$ and $q(5, n, 1, 1, h) = \Omega_h(n^2)$ for $h \ge 3$.
+## 01: Multi-Region Coding and Repair
 
-## 001b. Characteristic-Two Maximally Recoverable Grid Codes over Small Fields
+### `001c`: Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes
 
-- **Author:** James Kurz (Filecoin Foundation)
-- **Length:** 22 pages (full version) + 6 pages (ISIT 2027 version)
-- **DOI:** [`10.5281/zenodo.25509194`](https://doi.org/10.5281/zenodo.25509194) (Published Dec 22, 2026, Version 3; Version 2: `10.5281/zenodo.25501121`; Version 1: `10.5281/zenodo.25495425`; Concept DOI for all versions: `10.5281/zenodo.25495424`)
-- **Files:** [Full PDF](preprints/001b-mr-grid-char2-small-fields/paper.pdf) | [Full LaTeX](preprints/001b-mr-grid-char2-small-fields/paper.tex) | [ISIT PDF](preprints/001b-mr-grid-char2-small-fields/isit2027.pdf) | [ISIT LaTeX](preprints/001b-mr-grid-char2-small-fields/isit2027.tex) | [BibTeX](preprints/001b-mr-grid-char2-small-fields/CITATION.bib) | [Build notes](preprints/001b-mr-grid-char2-small-fields/README.md) | [94-Cell Atlas](verifiers/mr_grid/atlas/MR_GRID_FIELD_ATLAS.md)
-- **Verification:** [Lean manifest](lean/formalization.yaml) (8 modules in `lean/mr_grid_v437/`) | [Verifier index](verifiers/README.md) (C GE witnesses, $t(6) = 16$ enumeration, $\mathrm{GF}(32)$ 7-column DRAT exclusion, C99 atlas codec)
-- **Summary:** While companion paper `001a` achieves $n^{1+o(1)}$ field size for $T_{m \times n}(1, 1, 1)$ over growing primes, production cloud erasure-coding engines run in characteristic 2, where the exponent of $n$ diverges with $m$. Develops explicit characteristic-2 constructions, binary-Frobenius Moore-tower lower bounds, and a 94-cell atlas for $T_{m \times n}(1, 1, h)$ (45 exact minima, 66 over fields of order $\le 256$): exact $T_{3 \times n}(1, 1, 1)/\mathbb{F}_{2^d}$ equivalence to tricolored sum-free (TCSF) sets ($q^{(2)}(3, n, 1, 1, 1) = n^{1/H_2(1/3) + o(1)}$, with $t(4) = 6$, DRAT-certified $t(5) = 7$, exhaustive $t(6) = 16$, and $28 \le t(7) \le 34$, certifying field size 128 for $17 \le n \le 28$); cycle-bisection tensor codes beating $N^{m-1}$ ($N^2, N^3, N^4$ at $m = 4, 6, 8$ and $N^{m - 1 - \lfloor \log_2(m - 1) \rfloor}$ for $m \ge 9$); quaternary $\mathbb{F}_4^\times$ Frobenius-4 encoding cutting the three-row $h$-slope from $1$ to $3/4$; Moore-tower lower bounds ($\Omega_h(n^{h/2+1})$ for even $h$, tight $n^2 \le q \le N^2$ at $h = 2$, and asymptotic $n^{c - o(1)}$ with $c > (h+1)/2$ for odd $h$); and a non-Moore norm-one family $T_{3 \times (\sqrt{q}+1)}(1, 1, 2)/\mathbb{F}_q$ for $q = 16^a$ ($T_{3 \times 17}/\mathrm{GF}(256)$ certified non-extendable over $256^4$ candidates).
+**Flagship.** 28 pp. full version, 6 pp. ISIT 2027 version. [PDF](preprints/001c-mr-grid-trace-repair/paper.pdf) | [LaTeX](preprints/001c-mr-grid-trace-repair/paper.tex) | [ISIT PDF](preprints/001c-mr-grid-trace-repair/isit2027.pdf) | [BibTeX](preprints/001c-mr-grid-trace-repair/CITATION.bib) | v3 DOI: [10.5281/zenodo.25509271](https://doi.org/10.5281/zenodo.25509271) | Concept DOI: [10.5281/zenodo.25495472](https://doi.org/10.5281/zenodo.25495472)
 
-## 001c. Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes
+- **Problem:** Find the minimum number of bits that must cross between sites to repair a lost symbol in a multi-site maximally recoverable (MR) grid code.
+- **Result:** Proves the exact binary-linear optimum for off-conic `[q+2, q-1]` MDS codes on a Baer subline (`q = 2^s`, all `s >= 3`) and for even-`s` Norm-One MR grids. The optimum is $P_1^{\ast}(s) = (2s-1)2^{s-1} + s$ and $\mathrm{Total}^{\ast}(s) = (2s-1)2^{s-1} + 3s$. At `s = 4, 6, 8`, direct-helper traffic into Site 0 is `68 / 370 / 1,944` bits vs. `120 / 756 / 4,080` for full symbols, a cut of `43.3% / 51.1% / 52.4%`. The paper also gives anchor lower bounds for five common Reed-Solomon codes and bounds on `T_{3x12}(0,1,2)/GF(256)`.
+- **Verification:** `52/52` anchor regression checks, SHA-256 checked C11 SIMD codecs, and Lean 4.20.0 `TraceRepair.lean` (39 declarations, 10 theorems, 0 `sorry`).
+- **Scope:** Helpers read their full local shard to compute the projected bits. Savings apply to cross-site wire bandwidth, with no migration of stored shards. Adding delivery back to Site 1 costs `4s` more bits, and stateful intra-site relay aggregation needs only `6s` bits.
 
-- **Author:** James Kurz (Filecoin Foundation)
-- **Length:** 28 pages (full version, Version 3) + 6 pages (ISIT 2027 version, strict 5+1 layout)
-- **DOI:** [`10.5281/zenodo.25509271`](https://doi.org/10.5281/zenodo.25509271) (Published Dec 22, 2026, Version 3; Version 2: `10.5281/zenodo.25504008`; Version 1: `10.5281/zenodo.25495473`; Concept DOI for all versions: `10.5281/zenodo.25495472`)
-- **Files:** [Full PDF](preprints/001c-mr-grid-trace-repair/paper.pdf) | [Full LaTeX](preprints/001c-mr-grid-trace-repair/paper.tex) | [ISIT PDF](preprints/001c-mr-grid-trace-repair/isit2027.pdf) | [ISIT LaTeX](preprints/001c-mr-grid-trace-repair/isit2027.tex) | [BibTeX](preprints/001c-mr-grid-trace-repair/CITATION.bib) | [Build notes](preprints/001c-mr-grid-trace-repair/README.md)
-- **Verification:** [Reproducibility matrix](REPRODUCIBILITY.md) | [Lean manifest](lean/formalization.yaml) (`TraceRepair.lean`, 39 declarations) | [Verifier index](verifiers/README.md) (`verify_infinite_normone.py`, `verify_anchor_and_mrlrc.py`, plus companion SIMD/RS artifacts `bench_normone_68b.c`, `bench_trace_repair_simd.c`, `verify_lb_theorem.py`)
-- **Summary:** Determines the exact minimum $\mathbb{F}_2$-linear trace-repair bandwidth across an infinite family of off-conic $[q+2, q-1]$ non-GRS MDS codes on a Baer subline ($q = 2^s$, all $s \ge 3$) and every even-$s$ Norm-One Maximally Recoverable 2D grid code $T_{3\times(2^s+1)}(1,1,2)/\mathbb{F}_{2^{2s}}$ (whose $q=16^a$ MR family was introduced and proved in companion `001b`) in the per-shard direct-helper model. Proves (computer-free) exact single-target and untouched optima $P_1^*(s) = (2s-1)2^{s-1}+s$ and $B_{\mathrm{unt}}^*(s) = (2s-1)2^{s-1}-s$, attained simultaneously by an explicit trace-adjoint map $\Gamma(u^2+u+\varepsilon\sqrt{\delta}) = u^2+\varepsilon\theta$; closes the 1-bit Grassmann slack for all $s \ge 3$ via $Q^+(3,q)$ two-regulus rigidity; and verifies (computer-assisted, $s \in \{3,4,5,6\}$) that our bivariate mixed-alphabet support-enumerator Delsarte LP (row-space $A_{i,j}$, complementary null-space $C_{i,j}$ of distance $\ge 4$, ordered-support integrality, and binary Griesmer bounds) leaves $B_{\mathrm{unt}}^*(s)-1$ feasible. Proves an exact even-$s$ MR parity dichotomy for subfield multipliers ($0/3{,}782$ unrestricted pairs at $s=3$), removes any two-stage restriction to establish the exact per-shard 4-cycle optimum $\mathrm{Total}^*(s) = (2s-1)2^{s-1}+3s$ (`60/68`b at $s=4$, `358/370`b at $s=6$, `1,928/1,944`b at $s=8$, vs. exact Site-0 full-symbol $2s(2^s-1) = 120/756/4{,}080$b) alongside $6s$ (`24/36/48`b) under rack-aware site aggregation, and via a Möbius pullback proves exact $\mathbb{F}_q$-linear optimality at $s\cdot 2^s$ bits (strict bit-level separation $2^{s-1}-s$ bits) plus conditional on-conic GRS repair. Also establishes closed-form $(q,\ell,z)$ anchor lower bounds (`35/42/56/147/315`b on shortened RS codes, passing `52/52` regression checks) and Baer-subline coset bounds (`79`b universal, computer-assisted `82/84`b via exhaustive $\mathrm{Aut}(Z)$-orbit elimination of `418,652` and `8,679,535` candidates) paired with uniform `110/110/110`b all-site witnesses (`66/66` pairs per site and `3 x 248 = 744` binary basis codewords verified) on $T_{3\times 12}(0,1,2)/\mathrm{GF}(256)$. Companion C11 SIMD codecs (`bench_normone_68b.c`, `bench_trace_repair_simd.c`) and wide-stripe ISA-L Cauchy `RS(20,16)` sweeps (`85.00`b avg, `-33.6%`) remain tested in `verifiers/trace_repair/` for a separate companion systems manuscript.
+### `001a`: An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes
+
+**Flagship.** 23 pp. [PDF](preprints/001a-mr-grid-characteristic-gap/paper.pdf) | [LaTeX](preprints/001a-mr-grid-characteristic-gap/paper.tex) | [BibTeX](preprints/001a-mr-grid-characteristic-gap/CITATION.bib) | v3 DOI: [10.5281/zenodo.25509164](https://doi.org/10.5281/zenodo.25509164) | Concept DOI: [10.5281/zenodo.25500823](https://doi.org/10.5281/zenodo.25500823)
+
+- **Problem:** Determine how large a field an MR grid code needs, and whether the answer depends on the field's characteristic.
+- **Result:** Proves $q(m,n,1,1,1) = n^{1+o(1)}$ for every fixed `m >= 4` over growing prime fields, extending the `m = 3` result of Brakensiek, Dhar, and Gopi. Over every fixed characteristic `p`, the requirement is $\Omega_{p,m}(n^{\Omega_p(m/\log m)})$, so the polynomial gap grows without bound in `m`. At `m = 4` in characteristic 2 the lower bound is $\Omega(n^{1.2326...})$. Characteristic-free lower bounds for `h >= 2` are also given.
+- **Verification:** Odd-prime Gaussian elimination witnesses in `verify_grid_constructions.c`, plus pure-kernel Lean 4.37.1 in `MRGrid1ACore.lean` and `MRGridV2Theorems.lean`.
+- **Scope:** The main field-size theorems are asymptotic in `n` and rest on analytic proofs. The C program checks finite witnesses only.
+
+### `002`: Seek-Optimal Byte-Field MSR and Mosaic Codes
+
+Preprint ready. [Folder](preprints/002-seek-optimal-msr-mosaic-codes/)
+
+- **Problem:** Minimum-storage regenerating (MSR) codes save repair bandwidth but scatter helper reads across many small runs.
+- **Result:** Four infinite-family theorems: a universal minimax lower bound, `g = 2` serpentine exactness for all `r >= 2`, an unconditional `1.5x` ternary Gray obstruction for all `g >= 1`, and an Euler-tour construction for `r >= 2g`. Six frozen `GF(256)` near-MSR Mosaic codes run `1.29x` to `1.55x` faster than LESS (FAST '26).
+- **Verification:** A 10/10 exact small-`r` Clay atlas (`R(3,3)=4`, `R(3,4)=7`, `R(3,5)=17`), `11/11` Euler-tour layouts checked up to `161,051` words, and `4,982` lines (`222` theorems) of pure-kernel Lean 4, including `ZeroSkipObstruction.lean` and `MosaicParametricConverse.lean`.
+- **Scope:** Codec speeds were measured on Zen 5 AVX-512 GFNI and Apple M4 Pro NEON. Local storage repair speedups (`1.36x` to `2.45x`) come from dual-KIOXIA Gen5 NVMe `O_DIRECT` measurements; 100-GbE serialization figures in Table 10 are analytical illustrations.
+
+### `003`: Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts
+
+Preprint ready, 14 pp. [Folder](preprints/003-zero-migration-trace-repair-systems/)
+
+- **Problem:** Measure how bandwidth, local I/O, and seeks trade against each other in multi-site repair.
+- **Result:** On a normalized single-link RAM-backed HTTP/1.1 transfer microbenchmark over a `104.6 ms` RTT WAN link (64 MiB shard baseline), Norm-One 60b Phase-1 1-GET transfer finishes in `261.3 ms` (68b completed four-cycle), vs. `921.8 ms` for 64-GET lexicographic Clay at `c=8` (`8` RTT batches; `6,734 ms` at `c=1`). A balanced Clay ordering cuts worst-case scatter from 64 to 17 runs and brings Clay WAN transfer latency down to `318.4 ms` at `c=8`.
+- **Artifacts:** `libtrace_repair`, a zero-dependency MIT C11 library for AVX-512 GFNI and ARM64 NEON, running at `23.2` to `88.5 GB/s`.
+- **Scope:** Results are reported for 1 and 8 CPU threads, HTTP concurrency `c=1` and `c=8`, and NVMe queue depths where the layouts converge (`QD=16..32` with `io_uring`). Trace-repair helpers read their full local shard. HDD times (`515 ms` to `186 ms`) are modeled (`2.77x`).
+
+### `001b`: Characteristic-Two Maximally Recoverable Grid Codes over Small Fields
+
+22 pp. full version, 6 pp. ISIT 2027 version. [PDF](preprints/001b-mr-grid-char2-small-fields/paper.pdf) | [LaTeX](preprints/001b-mr-grid-char2-small-fields/paper.tex) | [ISIT PDF](preprints/001b-mr-grid-char2-small-fields/isit2027.pdf) | [BibTeX](preprints/001b-mr-grid-char2-small-fields/CITATION.bib) | [94-Cell Atlas](verifiers/mr_grid/atlas/MR_GRID_FIELD_ATLAS.md) | v3 DOI: [10.5281/zenodo.25509194](https://doi.org/10.5281/zenodo.25509194) | Concept DOI: [10.5281/zenodo.25495424](https://doi.org/10.5281/zenodo.25495424)
+
+- **Problem:** Find which MR grids exist over the small characteristic-2 fields that storage systems use.
+- **Result:** Proves an exact equivalence between `T_{3xn}(1,1,1)/F_{2^d}` and tricolored sum-free sets, with `t(4)=6`, `t(5)=7`, `t(6)=16`, and `28 <= t(7) <= 34` (improved to `<= 33` in follow-up bounds). Also gives quaternary `3h/4` codes, Moore-tower lower bounds, and the `q = 16^a` Norm-One grid family.
+- **Verification:** DRAT proofs for `t(5)=7` and the `GF(32)` 7-column `h=2` exclusion, exhaustive search for `t(6)=16`, a non-extendability check over `256^4` candidates, a C99 `GF(256)` codec (30/30 presets, 3,145 checks), and 8 Lean 4.37.1 modules.
+- **Scope:** The field-size atlas covers 94 cells, of which 45 are exact minima and 66 use fields of order `<= 256`. The other cells are not claimed as minima.
+
+### `004`: Nine Reversals and Two-Width Optimality on Skewed Failure Domains
+
+Preprint ready, 17 pp. [Folder](preprints/004-two-width-erasure-coding/)
+
+- **Problem:** Choose erasure-code widths when racks or zones have uneven capacity.
+- **Result:** Derives exact permutohedron capacity laws and proves 9 strict ranking reversals between `(10,6)` and `(14,10)`. Across 39 anonymized storage cluster topologies, pairing two widths recovers up to `+16.00%` usable capacity over the restricted `{(10,6), (14,10)}` pair (`+0.53%` over the full unconstrained menu) without new hardware.
+- **Verification:** `858` exact-rational primal-dual LP certificates and `85` Bernstein certificates.
+- **Scope:** Results concern usable capacity under placement constraints. Gains depend on how skewed the topology is.
+
+## 02: Durability, Flash, and Hardware Physics
+
+### `005`: The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids
+
+**Flagship.** Preprint ready, 25 pp. [Folder](preprints/005-durability-certification-ceiling/)
+
+- **Problem:** Establish how much durability can be certified from observed drive failures, and how much comes from modeling assumptions.
+- **Result:** Direct observation certifies at most `4.24` nines at 95% confidence across `267.4M` Backblaze drive-days (`52,302` nominal `RS(14,10)` stripe-years). In the Backblaze HDD dataset and the Alibaba Cloud FAST '21 SSD dataset (`965,495` drives, `28,585` racks, `18,387` failures), measured local-domain pair correlations fall outside standard `gamma > 6` mixing classes. Monotone extrapolation overstates five-failure tail durability by `1.53` to `1.80` nines on a virtual `RS(14,10)` model.
+- **Verification:** `52/52` exact rational Sturm dual bounds. The paper also proves that small-field `GF(256)` product-parity MR grids match ideal MR durability with zero worst-alignment gap on `h=1` grids.
+- **Scope:** This is an analysis of virtual `RS(14,10)` placement on two public longitudinal datasets. The durability of any production service depends on its own placement and rebuild architecture.
+
+### `006`: Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes
+
+Preprint ready. [Folder](preprints/006-hamr-byte-field-pmds/)
+
+- **Problem:** Protect data on high-areal-density HAMR drives as the uncorrectable bit error rate (UBER) rises.
+- **Result:** `PMDS(16,14,4,2)` over `GF(256)` holds `13.71` nines through `UBER = 10^-9` at `1.25%` parity overhead, a `+8.12`-nine gain over `1 MiB` chunk RS (`5.58` nines). The C11 NEON codec runs at `45.6` to `57.7 GB/s`.
+- **Verification:** `1,750/1,750` SHA-256 bit-exact checks, `70,403` exhaustive finite-field rank checks, and `398` lines of Lean 4 in `CloudFormatPMDS.lean`.
+- **Scope:** Deployment depends on cross-track stripe-group placement (`2.29 MB/rev` OEM track geometry), end-of-life SNR drift, and scrub budget relative to a `550 TB/yr` workload specification.
+
+### `007`: Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage
+
+Preprint ready, 19 pp. [Folder](preprints/007-flash-write-amplification-limits/)
+
+- **Problem:** Determine how far data placement streams can reduce flash write amplification (WA).
+- **Result:** A Barlow-Hunter-Proschan converse shows that causal garbage collection without hints stays at $1 + m^{\ast}(\rho)$ for any number of open NVMe FDP streams. With lifetime information, the critical active physical-RU count is $S_c(\rho) = e^{h_{1/2}(T)} / (2\rho L)$. At `7%` over-provisioning with exponential lifetimes, `S_c = 28.57`, and 8 active physical RUs cannot beat `1.2294x` WA even with an oracle.
+- **Verification:** `1,049` automated checks, plus matched controls that isolate a `4.0x` to `4.6x` excess WA jump from correlated group deaths across `1.26M` LLM KV-cache reuse spans.
+- **Scope:** The `28.57` and `1.2294x` figures apply to exponential lifetimes at `7%` over-provisioning. Other lifetime distributions give other values.
+
+### `008`: Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds
+
+Preprint ready, 14 pp. [Folder](preprints/008-proved-nines-dst/)
+
+- **Problem:** Connect a durability figure to a repair protocol whose safety has been checked.
+- **Result:** Machine-checks `38` Lean 4 repair reachability theorems across `[12,9]`, `[14,10]`, and `[20,16]` state machines with zero unproved axioms. Certified correlated bounds show that diverse placement plus faster repair adds `+3.41` to `+4.76` nines without extra parity drives.
+- **Verification:** Deterministic simulation over `10,000` crash, RPC, and bit-rot histories (`800,000` steps) with zero violations, `20/20` seeded durability mutants caught, and 100-digit directed Darboux-Mills bounds.
+- **Scope:** The Lean theorems cover the modeled state machines. Simulation samples histories, so zero violations is evidence and not a proof about a deployed system.
+
+## 03: AI Serving and Vector Search
+
+### `009`: Certified 4-Bit Sparse Attention and Billion-Scale Vector Screening
+
+Preprint ready, 18 pp. [Folder](preprints/009-certified-gpu-attention-and-bigann/)
+
+- **Problem:** Serve million-token contexts and search a billion vectors on one 80 GB GPU while keeping exact results.
+- **Result:** Zero-PCA full-128d screening at `70.0 B/item` avoids PCA degradation on continuous 1M contexts and serves `B = 4 x 1M` concurrent `Qwen2.5-7B-1M` contexts on one H100, where dense `B = 2` runs out of memory. All `1,000,000,000 x 128d` `BIGANN-1B` vectors fit in `70.22 GB`, returning `10,000/10,000` exact nearest neighbors at `359.5 QPS` (W4A8, `99.9998%` host pruning).
+- **Verification:** `1,011` lines (`42` public / `54` total theorems) of pure-kernel Lean 4 for the algebraic screening bounds, plus empirical FP32 CUDA exactness verified on all `10,000/10,000` `BIGANN-1B` queries.
+- **Scope:** Capacity and throughput were measured on a single 80 GB H100. The paper also reports a negative result: a Hopper SM90a WGMMA kernel bounded by its L2 epilogue.
+
+### `010`: History-Independent Vector Indexes and Verifiable Deletion at 1M Scale
+
+Preprint ready, 18 pp. [Folder](preprints/010-history-independent-vector-indexes/)
+
+- **Problem:** Show that a deleted vector leaves no trace in the canonical serialized state of an index.
+- **Result:** Proves strong history independence of the canonical serialized/Merkle state for keyed layered-rank nested-net indexes, along with opaque-handle separations. The 256-bit Merkle root is bit-exact for any insert/delete order, from `20K` to `1,000,000` vectors.
+- **Verification:** Measured on Zen 5 AVX-512 VNNI: `0.50 ms` incremental root updates, `2.04 KB` standalone deletion proofs, and `99.963%` exact branch pruning.
+- **Scope:** Queries are `1.41x` to `2.71x` slower than unconstrained single-thread HNSW at matched Recall@10. The design targets verifiable deletion and deterministic content identity.
+
+### `011`: The Ouroboros Bifurcation in Disaggregated LLM Prefix-Cache Serving
+
+Preprint ready, 18 pp. [Folder](preprints/011-ouroboros-prefix-cache-bifurcation/)
+
+- **Problem:** Explain why LLM serving throughput can collapse when active requests evict cached prompt prefixes.
+- **Result:** Reduces the coupled queue and KV-cache dynamics to one convex curve, $1/\lambda = K/(M_T - M) + c(1 - H(M))$, and locates the exact fold. Moving from LRU toward LFU or Belady raises peak throughput while widening the bistable collapse window `1.26x` to `7.47x`. A static cap $N^{\ast} = \lfloor (M_T - M^{\ast})/L_a \rfloor$ removes the collapse state in the model.
+- **Verification:** `262,309` Mooncake and Qwen requests, `0/48` simulated collapses with the cap, `0%` of requests shed, `0.060%` analytical peak capacity cost, and `815` lines of Lean 4 in `OuroborosBifurcation.lean`.
+- **Scope:** The cap is static and derived for the paper's scalar model. Live multi-node GPU cluster measurements, heterogeneous tenants, and KV-cache offloading remain open.
+
+### `012`: Exact Key+Value Softmax Certificates for Sub-FP8 HBM Attention Paging
+
+Preprint ready, 17 pp. [Folder](preprints/012-softmax-certificates-subfp8-paging/)
+
+- **Problem:** Shrink the attention footprint in GPU memory below FP8 while keeping a deterministic error bound.
+- **Result:** Exact Charnes-Cooper and Karnik-Mendel bounds over joint key boxes and value balls cut the HBM attention footprint to `52.6%` to `57.2%` of FP8-KV at 16K context, with an error bound at every step.
+- **Verification:** `0/3,426` violations on a real 28-layer `Qwen2.5-7B` A100 run, with a partition-free exact argmax check in `0.018 ms`.
+- **Scope:** Footprint and timing figures apply to the tested model, context length, and GPU.
+
+## Companion Artifacts
+
+| Path | Contents |
+|---|---|
+| [`docs/`](docs/) | Interactive guide for GitHub Pages |
+| [`assets/`](assets/) | Header image, animated previews, diagrams (`nines_ruler.svg`, `flash_lanes.svg`), and a printable [field card](assets/storage_research_field_card.pdf) |
+| [`notebooks/`](notebooks/) | Colab and Jupyter notebooks on trace-repair bandwidth, durability moment bounds, NVMe FDP stream limits, and Ouroboros concurrency capping |
+| [`lean/`](lean/) | The `storage-lean4` workspace: `mr_grid_v437/`, `trace_repair_v420/`, staged modules, and `formalization.yaml` |
+| [`verifiers/`](verifiers/) | `verify_all.sh`, live suites for `001a`, `001b`, and `001c`, and staged folders for `002` through `012` |
+| [`OPEN_PROBLEMS.md`](OPEN_PROBLEMS.md) | Nine open problems from the papers |

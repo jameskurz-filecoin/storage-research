@@ -1,0 +1,1010 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.62in,top=0.60in,bottom=0.60in]{geometry}
+\usepackage{amsmath,amsthm,mathtools}
+\usepackage{newtxtext,newtxmath}
+\usepackage{booktabs,array,multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage[compact]{titlesec}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=teal!60!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\linespread{0.94}
+\setlist{topsep=2pt,itemsep=0.5pt,parsep=0pt}
+\captionsetup{font=small,skip=3pt}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{0.92}
+\titlespacing*{\section}{0pt}{8pt plus 2pt minus 2pt}{4pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{6pt plus 1.5pt minus 1pt}{3pt plus 1pt}
+\titlespacing*{\paragraph}{0pt}{4pt plus 1pt minus 1pt}{0.6em}
+\makeatletter
+\g@addto@macro\normalsize{%
+  \setlength\abovedisplayskip{4pt plus 1pt minus 1pt}%
+  \setlength\belowdisplayskip{4pt plus 1pt minus 1pt}%
+  \setlength\abovedisplayshortskip{2pt plus 1pt minus 1pt}%
+  \setlength\belowdisplayshortskip{3pt plus 1pt minus 1pt}%
+}
+\makeatother
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Ploss}{P_{\mathrm{loss}}}
+\newcommand{\Umix}{U_{\mathrm{mix}}}
+\newcommand{\Head}{\mathrm{Head}}
+\newcommand{\Tail}{\mathrm{Tail}}
+\newcommand{\Rmax}{R_{\max}}
+\newcommand{\pos}[1]{\left(#1\right)_{+}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Q}{\mathbb{Q}}
+
+\title{\textbf{Nine Reversals and Two-Width Optimality:\\
+Exact Permutohedron Capacity Laws for Erasure Coding\\
+on Skewed Failure Domains}}
+
+\author{James Kurz\\
+\normalsize Filecoin Foundation\\
+\normalsize\texttt{james@fil.org}}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Erasure-coded distributed storage systems trade storage overhead against fault tolerance by choosing stripe width $n$ and data count $k$ across $M$ failure domains with ordered capacities $w_1 \ge \dots \ge w_M > 0$ and independent failure probability $p \in (0,1)$. On balanced clusters, wider equal-parity codes $(n_2, n_2-r)$ dominate narrower codes $(n_1, n_1-r)$ at every target loss probability $\varepsilon$ where both are feasible. On skewed fleets, capacity allocation reduces to a submodular permutohedron base-polytope LP whose optimal width reverses repeatedly as $\varepsilon$ varies. We establish exact combinatorial and optimization laws for multi-chunk SLA-constrained placement and strict single-chunk placement. First, we prove that the maximum number of strict optimality reversals $\Rmax$ between two equal-parity widths is bounded independently of $M$ by $2p_{\le r}(n_1) - 1$. We prove an exact dichotomy for $r=1$ ($\Rmax = 1$ iff $\Ploss(1^{n_1};p) < p$), a complete classification for $r=2$ ($\Rmax \le 3$ for all $p$, attaining $3$ for small $p$ for all $3 \le n_1 < n_2$ except $(3,4)$ and $(5,6)$, where $\Rmax \le 1$), and exact ceilings $\Rmax = 5$ for $(9,6)$ vs.\ $(13,10)$ and $\Rmax = 9$ for $(10,6)$ vs.\ $(14,10)$ on $0 < p \le 0.01$, matching $2p(r)-1$. Second, under strict placement we derive the Schur-concave capacity law, exact Lorenz-curve switching boundary, and asymmetric minimax regret bounds. Third, for mixed-width portfolios we prove two-adjacent-width optimality for concave $k(n)$, sharp strictly convex support via dual uniqueness certificates, and the exact two-code mixing gain ceiling $2 - (k_1/n_1)/(k_2/n_2)$ ($+16\%$ for $\{(10,6),(14,10)\}$), validated by 858 exact-rational primal-dual LP certificates, production multi-region storage fleets, and synthetic heavy-tailed cloud/ASN scenarios.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+Distributed storage systems protect data against correlated rack, availability-zone, autonomous-system (ASN), or provider failures by encoding objects into stripes of width $n$ with $k$ data chunks and $r = n - k$ parity chunks using maximum distance separable (MDS) codes~\cite{huang2012erasure,rashmi2014hitchhiker,cidon2013copysets}. On a homogeneous cluster where all $M \ge n_2$ failure domains have equal capacity, comparing two equal-parity MDS configurations $(n_1, k_1)$ and $(n_2, k_2)$ with $n_1 < n_2$ and $n_1 - k_1 = n_2 - k_2 = r$ is elementary: the wider code has strictly higher storage efficiency $k_2/n_2 > k_1/n_1$ and therefore delivers strictly more logical capacity at every feasible reliability target $\varepsilon$ where both configurations survive.
+
+Real-world storage fleets rarely resemble uniform vectors. Federated multi-cloud deployments, multi-region object stores, and organically grown enterprise storage clusters exhibit strong heavy-tailed capacity skew: a handful of large regions, availability zones, or storage clusters hold 40\%--75\% of total raw capacity, while dozens of smaller domains form a long tail. For example, a real 39-cluster heterogeneous multi-region storage topology ($740.03\text{ PiB}$ raw capacity, grouped by shared operator and \texttt{/24} network prefix) has an inverse Herfindahl-Hirschman index ($\mathrm{iHHI}$) of only $8.98$, with the top five clusters controlling $58.6\%$ of total capacity; synthetic heavy-tailed multi-cloud/ASN scenarios (Zipf-like top-4 $69.5\%$ and top-5 $61.0\%$ head profiles with power-law tails) exhibit comparable concentration ($\mathrm{iHHI} = 6.17$ and $10.71$, respectively). Under severe skew, placing one chunk per domain strands capacity on oversized domains, whereas placing multiple chunks of the same stripe on large domains increases stripe failure probability $\Ploss(\mu; p)$ under independent domain outages.
+
+This tension raises three foundational combinatorial-optimization questions:
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+\item \textbf{Multi-reversal complexity:} Fix two equal-parity stripe configurations $(n_1, n_1-r)$ and $(n_2, n_2-r)$ and domain failure probability $p$. As the target stripe-loss probability $\varepsilon$ sweeps continuously from $1$ down to $0$, how many times can the optimal choice between Narrow $(n_1, k_1)$ and Wide $(n_2, k_2)$ strictly reverse? Does the maximum number of reversals $\Rmax$ grow without bound as the number of failure domains $M \to \infty$ via multi-scale capacity vectors, or is it bounded independently of $M$?
+\item \textbf{Strict-placement geometry and regret:} Under strict domain anti-affinity (at most one chunk per domain per stripe), what is the exact closed-form logical capacity $U_1(w; n, k)$ as a function of the capacity vector $w$, what exact condition on the Lorenz curve of $w$ determines whether Narrow beats Wide, and what is the worst-case capacity regret of committing to a fixed Wide code versus a fixed Narrow code?
+\item \textbf{Mixed-width portfolios:} When an operator may allocate multiple stripe widths simultaneously across the same skewed fleet $w$, how many distinct widths are ever needed in an optimal portfolio, when do two widths fail to suffice, and what is the exact maximum capacity gain of mixing two widths over picking the best single width?
+\end{enumerate}
+
+\subsection{Summary of Main Results}
+
+We resolve all three questions with exact theorems, constructive witnesses, and exact-rational primal-dual linear-programming certificates. Table~\ref{tab:summary} summarizes the main quantitative results.
+
+\begin{table}[t]
+\centering
+\caption{Summary of exact combinatorial and optimization laws established in this paper. Here $p(r)$ denotes the integer partition function and $p_{\le r}(n_1)$ counts partitions of $n_1$ into parts at most $r$.}
+\label{tab:summary}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Question} & \textbf{Exact Answer} & \textbf{Scope / Condition} \\
+\midrule
+Universal reversal bound & $R \le 2p_{\le r}(n_1) - 1$ (indep.\ of $M$) & All $M, w, p \in (0,1)$, equal parity $r$ \\
+Exact reversals, $r = 1$ & $\Rmax = 1$ iff $\Ploss(1^{n_1}; p) < p$; else $0$ & All $2 \le n_1 < n_2$, all $p \in (0,1)$ \\
+Exact reversals, $r = 2$ & $\Rmax \le 1$ for $(3,4),(5,6)$; $\Rmax = 3$ else & Upper bound all $p$; attainment small $p$ \\
+Exact reversals, $r = 3$ & $\Rmax = 5$ for $(9,6)$ vs.\ $(13,10)$ & Certified for $0 < p \le 0.01$ \\
+Exact reversals, $r = 4$ & $\Rmax = 9$ for $(10,6)$ vs.\ $(14,10)$ & Certified for $0 < p \le 0.01$ \\
+Strict-placement capacity & $U_1(w;n,k) = k \min_{0 \le s < n} T_s/(n-s)$ & Schur-concave; integer opt.\ $k\lfloor x^*\rfloor$ \\
+Fixed-Wide regret & $+\infty$ unrestr.; $\frac{(n_2-s)k_1}{(n_1-s)k_2}$ at binding $s$ & Reverse regret $\le \frac{k_2 n_1}{k_1 n_2}$ \\
+Equal-parity mix ceiling & $\Umix(w) \le T_r = \sum_{i>r} w_i$ & Any equal-parity menu, strict placement \\
+Portfolio support sparsity & $\le 2$ adjacent widths (concave $k(n)$) & Arbitrary menu: sharp convex chain \\
+Max two-width mix gain & $\sup_w \Umix/\max(U_1,U_2) = 2 - \frac{k_1/n_1}{k_2/n_2}$ & Exact $+16\%$ ($29/25$) for $(10,6)+(14,10)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{1. Permutohedron Capacity and $M$-Independent Reversal Bounds.}
+Identifying achievable stripe loads with a Minkowski sum of scaled permutohedra yields an exact submodular base-polytope LP (Theorem~\ref{thm:capacity}):
+\begin{equation}\label{eq:intro-cap}
+x^*(F; w) \;=\; \max_{c \in \Delta(F)} \min_{\substack{0 \le s < M \\ G_c(s) < n}} \frac{T_s}{n - G_c(s)},
+\qquad T_s := \sum_{i=s+1}^{M} w_i,
+\qquad G_c(s) := \sum_{\mu \in F} c_\mu \Lambda_\mu(s),
+\end{equation}
+where $\Lambda_\mu(s)$ sums the $s$ largest parts of $\mu \vdash n$. Paired with a coupling-based Truncation Lemma (Lemma~\ref{lem:truncation}), this gives the $M$-independent upper bound $R \le 2 p_{\le r}(n_1) - 1$ (Theorem~\ref{thm:universal-bound}).
+
+\paragraph{2. Exact Reversal Ceilings for $r \in \{1, 2, 3, 4\}$.}
+We prove an exact dichotomy for $r = 1$ (Proposition~\ref{prop:r1}: $\Rmax = 1$ iff $\Ploss(1^{n_1}; p) < p$, else $0$), a complete classification for $r = 2$ (Theorem~\ref{thm:r2}: $\Rmax \le 3$ for all $p$, attaining $\Rmax = 3$ for sufficiently small $p$ for all $3 \le n_1 < n_2$ except exactly $(3,4)$ and $(5,6)$, where $\Rmax \le 1$), and exact ceilings $\Rmax = 5$ for $(9,6)$ vs.\ $(13,10)$ (Theorem~\ref{thm:r3}) and $\Rmax = 9$ for $(10,6)$ vs.\ $(14,10)$ (Theorem~\ref{thm:r4}) throughout $0 < p \le 0.01$, certified via exact rational Bernstein polynomial bases (28/28 and 57/57 adjacent polynomial pairs). The witness $w = (100, 22, 19, 10^{12})$ attains all 10 alternating phases ($\mathrm{W} \to \mathrm{N} \to \dots \to \mathrm{N}$) at both $p = 10^{-3}$ and $p = 10^{-2}$. The four ceilings $1, 3, 5, 9$ match $2p(r) - 1$, which we explain via head partitions and state as an open conjecture for $r \ge 5$ (Conjecture~\ref{conj:2pr}).
+
+\paragraph{3. Strict Placement, Regret, and Mixed-Width Portfolios.}
+Under strict single-chunk placement, Theorem~\ref{thm:strict-cap} yields the Schur-concave law $U_1(w;n,k) = k \min_{0 \le s < n} T_s/(n-s)$, Theorem~\ref{thm:switching} gives the exact Lorenz-curve switching boundary around $s = r$, and Theorem~\ref{thm:regret} proves asymmetric regret: fixed Wide suffers unbounded loss (or exact ratio $(n_2-s)k_1/((n_1-s)k_2)$ at binding index $s \in (r, n_1)$), whereas fixed Narrow loses at most $(k_2/n_2)/(k_1/n_1) - 1$ ($19.05\%$ for $(10,6)$ vs.\ $(14,10)$). For mixed-width portfolios, Corollary~\ref{cor:Tr-ceiling} proves the universal equal-parity ceiling $\Umix(w) \le T_r$; Theorem~\ref{thm:two-width} proves at most two adjacent widths are needed when $k(n)$ is concave (via strict descent of $\Psi(X) = \sum_a X_a n_a^2$); Theorem~\ref{thm:convex-support} characterizes strictly convex support for arbitrary menus with positive dual uniqueness certificates; and Theorem~\ref{thm:mix-gain} proves the exact two-width mixing gain ceiling $2 - (k_1/n_1)/(k_2/n_2)$ ($29/25 = +16.00\%$ for the two-code menu $\{(10,6), (14,10)\}$, attained on $w = (19^{10}, 15^4)$).
+
+\paragraph{4. Exact-Rational Certification and Fleet Evaluation.}
+Across 858 exact-rational primal-dual LP certificates, two production heterogeneous multi-region storage topologies (39 merged network clusters and 74 independent operator zones, $740.03\text{ PiB}$), and two synthetic heavy-tailed multi-cloud/ASN scenarios (top-4 $69.5\%$ and top-5 $61.0\%$ profiles with power-law tails), we find five strict multi-chunk reversals on the production 39-cluster topology, universal $T_4$-ceiling attainment under equal-parity two-width mixing (up to $+13.32\%$ over fixed $(14,10)$), and live 3-width and 4-width strictly convex SLA portfolios gaining $+4.65\%$ to $+6.51\%$ over the best single width.
+
+\section{Model and Permutohedron Capacity Foundations}\label{sec:model}
+
+\subsection{Failure-Domain Model and Capacity Normalization}
+
+Consider a distributed storage cluster consisting of $M \ge 1$ independent failure domains with positive capacities ordered monotonically:
+\[
+w = (w_1, w_2, \dots, w_M), \qquad w_1 \ge w_2 \ge \dots \ge w_M > 0, \qquad W := \sum_{i=1}^{M} w_i.
+\]
+For every integer $s \in \{0, 1, \dots, M\}$, define the \emph{tail capacity} outside the $s$ largest domains:
+\[
+T_s := \sum_{i=s+1}^{M} w_i, \qquad \text{with } T_0 = W \text{ and } T_M = 0.
+\]
+Each failure domain fails independently with probability $p \in (0,1)$ during a repair window. Let $X_1, \dots, X_M \stackrel{\text{i.i.d.}}{\sim} \mathrm{Bernoulli}(p)$ indicate domain failures.
+
+An $(n, k)$ MDS erasure code stores $k$ logical data chunks and $r = n - k$ parity chunks across $n$ total chunks ($1 \le k < n$, $r \ge 1$). A \emph{placement pattern} is a non-increasing integer partition $\mu = (\mu_1, \dots, \mu_\ell) \vdash n$ with length $\ell(\mu) \le M$, indicating that a stripe places $\mu_j$ chunks on its $j$-th assigned domain (and $0$ chunks on the remaining $M - \ell(\mu)$ domains). We pad $\mu$ with trailing zeros to length $M$ whenever convenient. Because any permutation of domains may be used for different stripes, all permutations of $\mu$ share the same stripe-loss probability:
+\begin{equation}\label{eq:ploss}
+\Ploss(\mu; p) \;:=\; \Pr\!\left(\sum_{j=1}^{\ell(\mu)} \mu_j X_j > r\right)
+\;=\; \sum_{j > r} [z^j] \prod_{a \in \mu} \bigl((1-p) + p z^a\bigr).
+\end{equation}
+Given a target stripe-loss probability $\varepsilon \in (0, 1)$, the feasible pattern set is
+\[
+F(n, r; p, \varepsilon, M) \;:=\; \bigl\{\mu \vdash n : \ell(\mu) \le M,\;\; \Ploss(\mu; p) \le \varepsilon\bigr\}.
+\]
+A fractional stripe allocation assigns nonnegative stripe counts $x_{\pi(\mu)} \ge 0$ to domain-permuted patterns $\pi(\mu)$ ($\mu \in F$, $\pi \in S_M$) subject to the domain capacity constraints $\sum_{\mu, \pi} x_{\pi(\mu)} \pi(\mu)_i \le w_i$ for every $i \in \{1, \dots, M\}$.
+
+\begin{remark}[Logical Capacity Normalization]\label{rem:normalization}
+Each stripe of an $(n, k)$ code stores $k$ units of logical data while consuming $n$ units of raw domain capacity. Consequently, a total volume of $x = \sum_{\mu, \pi} x_{\pi(\mu)}$ stripes delivers logical capacity
+\begin{equation}\label{eq:logical-cap}
+U(w; n, k, \varepsilon) \;=\; k \cdot x^*(F; w),
+\end{equation}
+not $(k/n) \cdot x^*(F; w)$. On a balanced fleet ($w_i = W/M$, $M \ge n$), each stripe uses $n$ raw units so $x^* = W/n$, giving $U = (k/n) W$ as required; multiplying by $k/n$ instead of $k$ would erroneously give $kW/n^2$, which decreases in $n$ on balanced fleets. We use the exact stripe-count normalization~\eqref{eq:logical-cap} throughout.
+\end{remark}
+
+\subsection{The Permutohedron Capacity Theorem}
+
+For any integer partition $\mu \vdash n$ (padded to length $M$ with zeros) and $s \in \{0, 1, \dots, M\}$, define its $s$-th prefix sum
+\[
+\Lambda_\mu(s) \;:=\; \sum_{j=1}^{s} \mu_j.
+\]
+Recall that $\mu$ \emph{majorizes} $\nu$ (written $\mu \succeq \nu$) if $\Lambda_\mu(s) \ge \Lambda_\nu(s)$ for all $s \in \{1, \dots, M\}$ with equality at $s = M$~\cite{marshall2011inequalities}. Note that $\Lambda_\mu(0) = 0$, $\Lambda_\mu(s) = n$ for $s \ge \ell(\mu)$, and $s \mapsto \Lambda_\mu(s)$ is nondecreasing and discrete concave because $\mu_1 \ge \mu_2 \ge \dots \ge \mu_M \ge 0$.
+
+\begin{theorem}[Permutohedron Capacity Theorem]\label{thm:capacity}
+Let $F$ be any nonempty finite set of placement patterns $\mu \vdash n$ with $\ell(\mu) \le M$, and let $w_1 \ge \dots \ge w_M > 0$. The maximum fractional number of stripes $x^*(F; w)$ feasible under $w$ is given by the exact linear program
+\begin{equation}\label{eq:cap-lp}
+x^*(F; w) \;=\; \max \left\{ \sum_{\mu \in F} X_\mu \;:\; X_\mu \ge 0,\;\; \sum_{\mu \in F} \bigl(n - \Lambda_\mu(s)\bigr) X_\mu \le T_s \;\;\forall s \in \{0, \dots, M-1\} \right\}.
+\end{equation}
+Equivalently, setting $c_\mu = X_\mu / \sum_{\nu \in F} X_\nu$ over the probability simplex $\Delta(F)$ and $G_c(s) := \sum_{\mu \in F} c_\mu \Lambda_\mu(s)$,
+\begin{equation}\label{eq:cap-minmax}
+x^*(F; w) \;=\; \max_{c \in \Delta(F)} \min_{\substack{0 \le s < M \\ G_c(s) < n}} \frac{T_s}{n - G_c(s)}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Fix nonnegative stripe totals $\{X_\mu\}_{\mu \in F}$ with $x := \sum_{\mu \in F} X_\mu > 0$ and mix weights $c_\mu := X_\mu / x$. For a single pattern $\mu \vdash n$, the convex hull of all coordinate permutations $\{\pi(\mu) : \pi \in S_M\}$ is the permutohedron $\Pi(\mu) \subset \R_{\ge 0}^M$, which by Rado's theorem equals the base polytope $B(f_\mu)$ of the symmetric submodular function $f_\mu(S) := \Lambda_\mu(|S|)$ ($S \subseteq [M]$):
+\[
+\Pi(\mu) \;=\; \left\{ y \in \R_{\ge 0}^M \;:\; \sum_{i \in S} y_i \le \Lambda_\mu(|S|) \;\;\forall S \subseteq [M],\;\; \sum_{i=1}^{M} y_i = n \right\}.
+\]
+Because permutohedra are polymatroid base polytopes on $[M]$, the Minkowski sum $\sum_{\mu \in F} X_\mu \Pi(\mu)$ equals the base polytope $B(f)$ of the symmetric submodular function $f(S) := \sum_{\mu \in F} X_\mu \Lambda_\mu(|S|) = x G_c(|S|)$, where submodularity follows from discrete concavity of $s \mapsto G_c(s)$~\cite{edmonds1970submodular,schrijver2003combinatorial}.
+
+A feasible assignment of permuted stripes with totals $\{X_\mu\}$ exists if and only if there is a domain load vector $y \in B(f)$ satisfying the box constraint $0 \le y \le w$. By Edmonds' polymatroid intersection theorem applied to $B(f)$ and the modular box $\{y \in \R_{\ge 0}^M : y \le w\}$ (equivalently, Hall's condition for base-polytope domination), such a vector $y$ exists if and only if
+\[
+\sum_{i \notin S} w_i + f(S) \;\ge\; f([M]) \;=\; n x \qquad \forall S \subseteq [M].
+\]
+For any fixed cardinality $|S| = s \in \{0, \dots, M\}$, $f(S) = x G_c(s)$ depends only on $s$, while $\sum_{i \notin S} w_i$ is minimized when $S = \{1, \dots, s\}$ consists of the $s$ largest domains, yielding $\min_{|S|=s} \sum_{i \notin S} w_i = T_s$. Thus feasibility holds if and only if
+\[
+T_s + x G_c(s) \;\ge\; n x \;\iff\; \sum_{\mu \in F} \bigl(n - \Lambda_\mu(s)\bigr) X_\mu \le T_s \qquad \forall s \in \{0, \dots, M-1\}
+\]
+(the $s = M$ inequality is $0 \le 0$). Solving for $x$ yields~\eqref{eq:cap-minmax}, and taking $X_\mu = x c_\mu$ yields the linear program~\eqref{eq:cap-lp}.
+\end{proof}
+
+Theorem~\ref{thm:capacity} yields an immediate majorization pruning rule: if a pattern $\nu \in F$ is majorized by a convex combination of other feasible patterns ($\Lambda_\nu(s) \le \sum_{\mu \in F} c_\mu \Lambda_\mu(s)$ for all $s$), then $\nu$ is redundant in~\eqref{eq:cap-lp} because replacing $\nu$ with the mix $c$ weakly reduces $n - \Lambda(s)$ in every constraint while preserving total stripe count. In particular, only the majorization-maximal (undominated) patterns in $F$ can be essential.
+
+\subsection{Truncation Lemma and Equal-Parity Constraint Identity}
+
+To compare two equal-parity configurations $(n_1, k_1)$ and $(n_2, k_2)$ with $n_1 < n_2$ and $n_1 - k_1 = n_2 - k_2 = r$, we establish two elementary but fundamental structural lemmas.
+
+\begin{lemma}[Truncation Lemma]\label{lem:truncation}
+Let $r \ge 1$ and $r < n_1 < n_2$. Given any partition $\lambda \vdash n_2$ with $\ell(\lambda) \le M$, form $\lambda' \vdash n_1$ by deleting $n_2 - n_1$ unit chunks from the smallest parts of $\lambda$ (removing parts that reach zero). Then:
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=1pt]
+\item $\ell(\lambda') \le \ell(\lambda) \le M$,
+\item $\Ploss(\lambda'; p) \le \Ploss(\lambda; p)$ for every $p \in (0, 1)$, and
+\item $\Lambda_{\lambda'}(s) = \min\bigl(\Lambda_\lambda(s), n_1\bigr)$ for every $s \in \{0, 1, \dots, M\}$.
+\end{enumerate}
+Consequently, for every $p, \varepsilon \in (0,1)$, Narrow $(n_1, n_1-r)$ is feasible whenever Wide $(n_2, n_2-r)$ is feasible.
+\end{lemma}
+
+\begin{proof}
+Construct $\lambda'$ by scanning the parts of $\lambda = (\lambda_1, \dots, \lambda_\ell)$ from largest to smallest, keeping $\lambda'_j = \min(\lambda_j, n_1 - \sum_{t < j} \lambda'_t)$. Clearly $\lambda'_1 \ge \dots \ge \lambda'_\ell \ge 0$, $\sum_j \lambda'_j = n_1$, and $\lambda'_j \le \lambda_j$ coordinatewise, so $\ell(\lambda') \le \ell(\lambda)$. Coupling both stripes on the same i.i.d.\ Bernoulli($p$) failure vector $(X_1, \dots, X_\ell)$ gives $\sum_j \lambda'_j X_j \le \sum_j \lambda_j X_j$ pointwise, hence
+\[
+\Ploss(\lambda'; p) \;=\; \Pr\!\left(\sum_j \lambda'_j X_j > r\right) \;\le\; \Pr\!\left(\sum_j \lambda_j X_j > r\right) \;=\; \Ploss(\lambda; p).
+\]
+Finally, let $j^*$ be the largest index with $\sum_{t \le j^*} \lambda_t \le n_1$. For $s \le j^*$, $\lambda'_t = \lambda_t$ for all $t \le s$, so $\Lambda_{\lambda'}(s) = \Lambda_\lambda(s) \le n_1$; for $s > j^*$, all $n_1$ chunks of $\lambda'$ lie in the first $s$ parts, so $\Lambda_{\lambda'}(s) = n_1 \le \Lambda_\lambda(s)$. Thus $\Lambda_{\lambda'}(s) = \min(\Lambda_\lambda(s), n_1)$.
+\end{proof}
+
+\begin{lemma}[Equal-Parity Constraint Identity]\label{lem:parity-id}
+For any $(n, k)$ with $n - k = r$ and any prefix sum $g \in [0, n]$, the logical-capacity constraint denominator in~\eqref{eq:cap-minmax} satisfies
+\begin{equation}\label{eq:parity-id}
+\frac{n - g}{k} \;=\; 1 - \frac{g - r}{k}.
+\end{equation}
+Consequently, for equal parity $r$ and $k_1 < k_2$, at equal prefix load $g = G(s)$:
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt]
+\item if $g < r$, then $(n_2 - g)/k_2 < (n_1 - g)/k_1$ (Wide has the looser constraint);
+\item if $g = r$, then $(n_2 - g)/k_2 = (n_1 - g)/k_1 = 1$ (exact tie);
+\item if $g > r$, then $(n_1 - g)/k_1 < (n_2 - g)/k_2$ (Narrow has the looser constraint).
+\end{itemize}
+\end{lemma}
+
+\begin{proof}
+Write $n - g = (k + r) - g = k - (g - r)$ and divide by $k > 0$. Since $k_1 < k_2$, the sign of $(n_1 - g)/k_1 - (n_2 - g)/k_2 = (g - r)(k_2^{-1} - k_1^{-1})$ is the opposite of the sign of $g - r$.
+\end{proof}
+
+Lemma~\ref{lem:parity-id} captures the geometric core of the entire paper: Wide's advantage originates solely from prefix constraints where fewer than $r$ chunks occupy the $s$ largest domains ($g < r$), while Narrow's advantage originates from tail constraints where more than $r$ chunks occupy the $s$ largest domains ($g > r$).
+
+\section{Universal Finiteness and Exact Classification for \texorpdfstring{$r \in \{1, 2\}$}{r in {1, 2}}}\label{sec:r12}
+
+\subsection{Definition of Strict Reversals and an \texorpdfstring{$M$}{M}-Independent Upper Bound}
+
+Fix two equal-parity configurations Narrow $(n_1, k_1)$ and Wide $(n_2, k_2)$ with $r = n_1 - k_1 = n_2 - k_2 \ge 1$ and $n_1 < n_2$, a domain failure probability $p \in (0, 1)$, and a capacity vector $w \in \R_{>0}^M$. As $\varepsilon$ decreases from $1$ toward $0$, both $U_N(\varepsilon) := U(w; n_1, k_1, \varepsilon)$ and $U_W(\varepsilon) := U(w; n_2, k_2, \varepsilon)$ are right-continuous, nondecreasing, piecewise-constant step functions of $\varepsilon$ with finitely many jump points (the finite set of values $\Ploss(\mu; p)$). On each open interval between consecutive thresholds, the winner is $\mathrm{W}$ if $U_W > U_N$, $\mathrm{N}$ if $U_N > U_W$, or a tie if $U_N = U_W$.
+
+\begin{definition}[Strict Optimality Reversals]
+Delete all tie intervals (including the zero-capacity region where $U_N = U_W = 0$) and collapse consecutive intervals with the same winner into maximal alternating phases. If the resulting sequence of strict-winner phases has length $L \ge 1$, the number of \emph{strict optimality reversals} is $R(w; n_1, n_2, r, p) := L - 1$. Define
+\[
+\Rmax(n_1, n_2; r, p) \;:=\; \sup_{M \ge 1} \sup_{w \in \R_{>0}^M} R(w; n_1, n_2, r, p).
+\]
+\end{definition}
+
+When $\varepsilon \ge p$, the single-domain pattern $(n)$ has $\Ploss((n); p) = p \le \varepsilon$ and $\Lambda_{(n)}(s) = n$ for all $s \ge 1$. Hence both configurations attain their balanced-fleet ceiling $U_N(\varepsilon) = (k_1/n_1) T_0 < (k_2/n_2) T_0 = U_W(\varepsilon)$, so every full decreasing-$\varepsilon$ sweep starts in a $\mathrm{W}$ phase.
+
+\begin{theorem}[$M$-Independent Reversal Ceiling]\label{thm:universal-bound}
+For all $r \ge 1$, all $r < n_1 < n_2$, all $p \in (0,1)$, all $M \ge 1$, and all $w \in \R_{>0}^M$,
+\begin{equation}\label{eq:universal-bound}
+R(w; n_1, n_2, r, p) \;\le\; 2 p_{\le r}(n_1) - 1,
+\end{equation}
+where $p_{\le r}(n_1)$ denotes the number of integer partitions of $n_1$ into parts of size at most $r$. In particular, $\Rmax(n_1, n_2; r, p)$ is finite and bounded independently of $M$.
+\end{theorem}
+
+\begin{proof}
+For $\varepsilon \ge p$, Wide strictly wins on $[p, 1)$. For $\varepsilon < p$, any partition $\mu$ containing a part $\mu_1 > r$ satisfies $\Ploss(\mu; p) \ge \Pr(X_1 = 1) = p > \varepsilon$, so every feasible pattern below $p$ consists exclusively of parts at most $r$. Therefore Narrow's feasible pattern set $F_N(\varepsilon)$ is a subset of the $p_{\le r}(n_1)$ partitions of $n_1$ with parts at most $r$. As $\varepsilon$ decreases across $(0, p)$, $F_N(\varepsilon)$ shrinks monotonically and can take at most $p_{\le r}(n_1)$ distinct nonempty values before becoming empty.
+
+Because both $U_N(\varepsilon)$ and $U_W(\varepsilon)$ are monotone nonincreasing as $\varepsilon$ decreases, any reversal from $\mathrm{N}$ to $\mathrm{W}$ requires $U_N(\varepsilon)$ to strictly decrease while $U_W(\varepsilon)$ stays above the new value of $U_N(\varepsilon)$, which can occur only when $F_N(\varepsilon)$ drops from one nonempty state to a strictly smaller nonempty state. Hence there are at most $p_{\le r}(n_1) - 1$ reversals of type $\mathrm{N} \to \mathrm{W}$. Since the sweep begins with $\mathrm{W}$ on $[p, 1)$ and every $\mathrm{W} \to \mathrm{N}$ reversal after the first must be preceded by an $\mathrm{N} \to \mathrm{W}$ reversal, the total number of $\mathrm{W} \to \mathrm{N}$ reversals is at most $p_{\le r}(n_1)$. Summing both types gives $R \le 2 p_{\le r}(n_1) - 1$.
+\end{proof}
+
+Theorem~\ref{thm:universal-bound} settles the asymptotic scaling question: no multi-scale capacity vector with arbitrarily many domains $M$ can produce unboundedly many reversals between two fixed equal-parity codes.
+
+\subsection{Exact Dichotomy for \texorpdfstring{$r = 1$}{r = 1}}
+
+A naive endpoint heuristic might assert that every decreasing-$\varepsilon$ sweep terminates with Narrow strictly winning alone before both codes become infeasible. At large failure probabilities $p$, however, single-chunk placement can be less reliable than single-domain placement. The next proposition gives the exact necessary and sufficient condition for $r = 1$.
+
+\begin{proposition}[Exact $r = 1$ Dichotomy]\label{prop:r1}
+Let $r = 1$, $2 \le n_1 < n_2$, and $p \in (0, 1)$. Then $\Rmax(n_1, n_2; 1, p) \le 1$. Moreover,
+\[
+\Rmax(n_1, n_2; 1, p) \;=\;
+\begin{cases}
+1, & \text{if } \Ploss(1^{n_1}; p) < p,\\
+0, & \text{if } \Ploss(1^{n_1}; p) \ge p.
+\end{cases}
+\]
+Equivalently, $\Rmax(n_1, n_2; 1, p) = 1$ if and only if $p < p^*(n_1, 1)$, where $p^*(2, 1) = 1$, $p^*(3, 1) = 1/2$, and for $n_1 \ge 3$, $p^*(n_1, 1)$ is the unique root in $(0,1)$ of $(1-p)^{n_1 - 2}(1 + (n_1-1)p) = 1$.
+\end{proposition}
+
+\begin{proof}
+For $\varepsilon \ge p$, Wide wins on $[p, 1)$. For $\varepsilon < p$, the only partition with all parts at most $r = 1$ is $1^{n_1}$ for Narrow and $1^{n_2}$ for Wide, with
+\[
+\Ploss(1^n; p) \;=\; 1 - (1-p)^n - n p (1-p)^{n-1}.
+\]
+Note that $\Ploss(1^{n_1}; p) < \Ploss(1^{n_2}; p)$ strictly for all $p \in (0,1)$ and $n_1 < n_2$.
+
+If $\Ploss(1^{n_1}; p) \ge p$, then both $1^{n_1}$ and $1^{n_2}$ are infeasible for all $\varepsilon < p$. Hence $U_N(\varepsilon) = U_W(\varepsilon) = 0$ on $(0, p)$, leaving only the single $\mathrm{W}$ phase on $[p, 1)$, so $R(w) = 0$ for every $w$. (Explicitly, for $(n_1, k_1) = (3, 2)$ and $(n_2, k_2) = (4, 3)$ at $p = 3/4$, $\Ploss(1^3; 3/4) = 27/32 > 3/4 = p$ and $\Ploss(1^4; 3/4) = 243/256 > 3/4$, giving zero reversals for all $w$.)
+
+Conversely, if $\Ploss(1^{n_1}; p) < p$, then on the nonempty interval $[\Ploss(1^{n_1}; p), \min(p, \Ploss(1^{n_2}; p)))$ Narrow uses $1^{n_1}$ (giving $U_N > 0$ for any $M \ge n_1$) while Wide is dead ($U_W = 0$), so Narrow strictly wins. On $[\min(p, \Ploss(1^{n_2}; p)), p)$ (if nonempty), both feasible sets are singletons $\{1^{n_1}\}$ and $\{1^{n_2}\}$, so the winner sign is constant across the entire interval. Whether that constant sign is $\mathrm{W}$, $\mathrm{N}$, or a tie, the overall phase sequence is $\mathrm{W} \to \mathrm{N}$, giving exactly $R(w) = 1$ for every $w$ with $M \ge n_1$.
+
+Finally, $\Ploss(1^{n_1}; p) < p$ rearranges to $(1-p) < (1-p)^{n_1-1}(1 + (n_1-1)p)$, i.e., $h(p) := (1-p)^{n_1-2}(1 + (n_1-1)p) > 1$. For $n_1 = 2$, $h(p) = 1 + p > 1$ for all $p \in (0,1)$. For $n_1 \ge 3$, $h(0) = 1$, $h(1) = 0$, and $h'(p) = (1-p)^{n_1-3}(1 - (n_1-1)^2 p)$ changes sign exactly once from positive to negative, establishing a unique root $p^*(n_1, 1) \in (0,1)$ (with $(1-p)(1+2p)=1 \iff p = 1/2$ at $n_1 = 3$).
+\end{proof}
+
+\subsection{Complete Classification for \texorpdfstring{$r = 2$}{r = 2}}
+
+For $r = 2$, Theorem~\ref{thm:universal-bound} bounds $R$ by $2\lfloor n_1/2 \rfloor + 1$, which grows linearly in $n_1$. We now collapse that bound to $3$ uniformly over all $n_1 < n_2$ and all $p \in (0,1)$, and prove that \emph{exactly two} small pairs fail to attain $3$.
+
+\begin{theorem}[Complete $r = 2$ Classification]\label{thm:r2}
+Let $r = 2$ and $3 \le n_1 < n_2$ ($k_i = n_i - 2 \ge 1$).
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+\item \textbf{Universal upper bound:} For every $p \in (0,1)$, $\Rmax(n_1, n_2; 2, p) \le 3$.
+\item \textbf{Exact two exceptional pairs:} For $(n_1, n_2) \in \{(3, 4), (5, 6)\}$ and every $p \in (0, 1)$, $\Rmax(n_1, n_2; 2, p) \le 1$ (attaining $1$ for all $p \in (0,1)$ when $(n_1,n_2) = (3,4)$ and for all $p \in (0, 1/2)$ when $(n_1,n_2) = (5,6)$).
+\item \textbf{Attainment for all other pairs:} For every pair $3 \le n_1 < n_2$ with $(n_1, n_2) \notin \{(3,4), (5,6)\}$, there exists $p_0(n_1, n_2) > 0$ such that for all $p \in (0, p_0)$, $\Rmax(n_1, n_2; 2, p) = 3$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{Part (i).} For $\varepsilon < p$, every feasible pattern has parts in $\{1, 2\}$, so it takes the form $\mu_a := 2^a 1^{n - 2a}$ with $0 \le a \le \lfloor n/2 \rfloor$. Because $\Lambda_{\mu_a}(s) = \min(s + a, 2s, n)$ is pointwise nondecreasing in $a$, the partitions $\{\mu_a\}$ form a total chain under majorization. Hence on every interval below $p$, Narrow's capacity is determined solely by its largest feasible $a \in \{0, \dots, \lfloor n_1/2 \rfloor\}$ and Wide's by its largest feasible $b \in \{0, \dots, \lfloor n_2/2 \rfloor\}$.
+
+By Lemma~\ref{lem:truncation}, $a \ge \min(b, \lfloor n_1/2 \rfloor)$ whenever Wide is feasible. Suppose $a \ge 1$. Then for every $s \ge 1$:
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt]
+\item If $s \le a$, then $\Lambda_{\mu_a}(s) = 2s \ge 2 = r$, and $\Lambda_{\mu_b}(s) \le 2s = \Lambda_{\mu_a}(s)$.
+\item If $s > a$ and $a < \lfloor n_1/2 \rfloor$, then $b \le a$, so $\Lambda_{\mu_b}(s) \le s + b \le s + a = \Lambda_{\mu_a}(s)$ while $\Lambda_{\mu_a}(s) = \min(s+a, n_1) \ge 2 = r$.
+\item If $a = \lfloor n_1/2 \rfloor$ and $s > a$, then $\Lambda_{\mu_a}(s) = n_1$, so Narrow has no constraint ($n_1 - \Lambda_{\mu_a}(s) = 0$).
+\end{itemize}
+In all three cases, for every $s \ge 1$ with $\Lambda_{\mu_a}(s) < n_1$, we have $\Lambda_{\mu_a}(s) \ge \Lambda_{\mu_b}(s)$ and $\Lambda_{\mu_a}(s) \ge r = 2$. By Lemma~\ref{lem:parity-id}, Narrow's constraint denominator $(n_1 - \Lambda_{\mu_a}(s))/k_1$ is at most Wide's $(n_2 - \Lambda_{\mu_b}(s))/k_2$ for every $s \ge 1$. Consequently, whenever $a \ge 1$, Wide can strictly beat Narrow \emph{only} if Narrow binds at $s = 0$, i.e., $U_N = k_1 T_0 / n_1$ (full raw efficiency).
+
+Now follow a sweep with $\varepsilon$ decreasing from $1$. Initially $\mathrm{W}$ wins on $[p, 1)$. Once $\mathrm{N}$ strictly wins at some $\varepsilon_1 < p$, we must have $U_W(\varepsilon_1) < U_N(\varepsilon_1) \le k_1 T_0 / n_1$. For any subsequent $\varepsilon_2 < \varepsilon_1$, monotonicity gives $U_W(\varepsilon_2) \le U_W(\varepsilon_1) < k_1 T_0 / n_1$, so Wide can never again beat a Narrow state that attains $k_1 T_0 / n_1$. Therefore Wide can never regain the lead while $a \ge 1$. The first possible $\mathrm{N} \to \mathrm{W}$ reversal occurs only after Narrow drops to $a = 0$ (strict placement $1^{n_1}$ vs.\ $1^{n_2}$, since $b \le a$ when $a = 0$), after which only one further reversal ($\mathrm{W} \to \mathrm{N}$ when Wide dies) is possible. Thus the longest possible alternating trace is $\mathrm{W} \to \mathrm{N} \to \mathrm{W} \to \mathrm{N}$, proving $\Rmax \le 3$.
+
+\medskip
+\emph{Part (ii).} First consider $(n_1, k_1) = (3, 1)$ vs.\ $(n_2, k_2) = (4, 2)$. Direct expansion of~\eqref{eq:ploss} gives
+\[
+\Ploss(21; p) = p^2, \qquad \Ploss(22; p) = p^2, \qquad \Ploss(211; p) = 2p^2 - p^3 > p^2 \quad \forall p \in (0,1).
+\]
+Thus for all $\varepsilon \in [p^2, p)$, Narrow's maximal pattern is $21$ with $U_N = \min(T_0/3, T_1)$, while Wide's maximal pattern is $22$ with $U_W = \min(T_0/2, T_1) \ge U_N$. Hence Narrow never strictly beats Wide on $[p^2, p)$. Below $p^2$, only strict placement $1^3$ vs.\ $1^4$ remains, followed by Narrow alone on $[\Ploss(1^3;p), \Ploss(1^4;p))$ (nonempty for all $p \in (0,1)$ since $p^3 < p^2$). Thus $\Rmax(3, 4; 2, p) = 1$ for every $p \in (0,1)$.
+
+Second, consider $(n_1, k_1) = (5, 3)$ vs.\ $(n_2, k_2) = (6, 4)$. Exact expansion of~\eqref{eq:ploss} yields
+\begin{align*}
+\Ploss(221; p) &= \Ploss(2111; p) = \Ploss(222; p) = 3p^2 - 2p^3,\\
+\Ploss(2211; p) - (3p^2 - 2p^3) &= 2p^2(1-p)^2 > 0,\\
+\Ploss(21111; p) - (3p^2 - 2p^3) &= p^2(1-p)^2(1+2p) > 0,
+\end{align*}
+strictly for every $p \in (0,1)$. Hence on $[3p^2 - 2p^3, p)$, Narrow's unique maximal pattern is $221$ ($U_N(221) = \min(\tfrac{3}{5}T_0, T_1, 3T_2)$) and Wide's unique maximal pattern is $222$ ($U_W(222) = \min(\tfrac{2}{3}T_0, T_1, 2T_2)$). Below $3p^2 - 2p^3$, both drop simultaneously to strict placement $1^5$ vs.\ $1^6$. To achieve more than one reversal, a capacity vector $w$ would have to satisfy \emph{both} $U_N(221) > U_W(222)$ and $U_W(1^6) > U_N(1^5)$. Because $\tfrac{3}{5}T_0 < \tfrac{2}{3}T_0$ and $T_1 = T_1$, $U_N(221) > U_W(222)$ forces Wide to bind at $s = 2$:
+\[
+2T_2 < \min\!\left(\tfrac{3}{5}T_0,\; T_1\right).
+\]
+Conversely, under strict placement $1^5$ vs.\ $1^6$, Lemma~\ref{lem:parity-id} implies that Narrow's terms are at least Wide's for every $s \ge 2$ (specifically $T_2 = T_2$, $\tfrac{3}{2}T_3 > \tfrac{4}{3}T_3$, $3T_4 > 2T_4$). Hence $U_W(1^6) > U_N(1^5)$ forces Narrow to bind at $s \in \{0, 1\}$ strictly below $T_2$:
+\[
+\min\!\left(\tfrac{3}{5}T_0,\; \tfrac{3}{4}T_1\right) < T_2.
+\]
+Combining both inequalities gives either $\tfrac{3}{5}T_0 < T_2 < \tfrac{1}{2}\cdot \tfrac{3}{5}T_0$ or $\tfrac{3}{4}T_1 < T_2 < \tfrac{1}{2}T_1$, both impossible since $T_0 \ge T_1 \ge T_2 \ge 0$ (and $T_2 = 0$ makes $U_N(221) = U_W(222) = 0$). Therefore $\Rmax(5, 6; 2, p) \le 1$ for every $p \in (0,1)$. For $p < 1/2$, $3p^2 - 2p^3 < p$ so $w = (10, 10, 1, 1, 1, 1)$ gives $\mathrm{W} \to \mathrm{N}$ (1 reversal); for $p \ge 1/2$, $\Ploss(221;p) \ge p$ and $\Ploss(1^5;p) > p$, giving $0$ reversals.
+
+\medskip
+\emph{Part (iii).} For any $n \ge 3$ and $1 \le a \le \lfloor n/2 \rfloor$, a pattern $2^a 1^{n-2a}$ fails on two domains whenever two weight-$2$ domains fail or one weight-$2$ and one weight-$1$ domain fail, so its leading $p^2$ coefficient is
+\[
+c_2(n, a) \;=\; \binom{a}{2} + a(n - 2a) \;=\; a n - \frac{3}{2}a^2 - \frac{1}{2}a.
+\]
+Because $a \mapsto c_2(n, a)$ is strictly concave, its minimum $c_2^*(n) := \min_{1 \le a \le \lfloor n/2 \rfloor} c_2(n, a)$ is attained at an endpoint $a = 1$ ($c_2(n,1) = n-2$) or $a = \lfloor n/2 \rfloor$ ($\binom{m}{2}$ for $n = 2m$, $\binom{m+1}{2}$ for $n = 2m+1$). Direct evaluation gives
+\[
+c_2^*(3) = 1,\;\; c_2^*(4) = 1,\;\; c_2^*(5) = 3,\;\; c_2^*(6) = 3,\;\; \text{and } c_2^*(n) = n - 2 \;\;\forall n \ge 7,
+\]
+since for $m \ge 4$ we have $\binom{m}{2} \ge 2m - 2$ and for $m \ge 3$ we have $\binom{m+1}{2} > 2m - 1$. Thus $c_2^*(n_1) < c_2^*(n_2)$ holds strictly for \emph{every} pair $3 \le n_1 < n_2$ except $(3,4)$ and $(5,6)$.
+
+Fix any $(n_1, n_2) \notin \{(3,4), (5,6)\}$. Because $c_2^*(n_1) < c_2^*(n_2)$ and $\Ploss(1^{n_1}; p) = \binom{n_1}{3} p^3 + O(p^4) < \binom{n_2}{3} p^3 + O(p^4) = \Ploss(1^{n_2}; p)$, there exists $p_0(n_1, n_2) > 0$ such that for all $p \in (0, p_0)$,
+\[
+0 < \Ploss(1^{n_1}; p) < \Ploss(1^{n_2}; p) < \min_{a \ge 1} \Ploss(2^a 1^{n_1-2a}; p) < \min_{b \ge 1} \Ploss(2^b 1^{n_2-2b}; p) < p.
+\]
+Choose $M = n_2$ and $w = (L, 1, \dots, 1)$ with $L > n_1 k_2 / k_1$, so $T_0 = L + n_2 - 1$ and $T_s = n_2 - s$ for $1 \le s < n_2$. Checking the four regimes:
+\begin{enumerate}[leftmargin=1.8em,itemsep=1pt]
+\item $\varepsilon \ge p$: $U_W = (k_2/n_2) T_0 > (k_1/n_1) T_0 = U_N$ ($\mathrm{W}$).
+\item $\min_{a \ge 1} \Ploss(2^a 1^{n_1-2a}) \le \varepsilon < \min_{b \ge 1} \Ploss(2^b 1^{n_2-2b})$: Wide has only $1^{n_2}$ with $U_W = k_2 \min_{s \ge 0} T_s/(n_2-s) = k_2$. Narrow has some $a \ge 1$ pattern with $\Lambda(s) \ge s + 1$ for $1 \le s < n_1$, so for every $s \ge 1$ with $n_1 - \Lambda(s) > 0$,
+\[
+k_1 \frac{T_s}{n_1 - \Lambda(s)} \;\ge\; (n_1 - 2) \frac{n_2 - s}{n_1 - 1 - s} \;\ge\; (n_1 - 2) \frac{n_2 - 1}{n_1 - 2} \;=\; n_2 - 1 \;>\; k_2,
+\]
+and at $s = 0$, $k_1 T_0 / n_1 > k_2$ by choice of $L$. Hence $U_N \ge n_2 - 1 > k_2 = U_W$ ($\mathrm{N}$).
+\item $\Ploss(1^{n_2}) \le \varepsilon < \min_{a \ge 1} \Ploss(2^a 1^{n_1-2a})$: Both use strict placement; $U_W = k_2$, while Narrow binds at $s = 1$ with $U_N = k_1 (n_2 - 1)/(n_1 - 1) = k_2 - (n_2 - n_1)/(n_1 - 1) < k_2$ ($\mathrm{W}$).
+\item $\Ploss(1^{n_1}) \le \varepsilon < \Ploss(1^{n_2})$: Narrow survives ($U_N > 0$) while Wide is dead ($U_W = 0$) ($\mathrm{N}$).
+\end{enumerate}
+This gives the strict four-phase trace $\mathrm{W} \to \mathrm{N} \to \mathrm{W} \to \mathrm{N}$, completing the proof.
+\end{proof}
+
+\begin{example}[Verified $r=2$ Three-Reversal Witness]
+For $(8,6)$ vs.\ $(12,10)$ on $M = 12$ domains with $w = (110, 10^{11})$ and $p = 10^{-3}$, exact-rational evaluation gives $U_N = 165 < 183.\overline{3} = U_W$ ($\mathrm{W}$, $\varepsilon \ge 10^{-3}$), $U_N = 110 > 100 = U_W$ ($\mathrm{N}$, $2^4$ vs.\ $1^{12}$), $U_N = 660/7 \approx 94.29 < 100 = U_W$ ($\mathrm{W}$, $1^8$ vs.\ $1^{12}$), and $U_N = 660/7 > 0 = U_W$ ($\mathrm{N}$, Wide dead).
+\end{example}
+
+\section{Exact Reversal Ceilings for \texorpdfstring{$r = 3$ and $r = 4$}{r = 3 and r = 4}}\label{sec:r34}
+
+\subsection{Exact Polynomial Ordering Certification Over \texorpdfstring{$(0, 0.01]$}{(0, 0.01]}}
+
+At $r \ge 3$, partitions with parts at most $r$ no longer form a majorization chain: incompatible maximal patterns such as $(3,3,1^4)$ and $(2^5)$ coexist and can be mixed in~\eqref{eq:cap-lp}. Moreover, leading-order asymptotics alone cannot establish threshold ordering across a non-infinitesimal range of $p$ because distinct partitions frequently share identical leading terms (for example, $(3,3,1^4)$ and $(3,3,1^8)$ both begin with $p^2$, while $(2^5)$ has exact loss $10p^3 - 15p^4 + 6p^5$ rather than $10p^3 - 15p^4$).
+
+To eliminate every asymptotic approximation, we compute the exact integer-coefficient polynomial $\Ploss(\mu; p) = \sum_{d=0}^{\ell(\mu)} c_d(\mu) p^d$ from~\eqref{eq:ploss} for every partition with parts at most $r$. To certify $D(p) := \Ploss(\mu_1; p) - \Ploss(\mu_2; p) > 0$ for \emph{all} $p \in (0, p_{\max}]$ ($p_{\max} = 1/100$), we factor out the smallest power $p^d$ so $D(p) = p^d Q(p)$ with $Q(0) > 0$, set $p = p_{\max} t$ ($t \in [0, 1]$), and expand $Q(p_{\max} t) = \sum_{j=0}^{m} b_j \binom{m}{j} t^j (1-t)^{m-j}$ in the Bernstein basis in exact rational arithmetic:
+\[
+b_j \;=\; \sum_{i=0}^{j} a_i p_{\max}^i \frac{\binom{j}{i}}{\binom{m}{i}} \;\in\; \Q.
+\]
+Whenever $b_0 > 0$, $b_m > 0$, and $b_j \ge 0$ for all $j = 0, \dots, m$, we have $Q(p_{\max} t) \ge b_0(1-t)^m + b_m t^m > 0$ for every $t \in [0, 1]$ (including the right endpoint $t = 1$, where $Q(p_{\max}) = b_m > 0$), which algebraically certifies $D(p) > 0$ for every $p \in (0, p_{\max}]$. Running this exact test in our verification script confirms $b_0 > 0$, $b_m > 0$, and $b_j \ge 0$ for all 28/28 adjacent distinct polynomial pairs for $r = 3$ ($(9,6)$ vs.\ $(13,10)$) and all 57/57 adjacent distinct polynomial pairs for $r = 4$ ($(10,6)$ vs.\ $(14,10)$) across $0 < p \le 0.01$ with zero failures (and the top partition in both cases satisfies $\Ploss < p$ throughout $(0, 0.01]$).
+
+\subsection{Exact Five-Reversal Ceiling at \texorpdfstring{$r = 3$}{r = 3}}
+
+\begin{theorem}[Exact Ceiling for $r = 3$, $(9,6)$ vs.\ $(13,10)$]\label{thm:r3}
+For $(n_1, k_1) = (9, 6)$ versus $(n_2, k_2) = (13, 10)$ ($r = 3$) and every $p \in (0, 0.01]$,
+\[
+\Rmax(9, 13; 3, p) \;=\; 5.
+\]
+\end{theorem}
+
+\begin{proof}
+\emph{Upper bound.} Enumerating all $30$ partitions of $9$ and $101$ partitions of $13$ and certifying the exact polynomial order across $(0, 0.01]$ via Bernstein certificates yields four non-redundant undominated Narrow states below $p$ and seven Wide states below $p$, with exact loss polynomials:
+\begin{align*}
+\text{Narrow:}\quad
+\Ploss(333) &= 3p^2 - 2p^3,\\
+\Ploss(2^2 1^5) &= p^2 + 20p^3 - 55p^4 + 56p^5 - 25p^6 + 4p^7,\\
+\Ploss(21^7) &= 21p^3 - 35p^4 - 14p^5 + 70p^6 - 55p^7 + 14p^8,\\
+\Ploss(1^9) &= 126p^4 - 504p^5 + 840p^6 - 720p^7 + 315p^8 - 56p^9;\\
+\text{Wide:}\quad
+\Ploss(2^2 1^9) &= p^2 + 72p^3 - 282p^4 + 336p^5 + 210p^6 - 1056p^7 + 1323p^8 - 848p^9 + 285p^{10} - 40p^{11},\\
+\Ploss(21^{11}) &= 55p^3 - 1188p^5 + 4620p^6 - 8910p^7 + 10395p^8 - 7700p^9 + 3564p^{10} - 945p^{11} + 110p^{12},\\
+\Ploss(1^{13}) &= 715p^4 - 5148p^5 + 17160p^6 - 34320p^7 + 45045p^8 - 40040p^9 + 24024p^{10} - 9360p^{11}\\
+&\quad + 2145p^{12} - 220p^{13},
+\end{align*}
+preceded by Wide losses above $3p^2$ (ending with $(3,3,1^7)$ lost at $3p^2 + 61p^3 - \dots > 3p^2 - 2p^3$). The undominated state drops before both sides die form exactly $7$ alternating drop runs $\mathrm{W}, \mathrm{N}, \mathrm{W}, \mathrm{N}, \mathrm{W}, \mathrm{N}, \mathrm{W}$ (where a $\mathrm{W}$ drop allows a $\mathrm{W} \to \mathrm{N}$ flip and an $\mathrm{N}$ drop allows an $\mathrm{N} \to \mathrm{W}$ flip), immediately implying $R \le 7$.
+
+Achieving $6$ or $7$ reversals would require using the consecutive alternating drops around $(2^2 1^5)$ and $(21^7)$, forcing the strict inequality chain
+\[
+U_W(2^2 1^9) \;>\; U_N(2^2 1^5) \;>\; U_W(21^{11}) \;>\; U_N(21^7).
+\]
+Examine the constraint denominators $(n - \Lambda(s))/k$ for $2^2 1^5$ versus $21^{11}$ and $21^7$:
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt]
+\item For $s \ge 2$, $\Lambda_{2^2 1^5}(s) \ge s + 2 > 3 = r$ and $\Lambda_{2^2 1^5}(s) \ge \Lambda_{2^2 1^9}(s)$ until capped at $9$; similarly $\Lambda_{21^7}(s) = s + 1 \ge 3 = r$ for all $s \ge 2$ while $\Lambda_{21^{11}}(s) = s + 1$. By Lemma~\ref{lem:parity-id}, for every $s \ge 2$, Narrow's constraint denominator in both $2^2 1^5$ and $21^7$ is at most Wide's denominator in $2^2 1^9$ and $21^{11}$, respectively.
+\item Neither Narrow state can bind at $s = 0$ (which gives $U_N = \tfrac{2}{3} T_0$), because if $21^7$ bound at $s = 0$ then $U_N(21^7) = \tfrac{2}{3}T_0 \ge U_N(2^2 1^5)$, contradicting $U_N(2^2 1^5) > U_N(21^7)$; and if $2^2 1^5$ bound at $s = 0$ then $U_N(2^2 1^5) = \tfrac{2}{3}T_0 \ge U_N(333)$, contradicting the earlier $\mathrm{N}$ win over Wide.
+\end{itemize}
+Therefore both $U_N(2^2 1^5)$ and $U_N(21^7)$ must bind at $s = 1$. Since $\Lambda_{2^2 1^5}(1) = \Lambda_{21^7}(1) = 2$, both equal $\tfrac{6}{7} T_1$, contradicting $U_N(2^2 1^5) > U_N(21^7)$. Thus $6$ and $7$ reversals are impossible, proving $R \le 5$.
+
+\medskip
+\emph{Matching lower bound.} On $M = 20$ domains with $w = (150, 10^{19})$ ($T_0 = 340$, $T_1 = 190$) and any $p \in (0, 0.01]$, exact evaluation gives six strictly alternating phases:
+\begin{enumerate}[leftmargin=1.8em,itemsep=1pt]
+\item $\varepsilon \ge p$: $U_N = 680/3 \approx 226.67 < 3400/13 \approx 261.54 = U_W$ ($\mathrm{W}$);
+\item $333$ vs.\ $2^2 1^9$: $U_N = 190 > 1900/11 \approx 172.73 = U_W$ ($\mathrm{N}$);
+\item $2^2 1^5$ or $21^7$ vs.\ $21^{11}$: $U_N = 1140/7 \approx 162.86 < 1900/11 \approx 172.73 = U_W$ ($\mathrm{W}$);
+\item $21^7$ vs.\ $1^{13}$: $U_N = 1140/7 \approx 162.86 > 475/3 \approx 158.33 = U_W$ ($\mathrm{N}$);
+\item $1^9$ vs.\ $1^{13}$: $U_N = 285/2 = 142.5 < 475/3 \approx 158.33 = U_W$ ($\mathrm{W}$);
+\item $1^9$ vs.\ dead: $U_N = 285/2 = 142.5 > 0 = U_W$ ($\mathrm{N}$).
+\end{enumerate}
+Hence $\Rmax(9, 13; 3, p) = 5$.
+\end{proof}
+
+\subsection{Exact Nine-Reversal Ceiling at \texorpdfstring{$r = 4$}{r = 4}}
+
+We now prove the central combinatorial result of the paper: for the canonical equal-parity pair $(10, 6)$ versus $(14, 10)$, five reversals is not the ceiling. Instead, the exact maximum is nine strict reversals (ten alternating phases), and ten or more reversals are impossible across all $M$ and all capacity vectors $w$.
+
+To keep arithmetic transparent, define the scaled constraint coefficients
+\[
+R_\mu(s) \;:=\; 30\,\frac{n - \Lambda_\mu(s)}{k},
+\]
+so that $U(F; w) = 30 \cdot \max_{c \in \Delta(F)} \min_s T_s / R_c(s)$, with $R_\mu(0) = 50$ for Narrow $(10,6)$ and $R_\mu(0) = 42$ for Wide $(14,10)$. Table~\ref{tab:r4-states} lists all essential undominated states together with their exact scaled constraint profiles and exact integer-coefficient loss polynomials.
+
+\begin{table}[t]
+\centering
+\caption{Essential undominated states for $(10,6)$ vs.\ $(14,10)$ ($r = 4$) below $\varepsilon = p$, their scaled constraint profiles $R(s) = 30(n-\Lambda(s))/k$ for $s = 1, 2, 3, 4$, and their exact loss polynomials $\Ploss(\mu; p)$ certified across $0 < p \le 0.01$.}
+\label{tab:r4-states}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{State / Maximal Pattern(s)} & $R(1), R(2), R(3), R(4)$ & \textbf{Exact Loss Polynomial } $\Ploss(\mu; p)$ \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Narrow $(10,6)$ states ($R(0) = 50$):}} \\
+$S_0 = \{442\}$ & $30, 10, 0, 0$ & $3p^2 - 2p^3$ \\
+$S_1 = \{331^4, 2^5\}$ & $331^4$: $35, 20, 15, 10$ & $p^2 + 12p^3 - 28p^4 + 22p^5 - 6p^6$ \\
+$S_2 = \{31^7, 2^5\}$ & $31^7$: $35, 30, 25, 20$ & $21p^3 - 70p^4 + 126p^5 - 140p^6 + 85p^7 - 21p^8$ \\
+$S_3 = \{2^5\}$ & $40, 30, 20, 10$ & $10p^3 - 15p^4 + 6p^5$ \\
+$S_4 = \{2^2 1^6\}$ & $40, 30, 25, 20$ & $6p^3 + 25p^4 - 104p^5 + 130p^6 - 70p^7 + 14p^8$ \\
+$S_5 = \{21^8\}$ & $40, 35, 30, 25$ & $56p^4 - 154p^5 + 140p^6 - 20p^7 - 35p^8 + 14p^9$ \\
+$S_6 = \{1^{10}\}$ & $45, 40, 35, 30$ & $252p^5 - 1050p^6 + 1800p^7 - 1575p^8 + 700p^9 - 126p^{10}$ \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Key Wide $(14,10)$ states ($R(0) = 42$):}} \\
+$V_0 = \{4442\}$ & $30, 18, 6, 0$ & $6p^2 - 8p^3 + 3p^4$ \\
+$V_1 = \{42^5, 3331^5\}$ & $42^5$: $30, 24, 18, 12$ & $5p^2 - 15p^4 + 16p^5 - 5p^6$ \\
+$V_2 = \{3331^5, 2^7\}$ & $3331^5$: $33, 24, 15, 12$ & $3p^2 + 28p^3 - 120p^4 + 196p^5 - 165p^6 + 72p^7 - 13p^8$ \\
+$V_3 = \{331^8, 2^7\}$ & $331^8$: $33, 24, 21, 18$ & $p^2 + 56p^3 - 280p^4 + \dots - 49p^{10}$ \\
+$V_4 = \{31^{11}, 2^7\}$ & $31^{11}$: $33, 30, 27, 24$ & $55p^3 - 330p^4 + 1452p^5 - \dots - 220p^{12}$ \\
+$V_5 = \{2^7\}$ & $36, 30, 24, 18$ & $35p^3 - 105p^4 + 126p^5 - 70p^6 + 15p^7$ \\
+$V_6 = \{2^3 1^8\}$ & $36, 30, 24, 21$ & $25p^3 + 60p^4 - 658p^5 + \dots - 25p^{11}$ \\
+$V_7 = \{2^2 1^{10}\}$ & $36, 30, 27, 24$ & $10p^3 + 195p^4 - 1128p^5 + \dots - 55p^{12}$ \\
+$V_8 = \{21^{12}\}$ & $36, 33, 30, 27$ & $220p^4 - 693p^5 - 660p^6 + \dots + 275p^{13}$ \\
+$V_9 = \{1^{14}\}$ & $39, 36, 33, 30$ & $2002p^5 - 15015p^6 + 51480p^7 - \dots - 715p^{14}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{theorem}[Exact Nine-Reversal Law for $(10,6)$ vs.\ $(14,10)$]\label{thm:r4}
+For $(n_1, k_1) = (10, 6)$ versus $(n_2, k_2) = (14, 10)$ ($r = 4$) and every $p \in (0, 0.01]$,
+\[
+\Rmax(10, 14; 4, p) \;=\; 9.
+\]
+\end{theorem}
+
+\begin{proof}
+\emph{Upper bound ($R \le 9$).} Enumerating all $42$ partitions of $10$ and $135$ partitions of $14$ and certifying all $57/57$ adjacent distinct loss-polynomial inequalities on $(0, 0.01]$ via exact rational Bernstein certificates establishes the complete undominated state drop order. Short-lived intermediate states (such as Narrow $(3,2,1^5)$ at $p^2 + 10p^3 - \dots$ between $S_1$ and $S_2$, and Wide $(3,2^3,1^5)$ at $3p^2 + 23p^3 - \dots$ and $(3,2,1^9)$ at $p^2 + 36p^3 - \dots$) lie inside the same side's consecutive drop run without creating a new alternation. Collapsing consecutive drops on the same side produces exactly $11$ alternating drop runs before Narrow becomes infeasible:
+\[
+\underbrace{V_0, V_1, V_2}_{\mathrm{W}} \to \underbrace{S_0}_{\mathrm{N}} \to \underbrace{V_3}_{\mathrm{W}} \to \underbrace{S_1}_{\mathrm{N}} \to \underbrace{V_4, V_5, V_6}_{\mathrm{W}} \to \underbrace{S_2}_{\mathrm{N}} \to \underbrace{V_7}_{\mathrm{W}} \to \underbrace{S_3, S_4}_{\mathrm{N}} \to \underbrace{V_8}_{\mathrm{W}} \to \underbrace{S_5}_{\mathrm{N}} \to \underbrace{V_9}_{\mathrm{W}}.
+\]
+This immediately implies $R \le 11$. Moreover, achieving $10$ or $11$ reversals requires at least $11$ alternating winner phases starting with $\mathrm{W}$, which forces the first ten alternating drops to each trigger a strict reversal. In particular, the capacity vector $w$ must satisfy the strict chain
+\[
+U(S_0) > U(V_3) > U(S_1) > U(V_4) > U(S_2) > U(V_7) > U(S_3) > U(V_8) > U(S_5) > U(V_9) > U(S_6)
+\]
+(where the final inequality is omitted only if stopping at $10$ reversals, leaving the prefix through $U(S_3)$ intact). We now prove that the five-state subchain
+\begin{equation}\label{eq:impossible-subchain}
+U(S_1) \;>\; U(V_4) \;>\; U(S_2) \;>\; U(V_7) \;>\; U(S_3)
+\end{equation}
+is infeasible for every capacity vector $w \in \R_{>0}^M$.
+
+Set $u := U(S_2) / 30 > 0$. We deduce five inequalities from~\eqref{eq:impossible-subchain}:
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+\item \emph{$S_3$ must bind at $s = 1$, hence $T_1 < 40u$.} Comparing $S_3 = \{2^5\}$ with $S_2 = \{31^7, 2^5\}$, every scaled constraint of $2^5$ except $s = 1$ ($R(0) = 50$, $R(2) = 30$, $R(3) = 20$, $R(4) = 10$, and $R(s) = 0$ for $s \ge 5$) is at most the corresponding constraint of $31^7$ ($50, 30, 25, 20, 15, \dots$). Thus if $2^5$ bound at any index $s \ne 1$, no convex combination with $31^7$ could strictly improve $U(S_3)$, contradicting $U(S_2) > U(S_3)$. Therefore $U(S_3) = 30\,T_1/40$, and $U(S_2) > U(V_7) > U(S_3)$ implies $T_1 / 40 < U(V_7)/30 < u$, so $T_1 < 40 u$.
+\item \emph{Lower bounds on $T_0, T_1, T_2$.} Since every pattern in $S_1 = \{331^4, 2^5\}$ has $R(0) = 50$ and $R(1) \ge 35$, $U(S_1) > U(S_2) = 30u$ implies $T_0 > 50 u$ and $T_1 > 35 u$. Similarly, every pattern in $V_4 = \{31^{11}, 2^7\}$ has $R(2) = 30$, so $U(V_4) > U(S_2) = 30u$ implies $T_2 > 30 u$.
+\item \emph{Constraints $s \ge 4$ are slack for $31^7$ at level $u$.} From steps~1 and~2, $U(V_7)/30 > T_1/40 > (35/40) u = \tfrac{7}{8} u$. Because $V_7 = \{2^2 1^{10}\}$ has $R_{V_7}(s) = (24, 21, 18, 15, 12, 9, 6, 3)$ for $s = 4, 5, 6, 7, 8, 9, 10, 11$, this yields
+\[
+T_4 > 21u,\quad T_5 > 18.375u,\quad T_6 > 15.75u,\quad T_7 > 13.125u,
+\]
+whereas $31^7$ requires only $R_{31^7}(s) = (20, 15, 10, 5)$ for $s = 4, 5, 6, 7$ and $0$ for $s \ge 8$. Hence $T_s > u R_{31^7}(s) \ge u R_{2^5}(s)$ strictly for all $s \ge 4$.
+\item \emph{Sum bound $T_1 + T_3 \le 60 u$.} Consider the convex mixture $c(\theta) = \theta \cdot (31^7) + (1 - \theta) \cdot (2^5)$ in $S_2$ for $\theta \in (0, 1)$. Its scaled constraint profile is
+\[
+R_{c(\theta)}(0) = 50,\quad R_{c(\theta)}(1) = 40 - 5\theta,\quad R_{c(\theta)}(2) = 30,\quad R_{c(\theta)}(3) = 20 + 5\theta,
+\]
+and $R_{c(\theta)}(s) \le R_{31^7}(s)$ for all $s \ge 4$. Because $35u < T_1 < 40u$, there is a unique $\theta^* \in (0, 1)$ solving $u(40 - 5\theta^*) = T_1$. At $\theta = \theta^*$, constraints $s = 0, 2$ and all $s \ge 4$ are strictly slack at level $u$ (by steps~2 and~3). If $T_3 > u(20 + 5\theta^*)$ held strictly, then increasing $\theta$ slightly above $\theta^*$ would make every constraint $s \ge 0$ strictly slack at level $u$, contradicting $u = U(S_2)/30$. Consequently $T_3 \le u(20 + 5\theta^*)$, and adding $T_1 = u(40 - 5\theta^*)$ yields
+\[
+T_1 + T_3 \;\le\; 60 u.
+\]
+\item \emph{Contradiction with $U(V_4) > 30u$.} Every pattern $\lambda \in V_4 = \{31^{11}, 2^7\}$ satisfies $\Lambda_\lambda(1) + \Lambda_\lambda(3) \le 8$: specifically, $\Lambda_{31^{11}}(1) + \Lambda_{31^{11}}(3) = 3 + 5 = 8$ and $\Lambda_{2^7}(1) + \Lambda_{2^7}(3) = 2 + 6 = 8$. Hence for every convex combination $c \in \Delta(V_4)$,
+\[
+R_c(1) + R_c(3) \;=\; 3\bigl(28 - (\Lambda_c(1) + \Lambda_c(3))\bigr) \;\ge\; 3(28 - 8) \;=\; 60.
+\]
+Therefore
+\[
+\frac{U(V_4)}{30} \;\le\; \frac{T_1 + T_3}{R_c(1) + R_c(3)} \;\le\; \frac{60 u}{60} \;=\; u \;=\; \frac{U(S_2)}{30},
+\]
+contradicting $U(V_4) > U(S_2)$.
+\end{enumerate}
+Hence neither $10$ nor $11$ reversals can occur, proving $R \le 9$ for all $M$, $w$, and $p \in (0, 0.01]$.
+
+\medskip
+\emph{Matching lower bound ($R = 9$).} Take $M = 15$ domains with capacity vector
+\[
+w \;=\; (100, 22, 19, \underbrace{10, \dots, 10}_{12}),
+\]
+whose tail capacities are $T = (261, 161, 139, 120, 110, 100, \dots, 10)$. For every $p \in (0, 0.01]$, the certified polynomial ordering produces the exact ten-phase alternating sequence $\mathrm{W} \to \mathrm{N} \to \mathrm{W} \to \mathrm{N} \to \mathrm{W} \to \mathrm{N} \to \mathrm{W} \to \mathrm{N} \to \mathrm{W} \to \mathrm{N}$ detailed in Table~\ref{tab:nine-reversals} (verified in exact rational primal-dual arithmetic at both $p = 10^{-3}$ and $p = 10^{-2}$; note that the rational capacity values in each phase depend only on $w$, while the interval endpoints scale continuously with $p$). Note in particular Phase~3, where $V_4 = \{31^{11}, 2^7\}$ uses the genuine non-trivial mixture $\varphi = 1/2$ on $31^{11}$ and $1/2$ on $2^7$ to achieve $U_W = 139 > 138 = U_N$ ($T_1/34.5 = 4.667$, $T_2/30 = 4.633$, $T_3/25.5 = 4.706$). This completes the proof that $\Rmax(10, 14; 4, p) = 9$.
+\end{proof}
+
+\begin{table}[t]
+\centering
+\caption{Exact-rational ten-phase, nine-reversal certificate for $(10,6)$ vs.\ $(14,10)$ on $w = (100, 22, 19, 10^{12})$ at $p = 10^{-3}$ (identical rational capacities and nine reversals hold at $p = 10^{-2}$). Every interval LP has exact zero duality gap in $\Q$.}
+\label{tab:nine-reversals}
+\footnotesize
+\begin{tabular}{@{}clllllc@{}}
+\toprule
+\textbf{Phase} & \textbf{$\varepsilon$ interval ($p = 10^{-3}$)} & \textbf{Exact $U_N$} & \textbf{Dec.\ $U_N$} & \textbf{Exact $U_W$} & \textbf{Dec.\ $U_W$} & \textbf{Win} \\
+\midrule
+1 & $(5.000\times 10^{-6},\, 1]$ & $783/5$ & $156.60$ & $1305/7 \to 161$ & $186.43 \to 161.00$ & $\mathrm{W}$ \\
+2 & $(2.998\times 10^{-6},\, 5.000\times 10^{-6})$ & $783/5$ & $156.60$ & $1610/11$ & $146.36$ & $\mathrm{N}$ \\
+3 & $(5.467\times 10^{-8},\, 2.998\times 10^{-6})$ & $138$ & $138.00$ & $1610/11 \to 139$ & $146.36 \to 139.00$ & $\mathrm{W}$ \\
+4 & $(2.093\times 10^{-8},\, 5.467\times 10^{-8})$ & $138$ & $138.00$ & $805/6 \to 400/3$ & $134.17 \to 133.33$ & $\mathrm{N}$ \\
+5 & $(1.019\times 10^{-8},\, 2.093\times 10^{-8})$ & $483/4$ & $120.75$ & $400/3$ & $133.33$ & $\mathrm{W}$ \\
+6 & $(6.025\times 10^{-9},\, 1.019\times 10^{-8})$ & $483/4$ & $120.75$ & $120$ & $120.00$ & $\mathrm{N}$ \\
+7 & $(2.193\times 10^{-10},\, 6.025\times 10^{-9})$ & $834/7$ & $119.14$ & $120$ & $120.00$ & $\mathrm{W}$ \\
+8 & $(5.585\times 10^{-11},\, 2.193\times 10^{-10})$ & $834/7$ & $119.14$ & $1200/11$ & $109.09$ & $\mathrm{N}$ \\
+9 & $(1.987\times 10^{-12},\, 5.585\times 10^{-11})$ & $720/7$ & $102.86$ & $1200/11$ & $109.09$ & $\mathrm{W}$ \\
+10 & $(2.510\times 10^{-13},\, 1.987\times 10^{-12})$ & $720/7$ & $102.86$ & $0$ & $0.00$ & $\mathrm{N}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:reversals} displays the complete ten-phase staircase on $w = (100, 22, 19, 10^{12})$ alongside the production 39-cluster multi-region storage topology evaluated on the same $\varepsilon$ axis (analyzed in Section~\ref{sec:empirical}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{fig1_nine_reversals_staircase.pdf}
+\caption{Multi-chunk SLA-constrained logical capacity $U_N(\varepsilon)$ for $(10,6)$ (dashed vermilion) versus $U_W(\varepsilon)$ for $(14,10)$ (solid navy) at $p = 10^{-3}$ as $\varepsilon$ decreases left-to-right. (a) Extremal 15-domain witness $w = (100, 22, 19, 10^{12})$ achieving all 10 alternating phases and 9 strict reversals (Theorem~\ref{thm:r4}). (b) Production 39-cluster heterogeneous multi-region storage fleet ($W = 740.03\text{ PiB}$), realizing 5 strict reversals (6 alternating phases) across the same $\varepsilon$ sweep.}
+\label{fig:reversals}
+\end{figure}
+
+\subsection{Head-Partition Mechanism and an Open Conjecture for \texorpdfstring{$r \ge 5$}{r >= 5}}\label{sec:conjecture}
+
+The four exact reversal ceilings proved in Proposition~\ref{prop:r1} and Theorems~\ref{thm:r2}, \ref{thm:r3}, and~\ref{thm:r4} are
+\[
+r = 1:\; 1,\qquad r = 2:\; 3,\qquad r = 3:\; 5,\qquad r = 4:\; 9,
+\]
+which coincide with $2p(r) - 1$ for $r \in \{1, 2, 3, 4\}$, where $p(r) \in \{1, 2, 3, 5, 7, 11, \dots\}$ is the integer partition function. Lemma~\ref{lem:parity-id} explains why partitions of $r$ govern the reversal structure: Wide's strict advantage can arise only from prefix constraints with $\Lambda(s) < r$. Consequently, the distinct regimes in which Wide can reclaim the lead correspond to the ``head'' of a placement pattern truncated at total weight $r$, and these heads are precisely the integer partitions of $r$ (for $r = 4$: $4$, $31$, $22$, $211$, and $1111$, yielding $5$ Wide-winning phases interleaved with $5$ Narrow-winning phases).
+
+For general $n_1 < n_2$ and $r \ge 5$, two subtleties remain open: (i) finite-width end effects (as already observed for $(3,4)$ and $(5,6)$ at $r = 2$, and when a Wide prefix exceeds $n_1$ so Narrow's prefix caps at $n_1$), and (ii) potential loss-polynomial inversions at larger $p > 0.01$. We therefore frame the general formula strictly as an open conjecture.
+
+\begin{conjecture}[Partition-Number Reversal Law]\label{conj:2pr}
+For every parity $r \ge 1$ and all sufficiently large equal-parity widths $n_1 < n_2$ (with $n_1 \ge n_0(r)$ and sufficiently small $p > 0$),
+\[
+\Rmax(n_1, n_2; r, p) \;=\; 2 p(r) - 1.
+\]
+\end{conjecture}
+
+\section{Strict Placement, Schur-Concavity, and Minimax Regret}\label{sec:strict}
+
+We now specialize to strict domain anti-affinity, where every stripe places at most one chunk per domain ($\mu = 1^n$), as mandated by production systems that enforce strict rack or provider anti-affinity.
+
+\subsection{Closed-Form Schur-Concave Capacity and Integer Optimality}
+
+\begin{theorem}[Strict-Placement Capacity Law]\label{thm:strict-cap}
+Under strict one-chunk-per-domain placement for an $(n, k)$ code on $w_1 \ge \dots \ge w_M > 0$ ($M \ge n$):
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+\item The exact fractional stripe count and logical capacity are
+\begin{equation}\label{eq:strict-cap}
+x^*(w; n) \;=\; \min_{0 \le s < n} \frac{T_s}{n - s}, \qquad U_1(w; n, k) \;=\; k \cdot \min_{0 \le s < n} \frac{T_s}{n - s},
+\end{equation}
+which holds if and only if $\sum_{i=1}^{M} \min(w_i, x) \ge n x$.
+\item The capacity $U_1(w; n, k)$ is piecewise linear, concave, symmetric, and \textbf{Schur-concave} in $w$: if $w \succeq w'$, then $U_1(w; n, k) \le U_1(w'; n, k)$.
+\item For integer capacities $w \in \Z_{\ge 0}^M$, the exact maximum integer stripe count is $\lfloor x^*(w; n) \rfloor$, yielding exact integer logical capacity $k \lfloor x^*(w; n) \rfloor$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Setting $F = \{1^n\}$ in Theorem~\ref{thm:capacity} gives $\Lambda_{1^n}(s) = \min(s, n)$, simplifying~\eqref{eq:cap-minmax} directly to~\eqref{eq:strict-cap}. Note also that $\sum_{i=1}^{M} \min(w_i, x) = \min_{0 \le s \le M} (s x + T_s)$, which is at least $n x$ iff $T_s \ge (n - s) x$ for every $0 \le s < n$.
+
+For each $s \in \{0, \dots, n-1\}$, $T_s(w) = \sum_{i=s+1}^{M} w_i$ is the sum of the $M - s$ smallest coordinates of $w$, which is symmetric and concave (as the pointwise minimum of linear sums over $(M-s)$-subsets). Hence $U_1(w; n, k)$, as the pointwise minimum of $n$ symmetric concave functions, is piecewise linear, symmetric, and concave, and therefore Schur-concave~\cite{marshall2011inequalities}.
+
+For integer capacities $w \in \Z_{\ge 0}^M$, let $x_{\mathrm{int}} := \lfloor x^*(w; n) \rfloor$. Because $x_{\mathrm{int}} \le x^*(w; n)$, $\sum_{i=1}^{M} \min(w_i, x_{\mathrm{int}}) \ge n x_{\mathrm{int}}$. Define the integer degree sequence $d_i := \min(w_i, x_{\mathrm{int}})$ (reduced arbitrarily by $\sum_i d_i - n x_{\mathrm{int}}$ so $\sum_i d_i = n x_{\mathrm{int}}$ while preserving $0 \le d_i \le x_{\mathrm{int}}$). By the Gale--Ryser theorem for $(0,1)$-matrices with constant row sum $n$ and column sums $d_i \le x_{\mathrm{int}}$ (equivalently, McNaughton's wrap-around scheduling algorithm~\cite{mcnaughton1959scheduling}), an explicit integral placement of $x_{\mathrm{int}}$ stripes exists. Since no integral allocation can exceed the fractional optimum $x^*(w;n)$, $x_{\mathrm{int}}$ is exact.
+\end{proof}
+
+\subsection{Exact Lorenz-Curve Switching Boundary}
+
+For two equal-parity codes $(n_1, k_1)$ and $(n_2, k_2)$ with $n_1 < n_2$ and $n_1 - k_1 = n_2 - k_2 = r$, define the \emph{head bottleneck} of Narrow and the \emph{tail bottleneck} of Wide:
+\begin{equation}\label{eq:head-tail}
+\Head_1(w) \;:=\; \min_{0 \le s \le r} \frac{T_s}{1 + (r - s)/k_1},
+\qquad
+\Tail_2(w) \;:=\; \min_{r < s < n_2} \frac{T_s}{1 - (s - r)/k_2}.
+\end{equation}
+In terms of the discrete Lorenz curve $L(q)$ of $w$ (where $L(1 - s/M) = T_s / W$), both $\Head_1(w)/W$ and $\Tail_2(w)/W$ are explicit linear functionals of the Lorenz ordinates on opposite sides of the parity pivot $s = r$.
+
+\begin{theorem}[Exact Switching Boundary]\label{thm:switching}
+Let $r \ge 1$, $r < n_1 < n_2$, and $w_1 \ge \dots \ge w_M > 0$ ($M \ge n_2$). Then under strict placement:
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=1pt]
+\item Narrow strictly beats Wide ($U_1(w; n_1, k_1) > U_1(w; n_2, k_2)$) if and only if $\Tail_2(w) < \Head_1(w)$.
+\item Wide strictly beats Narrow ($U_1(w; n_2, k_2) > U_1(w; n_1, k_1)$) if and only if $\Head_1(w) < \min(\Tail_2(w), T_r)$.
+\item Otherwise they tie ($\Head_1(w) = \min(\Tail_2(w), T_r)$), with common value
+\[
+U_1(w; n_1, k_1) \;=\; U_1(w; n_2, k_2) \;=\; \Head_1(w) \;=\; \min\bigl(\Tail_2(w),\, T_r\bigr),
+\]
+occurring either when $\Head_1(w) = T_r \le \Tail_2(w)$ (tie at $T_r$) or when $\Head_1(w) = \Tail_2(w) < T_r$ (tie strictly below $T_r$).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+By Lemma~\ref{lem:parity-id} with $g = s$, write $U_N = \min(\Head_1, \Tail_1)$ and $U_W = \min(\Head_2, \Tail_2)$, where $\Head_i := \min_{0 \le s \le r} T_s / (1 + (r-s)/k_i)$ and $\Tail_i := \min_{r < s < n_i} T_s / (1 - (s-r)/k_i)$. Since $k_1 < k_2$ and $T_s > 0$ for $s < n_2 \le M$:
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt]
+\item At $s = r$, both head terms equal $T_r$, so $\Head_1 \le \Head_2 \le T_r$; moreover $\Head_1 < \Head_2$ whenever $\Head_1 < T_r$ (since every $s < r$ term is strictly smaller for $k_1$ than for $k_2$).
+\item For every $r < s < n_1$, Narrow's denominator $1 - (s-r)/k_1$ is strictly smaller than Wide's $1 - (s-r)/k_2$, and Wide includes additional indices $n_1 \le s < n_2$. Hence $\Tail_1 > \Tail_2$ strictly.
+\end{itemize}
+Since $\Head_1 \le T_r$ always, comparing $\Head_1$ against $\min(\Tail_2, T_r)$ partitions all capacity vectors into four mutually exclusive, exhaustive cases:
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt]
+\item $\Tail_2 < \Head_1$ (equivalently $\min(\Tail_2, T_r) < \Head_1$): then $U_W \le \Tail_2 < \Head_1 \le \Head_2$ and $\Tail_2 < \Tail_1$, so $U_N = \min(\Head_1, \Tail_1) > \Tail_2 = U_W$.
+\item $\Head_1 < \min(\Tail_2, T_r)$: then $\Head_1 < \Head_2$ and $\Head_1 < \Tail_2 < \Tail_1$, so $U_N = \Head_1 < \min(\Head_2, \Tail_2) = U_W$.
+\item $\Head_1 = T_r \le \Tail_2$: then $T_r = \Head_1 \le \Head_2 \le T_r$ gives $\Head_2 = T_r$, and $T_r \le \Tail_2 < \Tail_1$, so $U_N = U_W = T_r = \Head_1 = \min(\Tail_2, T_r)$.
+\item $\Head_1 = \Tail_2 < T_r$: then $\Head_1 < T_r$ forces $\Head_1 < \Head_2$, so $\Tail_2 = \Head_1 < \Head_2$ and $\Head_1 = \Tail_2 < \Tail_1$, giving $U_N = \min(\Head_1, \Tail_1) = \Head_1 = \Tail_2 = \min(\Head_2, \Tail_2) = U_W < T_r$.
+\end{itemize}
+\end{proof}
+
+Both tie regimes arise concretely. In particular, the bimodal 14-domain witness $w = (19^{10}, 15^4)$ analyzed in Section~\ref{sec:mixed} illustrates the second tie regime for $(10,6)$ vs.\ $(14,10)$: here $T_0 = 250$, $T_4 = 174$, and $T_{10} = 60$, so $\Head_1(w) = 6 \cdot 250 / 10 = 150$ and $\Tail_2(w) = 10 \cdot 60 / 4 = 150 < T_4 = 174$, causing both single widths to tie at $150$ strictly below $T_4$.
+
+For $(10,6)$ versus $(14,10)$, Theorem~\ref{thm:switching} reduces width selection to a single closed-form test on the tail sums $T_s$: Narrow strictly wins if and only if
+\[
+\min_{5 \le s \le 13} \frac{10\,T_s}{14 - s} \;<\; \min\!\left(\frac{6 T_0}{10},\; \frac{6 T_1}{9},\; \frac{6 T_2}{8},\; \frac{6 T_3}{7},\; T_4\right).
+\]
+
+\subsection{Asymmetric Minimax Regret of Fixed Width Selection}
+
+\begin{theorem}[Asymmetric Regret Bounds]\label{thm:regret}
+Let $r \ge 1$ and $r < n_1 < n_2$ ($k_i = n_i - r$) under strict placement across all $M \ge n_2$ and $w \in \R_{>0}^M$.
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+\item \textbf{Unrestricted Wide regret is unbounded:} $\sup_w U_1(w; n_1, k_1) / U_1(w; n_2, k_2) = +\infty$.
+\item \textbf{Fixed-saturation Wide regret:} Restricted to fleets where Wide binds at index $s \in (r, n_1)$,
+\begin{equation}\label{eq:fixed-s-regret}
+\sup_{w :\, \text{Wide binds at } s} \frac{U_1(w; n_1, k_1)}{U_1(w; n_2, k_2)} \;=\; \frac{(n_2 - s) k_1}{(n_1 - s) k_2}.
+\end{equation}
+\item \textbf{Reverse Narrow regret is strictly bounded:} For every $w \in \R_{>0}^M$,
+\begin{equation}\label{eq:reverse-regret}
+\frac{U_1(w; n_2, k_2)}{U_1(w; n_1, k_1)} \;\le\; \frac{k_2 / n_2}{k_1 / n_1},
+\end{equation}
+with equality on any balanced fleet ($w_1 = \dots = w_M$).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(i)} Take $M = n_2$ with $w = (1^{n_1}, \delta^{n_2 - n_1})$ for $\delta \downarrow 0$. Then $U_1(w; n_1, k_1) \ge k_1 \min_{0 \le s < n_1} (n_1 - s)/(n_1 - s) = k_1$, while $U_1(w; n_2, k_2) \le k_2 T_{n_1}/(n_2 - n_1) = k_2 \delta \to 0$.
+
+\emph{(ii)} Suppose Wide binds at $s \in (r, n_1)$, so $U_W = k_2 T_s / (n_2 - s)$. By~\eqref{eq:strict-cap}, $U_N \le k_1 T_s / (n_1 - s)$, immediately giving $U_N / U_W \le (n_2 - s) k_1 / ((n_1 - s) k_2)$. To see tightness, take $s$ large domains of capacity $L \gg 1$ and $N \gg n_2$ small domains of capacity $1/N$ (so $T_s = 1$ and $T_{s+j} = 1 - j/N \to 1$ for every fixed $j < n_2 - s$). As $L, N \to \infty$, both codes bind at $s$ with $U_W \to k_2/(n_2 - s)$ and $U_N \to k_1/(n_1 - s)$, attaining~\eqref{eq:fixed-s-regret}.
+
+\emph{(iii)} Suppose Narrow binds at index $s \in \{0, \dots, n_1 - 1\}$, so $U_N = k_1 T_s / (n_1 - s)$. Since $U_W \le k_2 T_s / (n_2 - s)$,
+\[
+\frac{U_W}{U_N} \;\le\; \frac{k_2 (n_1 - s)}{k_1 (n_2 - s)}.
+\]
+Because $n_1 < n_2$, the map $s \mapsto (n_1 - s)/(n_2 - s) = 1 - (n_2 - n_1)/(n_2 - s)$ is strictly decreasing in $s$ on $[0, n_1 - 1]$, so its maximum occurs at $s = 0$, yielding~\eqref{eq:reverse-regret}. Equality holds whenever $w_1 = \dots = w_M$ (where both codes bind at $s = 0$).
+\end{proof}
+
+For $(10,6)$ versus $(14,10)$, the fixed-saturation regret ceilings~\eqref{eq:fixed-s-regret} are:
+\[
+\begin{array}{c|cccccc}
+s & 5 & 6 & 7 & 8 & 9 & \ge 10 \\
+\hline
+\sup U_N / U_W & 1.08 & 1.20 & 1.40 & 1.80 & 3.00 & \infty
+\end{array}
+\]
+Consequently, observing a $+30\%$ strict-placement advantage for $(10,6)$ over $(14,10)$ mathematically implies that at least $s \ge 7$ domains are saturated at Wide's optimum. Conversely, the worst-case penalty for deploying Narrow $(10,6)$ instead of Wide $(14,10)$ is capped at $(5/7)/(3/5) = 25/21 \approx +19.05\%$. Choosing Narrow on a balanced fleet incurs a bounded cost; choosing Wide on a skewed fleet can collapse usable capacity arbitrarily close to zero.
+
+\section{Mixed-Width Portfolios and Two-Width Optimality}\label{sec:mixed}
+
+Now allow an operator to partition domain capacity simultaneously across a finite menu of strict-placement stripe configurations $\mathcal{M} = \{(n_a, k_a)\}_{a=1}^{A}$ with distinct widths $1 \le n_1 < n_2 < \dots < n_A \le M$ and $1 \le k_a < n_a$.
+
+\subsection{Exact Mixed-Width LP and the Universal Equal-Parity Ceiling}
+
+Because strict-placement loads from stripes of width $n_a$ form the scaled permutohedron $X_a \Pi(1^{n_a})$ with submodular prefix function $X_a \min(|S|, n_a)$, the exact Minkowski-sum base-polytope argument of Theorem~\ref{thm:capacity} yields the mixed-width primal and dual linear programs:
+\begin{align}
+\Umix(w; \mathcal{M}) \;&=\; \max_{X \ge 0} \left\{ \sum_{a=1}^{A} k_a X_a \;:\; \sum_{a=1}^{A} \pos{n_a - s} X_a \le T_s \;\;\forall s \in \{0, \dots, M-1\} \right\} \label{eq:mix-primal}\\
+&=\; \min_{y \ge 0} \left\{ \sum_{s=0}^{M-1} y_s T_s \;:\; Y(n_a) := \sum_{s=0}^{M-1} y_s \pos{n_a - s} \ge k_a \;\;\forall a \in \{1, \dots, A\} \right\}. \label{eq:mix-dual}
+\end{align}
+Notice that every dual feasible vector $y \ge 0$ generates a nonnegative, nondecreasing, piecewise-linear \emph{convex} function $Y(n) = \sum_{s=0}^{M-1} y_s \pos{n - s}$ with $Y(0) = 0$ and slope breakpoints at integers $s$ where $y_s > 0$.
+
+\begin{corollary}[Universal Equal-Parity Portfolio Ceiling]\label{cor:Tr-ceiling}
+If $\mathcal{M}$ is any equal-parity menu ($n_a - k_a = r$ with $n_a > r$ for all $a$), then for every capacity vector $w \in \R_{>0}^M$,
+\[
+\Umix(w; \mathcal{M}) \;\le\; T_r \;=\; \sum_{i=r+1}^{M} w_i.
+\]
+\end{corollary}
+
+\begin{proof}
+Evaluating the $s = r$ primal constraint in~\eqref{eq:mix-primal} gives $\sum_{a=1}^{A} (n_a - r) X_a = \sum_{a=1}^{A} k_a X_a \le T_r$ (equivalently, the dual vector $y_r = 1$ and $y_s = 0$ for $s \ne r$ gives $Y(n_a) = n_a - r = k_a$ and dual objective $T_r$).
+\end{proof}
+
+\subsection{Adjacent-Two-Width Optimality and Convex-Chain Sharpness}
+
+\begin{theorem}[Adjacent-Two-Width Portfolio Theorem]\label{thm:two-width}
+Suppose the menu $\mathcal{M} = \{(n_a, k_a)\}_{a=1}^{A}$ satisfies discrete concavity of $k$ in $n$:
+\[
+\frac{k_b - k_a}{n_b - n_a} \;\ge\; \frac{k_c - k_b}{n_c - n_b} \qquad \text{whenever } a < b < c
+\]
+(which holds in particular for every equal-parity menu $k_a = n_a - r$). Then for every capacity vector $w \in \R_{>0}^M$, there exists an optimal mixed-width allocation $X^*$ of~\eqref{eq:mix-primal} supported on at most two widths, and those widths are adjacent in $\mathcal{M}$.
+\end{theorem}
+
+\begin{proof}
+Because the feasible region of~\eqref{eq:mix-primal} is nonempty and compact (since $n_a X_a \le T_0$), the set $\mathcal{O}^*$ of optimal solutions is nonempty and compact. Choose $X^* \in \mathcal{O}^*$ minimizing the continuous quadratic potential
+\[
+\Psi(X) \;:=\; \sum_{a=1}^{A} X_a n_a^2.
+\]
+Suppose for contradiction that $X^*$ places positive mass on two nonadjacent widths: $X^*_a > 0$ and $X^*_c > 0$ with $a < b < c$ for some intermediate index $b \in \{1, \dots, A\}$. Let $\lambda := (n_c - n_b)/(n_c - n_a) \in (0, 1)$, so that $n_b = \lambda n_a + (1 - \lambda) n_c$. Choose $\delta := \min(X^*_a / \lambda, X^*_c / (1 - \lambda)) > 0$, and form $X'$ by setting
+\[
+X'_a = X^*_a - \lambda \delta,\qquad X'_b = X^*_b + \delta,\qquad X'_c = X^*_c - (1 - \lambda)\delta,
+\]
+leaving all other coordinates unchanged. Clearly $X' \ge 0$. For every $s \in \{0, \dots, M-1\}$, convexity of $n \mapsto \pos{n - s}$ gives $\pos{n_b - s} \le \lambda \pos{n_a - s} + (1 - \lambda)\pos{n_c - s}$, so every constraint of~\eqref{eq:mix-primal} loosens weakly and $X'$ is primal feasible. By concavity of $k$ in $n$, $k_b \ge \lambda k_a + (1 - \lambda) k_c$, so the objective satisfies $\sum_j k_j X'_j \ge \sum_j k_j X^*_j$; thus $X' \in \mathcal{O}^*$. Finally, by strict convexity of $n \mapsto n^2$,
+\[
+\Psi(X') - \Psi(X^*) \;=\; \delta\bigl(n_b^2 - \lambda n_a^2 - (1-\lambda) n_c^2\bigr) \;=\; -\delta (n_b - n_a)(n_c - n_b) \;<\; 0,
+\]
+contradicting the minimality of $\Psi(X^*)$. Hence no two nonadjacent widths can be simultaneously positive in $X^*$, so $|\mathrm{supp}(X^*)| \le 2$ with adjacent support.
+\end{proof}
+
+When parity grows sublinearly with stripe width $n$ (as occurs under a fixed binomial SLA $\Pr(\mathrm{Bin}(n, p) > r(n)) \le \varepsilon$), $k(n) = n - r(n)$ is no longer concave. The next theorem characterizes optimal support for arbitrary menus and proves that arbitrarily many widths can be uniquely required.
+
+\begin{theorem}[General Strictly Convex Support and Dual-Certified Sharpness]\label{thm:convex-support}
+Let $\mathcal{M} = \{(n_a, k_a)\}_{a=1}^{A}$ be an arbitrary menu with $0 < n_1 < \dots < n_A \le M$.
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+\item \textbf{Strictly convex support:} For every $w \in \R_{>0}^M$, there exists an optimal allocation $X^*$ whose support widths $\{n_a : X^*_a > 0\}$, together with the origin $(0, 0)$, lie in strictly convex position in the $(n, k)$ plane: their consecutive slopes strictly increase.
+\item \textbf{Sharpness with unique optimality:} Conversely, let $\mathcal{C} = \{(n_{i_1}, k_{i_1}), \dots, (n_{i_q}, k_{i_q})\} \subseteq \mathcal{M}$ be any subset whose points together with $(0, 0)$ have strictly increasing slopes $0 < d_1 < d_2 < \dots < d_q$ (where $d_j := (k_{i_j} - k_{i_{j-1}})/(n_{i_j} - n_{i_{j-1}})$ with $(n_{i_0}, k_{i_0}) = (0,0)$), and whose piecewise-linear convex interpolation $Y_{\mathcal{C}}(n)$ lies strictly above every point $(n_a, k_a) \in \mathcal{M} \setminus \mathcal{C}$. Then for any positive vector $\bar{X} \in \R_{>0}^q$, defining the capacity vector
+\begin{equation}\label{eq:sharp-w}
+w_t \;:=\; \sum_{j=1}^{q} \bar{X}_j\,\mathbf{1}[n_{i_j} \ge t] \qquad (t = 1, \dots, n_{i_q}),
+\end{equation}
+makes $\bar{X}$ (padded with zeros outside $\mathcal{C}$) the \textbf{unique} optimal solution of~\eqref{eq:mix-primal}.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(i)} Let $X^*$ minimize $\Psi(X) = \sum_{a=1}^{A} X_a n_a^2$ over all optimal solutions of~\eqref{eq:mix-primal}, and let $y^* \ge 0$ be an optimal dual solution of~\eqref{eq:mix-dual}, generating the convex function $Y^*(n) = \sum_s y^*_s \pos{n - s}$ with $Y^*(0) = 0$ and $Y^*(n_a) \ge k_a$ for all $a$. By complementary slackness, every $a \in \mathrm{supp}(X^*)$ satisfies $Y^*(n_a) = k_a$, so the points $\{(0,0)\} \cup \{(n_a, k_a) : X^*_a > 0\}$ all lie on the graph of the convex function $Y^*$, hence their consecutive slopes are nondecreasing. If three consecutive points (possibly starting at $(0,0)$) were collinear, say $(n_a, k_a), (n_b, k_b), (n_c, k_c)$ with $X^*_a > 0$ and $X^*_c > 0$ (or $(0,0), (n_b, k_b), (n_c, k_c)$ with $X^*_c > 0$), then replacing mass on $\{a, c\}$ by $b$ (or scaling down $c$ and shifting to $b$ when $a = 0$) preserves feasibility and objective while strictly decreasing $\Psi(X)$ as in Theorem~\ref{thm:two-width}, a contradiction. Hence the consecutive slopes are strictly increasing.
+
+\emph{(ii)} Define the dual weights $y \in \R_{\ge 0}^{n_{i_q}}$ by
+\begin{equation}\label{eq:dual-cert}
+y_0 \;=\; d_1 \;>\; 0, \qquad y_{n_{i_j}} \;=\; d_{j+1} - d_j \;>\; 0 \quad (j = 1, \dots, q - 1),
+\end{equation}
+and $y_s = 0$ for all other $s$. By construction, $Y(n) = \sum_s y_s \pos{n - s}$ is the exact piecewise-linear convex function interpolating $(0,0)$ and $\mathcal{C}$, so $Y(n_{i_j}) = k_{i_j}$ for all $j = 1, \dots, q$ and $Y(n_a) > k_a$ strictly for all $(n_a, k_a) \in \mathcal{M} \setminus \mathcal{C}$. Thus $y$ is dual feasible. For $w$ defined by~\eqref{eq:sharp-w}, the tail capacities satisfy $T_s = \sum_{j=1}^{q} \bar{X}_j \pos{n_{i_j} - s}$ for every $s$, so $\bar{X}$ is primal feasible with exact equality in every constraint, and
+\[
+\sum_{s} y_s T_s \;=\; \sum_{j=1}^{q} \bar{X}_j \sum_s y_s \pos{n_{i_j} - s} \;=\; \sum_{j=1}^{q} \bar{X}_j k_{i_j}.
+\]
+Therefore both $\bar{X}$ and $y$ are optimal. For any optimal primal solution $X$, complementary slackness with $y$ forces: (a) $X_a = 0$ for every $(n_a, k_a) \notin \mathcal{C}$ because $Y(n_a) > k_a$, and (b) tight primal equality at every index $s \in \{0, n_{i_1}, \dots, n_{i_{q-1}}\}$ because $y_s > 0$:
+\[
+\sum_{r=j}^{q} (n_{i_r} - n_{i_{j-1}}) X_{i_r} \;=\; T_{n_{i_{j-1}}} \;=\; \sum_{r=j}^{q} (n_{i_r} - n_{i_{j-1}}) \bar{X}_r \qquad (j = 1, \dots, q).
+\]
+This $q \times q$ upper-triangular linear system has strictly positive diagonal entries $n_{i_j} - n_{i_{j-1}} > 0$, so back-substitution forces $X_{i_j} = \bar{X}_j$ uniquely for every $j = 1, \dots, q$.
+\end{proof}
+
+\begin{example}[Certified Three-Width Uniqueness Witness]
+Consider $\mathcal{M} = \{(5,2), (7,3), (10,6), (13,8), (16,11)\}$ with strictly convex chain $\mathcal{C} = \{(5,2), (10,6), (16,11)\}$ (slopes $d_1 = 2/5 < d_2 = 4/5 < d_3 = 5/6$) and $\bar{X} = (3, 4, 5)$, giving $w = (12^5, 9^5, 5^6)$. The positive dual certificate~\eqref{eq:dual-cert} is $y_0 = 2/5$, $y_5 = 2/5$, $y_{10} = 1/30$, which gives $Y(7) = 18/5 > 3$ and $Y(13) = 17/2 > 8$, certifying $U^* = 3(2) + 4(6) + 5(11) = 85$ and unique 3-width support.
+\end{example}
+
+\subsection{Exact Maximum Capacity Gain of Mixing Two Widths}
+
+\begin{theorem}[Exact Two-Width Mixing Gain]\label{thm:mix-gain}
+Let $(n_1, k_1)$ and $(n_2, k_2)$ satisfy $1 \le n_1 < n_2$ and $k_1/n_1 < k_2/n_2$. Across all $M \ge n_2$ and all capacity vectors $w \in \R_{>0}^M$,
+\begin{equation}\label{eq:mix-gain}
+\sup_{w} \frac{\Umix\bigl(w; \{(n_1, k_1), (n_2, k_2)\}\bigr)}{\max\bigl(U_1(w; n_1, k_1),\; U_1(w; n_2, k_2)\bigr)} \;=\; 2 - \frac{k_1 / n_1}{k_2 / n_2}.
+\end{equation}
+For any full equal-parity menu $\mathcal{M} = \{(n_a, n_a - r)\}_{a=1}^{A}$, the supremum gain of mixing over the best single width in $\mathcal{M}$ equals $\max_{1 \le a < A} \bigl(2 - \frac{k_a / n_a}{k_{a+1} / n_{a+1}}\bigr)$, attained on $M = n_{a+1}$ domains.
+\end{theorem}
+
+\begin{proof}
+Fix any $w \in \R_{>0}^M$ and an optimal two-width mix $(X_1, X_2)$ with $\Umix = k_1 X_1 + k_2 X_2$. Define the reduced bimodal capacity vector $\tilde{w} \in \R_{\ge 0}^M$ by $\tilde{w}_i = X_1 + X_2$ for $1 \le i \le n_1$, $\tilde{w}_i = X_2$ for $n_1 < i \le n_2$, and $\tilde{w}_i = 0$ for $i > n_2$. Its tail capacities are $\tilde{T}_s = X_1 \pos{n_1 - s} + X_2 \pos{n_2 - s} \le T_s$ for all $s \ge 0$ by primal feasibility of $(X_1, X_2)$. Hence $(X_1, X_2)$ remains feasible for $\tilde{w}$ (preserving $\Umix$), while shrinking $T_s$ to $\tilde{T}_s$ can only weakly decrease $U_1(w; n_1, k_1)$ and $U_1(w; n_2, k_2)$.
+
+On $\tilde{w}$, evaluating~\eqref{eq:strict-cap} explicitly gives:
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt]
+\item For $(n_1, k_1)$: $\tilde{T}_s / (n_1 - s) = X_1 + X_2 (n_2 - s)/(n_1 - s)$, which increases in $s \in [0, n_1 - 1]$, so it binds at $s = 0$ with $U_1(\tilde{w}; n_1, k_1) = k_1 (X_1 + X_2 n_2 / n_1)$.
+\item For $(n_2, k_2)$: $\tilde{T}_s / (n_2 - s) = X_2 + X_1 \pos{n_1 - s}/(n_2 - s)$, which decreases in $s$ and reaches its minimum $X_2$ for all $s \in [n_1, n_2 - 1]$, so $U_1(\tilde{w}; n_2, k_2) = k_2 X_2$.
+\end{itemize}
+If $X_2 = 0$, the ratio is $1$. Otherwise normalize $X_2 = 1$ and set $z := k_1 X_1 \ge 0$, $\rho := (k_1 / n_1)/(k_2 / n_2) \in (0, 1)$, so $k_1 n_2 / n_1 = \rho k_2$. The gain ratio on $\tilde{w}$ is
+\[
+g(z) \;:=\; \frac{z + k_2}{\max(k_2,\; z + \rho k_2)}.
+\]
+For $z \le (1 - \rho) k_2$, $g(z) = (z + k_2)/k_2$ is strictly increasing; for $z \ge (1 - \rho) k_2$, $g(z) = (z + k_2)/(z + \rho k_2) = 1 + (1 - \rho) k_2 / (z + \rho k_2)$ is strictly decreasing. Thus $g(z)$ achieves its unique global maximum at $z^* = (1 - \rho) k_2$, where
+\[
+g(z^*) \;=\; \frac{(2 - \rho) k_2}{k_2} \;=\; 2 - \rho \;=\; 2 - \frac{k_1 / n_1}{k_2 / n_2}.
+\]
+Because $\tilde{w}$ with $X_2 = 1$ and $X_1 = (1 - \rho) k_2 / k_1 > 0$ has $M = n_2$ strictly positive coordinates, this supremum is exactly attained.
+
+For a full equal-parity menu $\mathcal{M}$, Theorem~\ref{thm:two-width} implies that every fleet admits an optimal mix supported on some adjacent pair $\{(n_a, k_a), (n_{a+1}, k_{a+1})\}$, bounding the gain by $\max_{a} (2 - (k_a/n_a)/(k_{a+1}/n_{a+1}))$. Conversely, on the bimodal $M = n_{a+1}$ fleet $\tilde{w}$ constructed for the maximizing adjacent pair, every width $n_b \le n_a$ has $U_1(\tilde{w}; n_b, k_b) \le U_1(\tilde{w}; n_a, k_a)$ (since $\tilde{w}$ binds at $s = 0$ for $n_b \le n_a$ and $k_b/n_b \le k_a/n_a$), and every width $n_b > n_{a+1}$ is infeasible ($M = n_{a+1}$), so $\max_b U_1(\tilde{w}; n_b, k_b) = \max(U_1(\tilde{w}; n_a, k_a), U_1(\tilde{w}; n_{a+1}, k_{a+1}))$ and the ceiling is attained.
+\end{proof}
+
+\begin{example}[Exact $+16.00\%$ Two-Width Mixing Witness]
+For $(10,6)$ and $(14,10)$, the efficiencies are $k_1/n_1 = 3/5$ and $k_2/n_2 = 5/7$, so Theorem~\ref{thm:mix-gain} yields
+\[
+2 - \frac{3/5}{5/7} \;=\; 2 - \frac{21}{25} \;=\; \frac{29}{25} \;=\; 1.16 \quad (+16.00\%).
+\]
+Setting $X_1 = 4$ and $X_2 = 15$ gives the 14-domain bimodal fleet $w = (19^{10}, 15^4)$ ($W = 250$, $T_{10} = 60$). Narrow alone yields $U_1(w; 10, 6) = 6 \cdot 250 / 10 = 150$; Wide alone yields $U_1(w; 14, 10) = 10 \cdot 60 / 4 = 150$; and the mixed portfolio of $4$ narrow plus $15$ wide stripes uses every domain to exact capacity ($4 + 15 = 19$ on the first ten domains, $15$ on the remaining four) to deliver $\Umix = 6(4) + 10(15) = 174$, achieving $174 / 150 = 29/25 = 1.16$.
+\end{example}
+
+\section{Exact-Rational Verification and Production Fleet Evaluation}\label{sec:empirical}
+
+\subsection{Exact-Rational Certification Receipt}
+
+We implemented a self-contained verifier (\texttt{verify\_\allowbreak nine\_\allowbreak reversals\_\allowbreak and\_\allowbreak mixed.py}) in Python using arbitrary-precision rational arithmetic (\texttt{fractions.Fraction}) for every linear program (Bland's anti-cycling simplex over $\Q$) and every Bernstein polynomial ordering test. Each LP solve checks primal nonnegativity ($x \ge 0$), dual nonnegativity ($y \ge 0$), primal feasibility ($Ax \le T$), global dual feasibility across \emph{all} feasible partitions in $F$ (not merely undominated ones), and exact zero duality gap ($c^\top x = T^\top y$).
+
+In total, the verifier certifies \textbf{858 exact-rational primal-dual LP instances} and \textbf{85 exact-rational Bernstein polynomial ordering inequalities} in $0.68\text{ s}$ with zero floating-point tolerances:
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt]
+\item \textbf{Polynomial orderings on $(0, 0.01]$:} $57/57$ adjacent pairs for $(10,6)$ vs.\ $(14,10)$ ($11$ alternating drop runs) and $28/28$ adjacent pairs for $(9,6)$ vs.\ $(13,10)$ ($7$ alternating drop runs).
+\item \textbf{Reversal witnesses:} $120$ exact LP certificates each at $p = 10^{-3}$ and $p = 10^{-2}$ for the $9$-reversal witness $w = (100, 22, 19, 10^{12})$; $62$ LP certificates for the $r=3$ $5$-reversal witness; $28$ LP certificates for the $r=2$ $3$-reversal witness; exact $r=1$ checks at $p = 3/4$ ($0$ reversals) and $p = 1/4$ ($1$ reversal); and all $21$ pairs $3 \le n_1 < n_2 \le 9$ at $r = 2$, confirming only $(3,4)$ and $(5,6)$ give $1$ reversal while all $19$ others attain $3$.
+\item \textbf{Mixed-width certificates:} Exact primal-dual verification of the $+16.00\%$ witness ($174/150 = 29/25$), the $3$-width convex-chain dual uniqueness witness ($U^* = 85$, $y_0 = 2/5, y_5 = 2/5, y_{10} = 1/30$), and all production-fleet mixed-width LPs below.
+\end{itemize}
+
+\subsection{Evaluation on Multi-Region Storage Fleets and Synthetic Cloud/ASN Scenarios}
+
+We evaluate our exact capacity laws on two anonymized production heterogeneous multi-region storage topologies ($740.03\text{ PiB}$ total raw capacity) and two synthetic heavy-tailed multi-cloud/ASN scenarios, alongside the bimodal 14-rack witness $w = (19^{10}, 15^4)$:
+\begin{enumerate}[leftmargin=1.8em,itemsep=1pt]
+\item \textbf{Production 39-Cluster Fleet (Multi-Region):} An anonymized multi-region fleet of 150 active storage endpoints ($740.027\text{ PiB}$ raw capacity) merged by shared operator and \texttt{/24} IPv4 prefix into $M = 39$ correlated failure domains ($\mathrm{iHHI} = 8.98$, top-1 $= 27.41\%$, top-5 $= 58.56\%$).
+\item \textbf{Production 74-Zone Fleet (Multi-Operator):} The same $740.027\text{ PiB}$ production snapshot grouped strictly by independent operator zone into $M = 74$ domains ($\mathrm{iHHI} = 22.71$, top-1 $= 12.83\%$, top-5 $= 38.91\%$).
+\item \textbf{Synthetic Heavy-Tail Cloud/ASN A:} Synthetic heavy-tailed multi-cloud/ASN scenario ($M = 39$) with Zipf-like top-4 head shares ($33\%, 16\%, 11\%, 9.5\%$; top-4 sum $69.5\%$) completed with a parametric power-law tail $w_{4+j} \propto j^{-0.85}$ ($j = 1, \dots, 35$) normalized to the remaining $30.5\%$ ($\mathrm{iHHI} = 6.17$, top-5 $= 75.27\%$).
+\item \textbf{Synthetic Heavy-Tail Cloud/ASN B:} Synthetic heavy-tailed multi-cloud/ASN scenario ($M = 39$) with Zipf-like top-5 head shares ($20\%, 14\%, 10\%, 10\%, 7\%$; top-5 sum $61.0\%$) completed with a parametric power-law tail $w_{5+j} \propto j^{-0.75}$ ($j = 1, \dots, 34$) normalized to the remaining $39.0\%$ ($\mathrm{iHHI} = 10.71$).
+\end{enumerate}
+
+\paragraph{Five-Reversal Multi-Chunk Sweep on the Production 39-Cluster Fleet.}
+Sweeping $\varepsilon$ for $(10,6)$ vs.\ $(14,10)$ at $p = 10^{-3}$ directly on the exact integer byte capacities of the production 39-cluster fleet produces \textbf{five strict optimality reversals} (six alternating phases, certified by $120$ exact-rational primal-dual LPs and plotted in Figure~\ref{fig:reversals}(b)): Phase~1 ($\mathrm{W}$, $\varepsilon > 1.036\times 10^{-6}$, $U_W = 528.59 \to 470.58$ vs.\ $U_N = 444.02\text{ PiB}$), Phase~2 ($\mathrm{N}$, $\varepsilon \in (2.093\times 10^{-8}, 1.036\times 10^{-6})$, $U_N = 444.02 \to 442.19$ vs.\ $U_W = 442.19 \to 418.29\text{ PiB}$), Phase~3 ($\mathrm{W}$, $\varepsilon \in (1.019\times 10^{-8}, 2.093\times 10^{-8})$, $418.29$ vs.\ $402.87\text{ PiB}$), Phase~4 ($\mathrm{N}$, $\varepsilon \in (5.585\times 10^{-11}, 1.019\times 10^{-8})$, $402.87 \to 376.46$ vs.\ $376.46 \to 340.76\text{ PiB}$), Phase~5 ($\mathrm{W}$, $\varepsilon \in (1.987\times 10^{-12}, 5.585\times 10^{-11})$, $340.76$ vs.\ $322.68\text{ PiB}$), and Phase~6 ($\mathrm{N}$, $\varepsilon \in (2.510\times 10^{-13}, 1.987\times 10^{-12})$, $322.68$ vs.\ $0\text{ PiB}$). Thus multi-reversal behavior is not merely an adversarial curiosity: a real heterogeneous multi-region storage fleet exhibits more than half of the theoretical $r = 4$ ceiling of nine reversals.
+
+\paragraph{Strict-Placement Equal-Parity Portfolios Hit Exact $T_4$ Across All Topologies.}
+Table~\ref{tab:real-fleets} and Figure~\ref{fig:mixed} summarize single-width and optimal mixed-width LP capacities for the full equal-parity menu $\mathcal{M}_{r=4} = \{(n, n-4) : 5 \le n \le \min(24, M)\}$, while explicitly separating the restricted two-code menu $\{(10,6), (14,10)\}$ on the bimodal 14-rack witness.
+
+\begin{table}[t]
+\centering
+\caption{Strict-placement logical capacity (\% of raw fleet capacity $W$) for equal-parity $r = 4$ codes across production multi-region storage fleets, synthetic heavy-tailed multi-cloud/ASN scenarios, and the bimodal 14-rack witness under the full menu $5 \le n \le \min(24, M)$. Every topology's optimal adjacent-two-width portfolio attains the exact universal ceiling $T_4 / W$ (Corollary~\ref{cor:Tr-ceiling}). On Bimodal 14-Rack, the full-menu best single width is $(13,9)$ at $2250/13 \approx 173.08$ ($69.23\%$, so mixing gains $+0.5333\%$ over full-menu best single), whereas on the restricted two-code menu $\{(10,6), (14,10)\}$ both single codes tie at $150$ ($60.00\%$) and mixing achieves $174$ ($+16.00\%$).}
+\label{tab:real-fleets}
+\footnotesize
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Fleet / Scenario} & $M$ & $\mathrm{iHHI}$ & \textbf{$(10,6)$} & \textbf{$(14,10)$} & \textbf{Best $1$-Width} & \textbf{Opt.\ $2$-Width} & \textbf{vs.\ $(14,10)$} \\
+\midrule
+Production 39-Cluster Fleet & $39$ & $8.98$ & $43.60\%$ ($s{=}3$) & $46.05\%$ ($s{=}5$) & $46.05\%$ ($n{=}14$) & $\mathbf{46.09\%}$ ($=T_4$) & $+0.09\%$ \\
+Production 74-Zone Fleet & $74$ & $22.71$ & $58.11\%$ ($s{=}1$) & $62.99\%$ ($s{=}3$) & $64.23\%$ ($n{=}18$) & $\mathbf{64.23\%}$ ($=T_4$) & $+1.97\%$ \\
+Heavy-Tail Cloud/ASN A (synth.) & $39$ & $6.17$ & $29.68\%$ ($s{=}5$) & $26.91\%$ ($s{=}6$) & $30.50\%$ ($n{=}9$) & $\mathbf{30.50\%}$ ($=T_4$) & $\mathbf{+13.32\%}$ \\
+Heavy-Tail Cloud/ASN B (synth.) & $39$ & $10.71$ & $46.00\%$ ($s{=}4$) & $40.95\%$ ($s{=}6$) & $46.00\%$ ($n{=}10$) & $\mathbf{46.00\%}$ ($=T_4$) & $\mathbf{+12.32\%}$ \\
+Bimodal 14-Rack (witness) & $14$ & $13.86$ & $60.00\%$ ($s{=}0$) & $60.00\%$ ($s{=}10$) & $69.23\%$ ($n{=}13$) & $\mathbf{69.60\%}$ ($=T_4$) & $\mathbf{+16.00\%}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig2_mixed_width_lorenz_and_fleet.pdf}
+\caption{(a) Normalized Lorenz tail-capacity profiles $T_s / W$ across production multi-region storage fleets, synthetic heavy-tailed cloud/ASN scenarios, and the bimodal 14-rack witness, highlighting the parity pivot $s = r = 4$ separating Head ($s < 4$, Wide advantage) from Tail ($s > 4$, Narrow advantage). (b) Strict-placement usable logical capacity (\% raw $W$) comparing fixed Wide $(14,10)$, best single width (within the plotted menu), and optimal mixed portfolios for equal-parity $r = 4$ menus (left of dashed line, hitting exact $T_4$ via $\le 2$ adjacent widths; Bimodal 14-Rack shown for the restricted $\{(10,6),(14,10)\}$ pair) and SLA-driven sublinear-parity menus on the production 39-cluster fleet (right of dashed line, realizing 2-width to 4-width strictly convex portfolios).}
+\label{fig:mixed}
+\end{figure}
+
+Two structural insights emerge immediately from Table~\ref{tab:real-fleets} and Figure~\ref{fig:mixed}:
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+\item \emph{Universal saturation of $T_4$ and menu-specific adjacent portfolios:} Every evaluated topology attains the exact universal ceiling $T_4$ via at most two adjacent widths. On the production 39-cluster fleet, no single integer width reaches $T_4 = 341.067\text{ PiB}$: on the full equal-parity menu ($5 \le n \le 24$), the exact receipt adjacent optimum mixes $12.916168$ stripes of $(13,9)$ with $22.482117$ stripes of $(14,10)$ (in PiB-per-chunk units, totaling $9 \cdot 12.916168 + 10 \cdot 22.482117 = 341.067\text{ PiB}$), whereas on the restricted even-width menu ($n \in \{6, 8, \dots, 20\}$, where $(12,8)$ binds in the Head at $s = 3$ and $(14,10)$ binds in the Tail at $s = 5$), the optimal adjacent portfolio mixes $6.458084$ stripes of $(12,8)$ with $28.940201$ stripes of $(14,10)$ to hit $T_4$ identically. On the synthetic heavy-tailed multi-cloud/ASN scenarios where fixed Wide $(14,10)$ binds deep in the tail ($s = 6$), optimal equal-parity width selection recovers $+12.32\%$ (Scenario~B) and $+13.32\%$ (Scenario~A) over fixed $(14,10)$.
+\item \emph{Restricted two-code menu vs.\ full width menu on bimodal cliffs:} On smooth skewed tails, the optimal single equal-parity width already sits close to $T_4$, so equal-parity mixing over the full-menu best single width yields modest gains ($0.00\%$--$0.09\%$). On a discrete capacity tier cliff such as the bimodal 14-rack witness $w = (19^{10}, 15^4)$, the mixing gain over the best single width depends directly on the allowed menu: on the \emph{restricted two-code menu} $\{(10,6), (14,10)\}$, both single codes tie at $150$ ($60.00\%$) and mixing achieves $174$ ($69.60\%$), attaining the exact $+16.00\%$ ceiling of Theorem~\ref{thm:mix-gain}; on the \emph{full width menu} $5 \le n \le 14$, the intermediate single width $(13,9)$ already achieves $2250/13 \approx 173.0769$ ($69.23\%$), so mixing yields $174$ ($+0.5333\%$ over the full-menu best single width, while still delivering $+16.00\%$ over fixed $(14,10)$).
+\end{enumerate}
+
+\paragraph{Multi-Width Strictly Convex Portfolios Under SLA-Driven Parity.}
+When parity $r(n) = \min\{r : \Pr(\mathrm{Bin}(n, p) > r) \le \varepsilon\}$ is chosen dynamically to meet a fixed strict-placement SLA at $p = 0.01$ over widths $n \in \{5, \dots, 34\}$, $r(n)$ grows sublinearly in $n$, breaking concavity of $k(n) = n - r(n)$. Evaluating~\eqref{eq:mix-primal} directly on the production 39-cluster fleet produces genuine multi-width strictly convex portfolios that substantially beat every single width (Table~\ref{tab:sla-portfolios}). At $\varepsilon = 10^{-9}$, the unique optimal portfolio uses \textbf{four} widths $\{(6,2), (12,7), (20,14), (32,25)\}$ whose consecutive slopes from the origin are strictly increasing ($1/3 < 5/6 < 7/8 < 11/12$), delivering $+4.65\%$ ($+13.62\text{ PiB}$) above the best single width $(12,7)$ and providing a concrete empirical realization of Theorem~\ref{thm:convex-support}.
+
+\begin{table}[t]
+\centering
+\caption{Exact-rational optimal mixed-width portfolios on the production 39-cluster storage fleet ($740.03\text{ PiB}$) under SLA-driven sublinear-parity menus ($p = 0.01$, strict placement, $5 \le n \le 34$).}
+\label{tab:sla-portfolios}
+\footnotesize
+\begin{tabular}{@{}clrrrc@{}}
+\toprule
+\textbf{SLA $\varepsilon$} & \textbf{Optimal Strictly Convex Support} & \textbf{Best Single (PiB)} & \textbf{Opt.\ Mix (PiB)} & \textbf{Gain} & \textbf{Widths} \\
+\midrule
+$10^{-5}$ & $\{(5,3), (29,25)\}$ & $402.87$ ($(5,3)$) & $\mathbf{429.09}$ & $+6.51\%$ & $2$ \\
+$10^{-6}$ & $\{(8,5), (33,28)\}$ & $368.49$ ($(8,5)$) & $\mathbf{372.64}$ & $+1.12\%$ & $2$ \\
+$10^{-7}$ & $\{(5,2), (23,18), (34,28)\}$ & $334.64$ ($(12,8)$) & $\mathbf{350.26}$ & $+4.67\%$ & $3$ \\
+$10^{-8}$ & $\{(8,4), (28,22)\}$ & $306.69$ ($(14,9)$) & $\mathbf{321.12}$ & $+4.71\%$ & $2$ \\
+$10^{-9}$ & $\{(6,2), (12,7), (20,14), (32,25)\}$ & $292.81$ ($(12,7)$) & $\mathbf{306.43}$ & $+4.65\%$ & $4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Related Work and Conclusion}\label{sec:related}
+
+\paragraph{Permutohedra, Majorization, and Scheduling.}
+The strict-placement condition $\sum_{i=1}^{M} \min(w_i, x) \ge n x$ is classical in preemptive parallel-machine scheduling (McNaughton's wrap-around theorem~\cite{mcnaughton1959scheduling}) and degree-sequence realizability (the Gale--Ryser theorem~\cite{gale1957theorem,ryser1957combinatorial}). For general multi-chunk patterns, our Permutohedron Capacity Theorem (Theorem~\ref{thm:capacity}) relies on Rado's permutohedron characterization~\cite{rado1952inequality}, Edmonds' polymatroid intersection theorem~\cite{edmonds1970submodular,schrijver2003combinatorial}, and Schur-concavity of symmetric concave functionals~\cite{marshall2011inequalities}. To our knowledge, applying Minkowski sums of partition permutohedra to multi-chunk SLA-constrained erasure coding and deriving exact reversal bounds and mixed-width support sparsity theorems is new.
+
+\paragraph{Erasure Coding and Correlated Failure Placement.}
+Production erasure-coded clusters such as Azure LRC~\cite{huang2012erasure}, Facebook Hitchhiker~\cite{rashmi2014hitchhiker}, and wide-stripe systems~\cite{hu2021optimal,kadekodi2019cluster} primarily analyze storage overhead, repair bandwidth, and durability under homogeneous or balanced failure domains. Copysets~\cite{cidon2013copysets} and worst-case correlated replica placement~\cite{li2015replica} study scatter width and combinatorial packings under uniform node capacities, while CRUSH~\cite{weil2006crush} provides pseudo-random weighted placement without capacity-optimal multi-width mixing guarantees. More recently, D-Rex~\cite{gonthier2025drex} addresses node heterogeneity in capacity, I/O bandwidth, and failure rates via adaptive scheduling and greedy placement heuristics; whereas D-Rex optimizes heuristic chunk placement across heterogeneous nodes, our work establishes exact permutohedron capacity laws, $M$-independent reversal ceilings, and dual-certified two-width and convex-chain LP optimality. Our work complements this literature by establishing exact distribution-free capacity laws for arbitrary skewed capacity vectors $w$, quantifying why fixed wide stripes suffer unbounded regret under skew while narrow stripes suffer at most bounded regret, and showing how two-width equal-parity mixing or convex-chain SLA portfolios achieve exact capacity optimality.
+
+\paragraph{Conclusion and Open Problems.}
+We have shown that optimal erasure-code width selection on skewed failure domains obeys sharp, exact combinatorial laws rather than monotone rules of thumb. Across an SLA sweep, optimality between two equal-parity widths can reverse up to nine times for $r = 4$ (and five times on the production 39-cluster multi-region fleet), yet never unboundedly in the number of domains $M$. Under strict placement, the capacity landscape is governed by a Schur-concave tail functional centered at the parity pivot $s = r$, where equal-parity mixing requires at most two adjacent widths and achieves up to $2 - (k_1/n_1)/(k_2/n_2)$ more usable capacity than the best single width, while SLA-driven sublinear parity naturally unlocks multi-width strictly convex portfolios. Two natural open problems remain: (1) resolving Conjecture~\ref{conj:2pr} ($\Rmax = 2p(r) - 1$) for general parity $r \ge 5$ and arbitrary $p \in (0, 1)$, and (2) extending the permutohedron capacity LP to heterogeneous domain failure rates $p_1 \ne \dots \ne p_M$, where orbit symmetrization breaks down and non-symmetric polymatroid constraints replace the prefix sums $T_s$.
+
+{\footnotesize
+\begin{thebibliography}{15}
+\setlength{\itemsep}{1pt}
+
+\bibitem{cidon2013copysets}
+A.~Cidon, S.~Rumble, R.~Stutsman, S.~Katti, J.~Ousterhout, and M.~Rosenblum.
+\newblock Copysets: Reducing the frequency of data loss in cloud storage.
+\newblock In \emph{Proceedings of the USENIX Annual Technical Conference (USENIX ATC)}, pages 37--48, 2013.
+
+\bibitem{edmonds1970submodular}
+J.~Edmonds.
+\newblock Submodular functions, matroids, and certain polyhedra.
+\newblock In \emph{Combinatorial Structures and Their Applications}, pages 69--87. Gordon and Breach, 1970.
+
+\bibitem{gale1957theorem}
+D.~Gale.
+\newblock A theorem on flows in networks.
+\newblock \emph{Pacific Journal of Mathematics}, 7(2):1073--1082, 1957.
+
+\bibitem{gonthier2025drex}
+M.~Gonthier, D.~D. S\'anchez-Gallegos, H.~Pan, B.~Nicolae, S.~Zhou, H.~D. Nguyen, V.~Hayot-Sasson, J.~G. Pauloski, J.~Carretero, K.~Chard, and I.~Foster.
+\newblock D-Rex: Heterogeneity-aware reliability framework and adaptive algorithms for distributed storage.
+\newblock In \emph{Proceedings of the 39th ACM International Conference on Supercomputing (ICS '25)}, pages 853--867, 2025 (\texttt{arXiv:2506.02026}).
+
+\bibitem{hu2021optimal}
+Y.~Hu, L.~Cheng, Q.~Yao, P.~P.~C. Lee, W.~Wang, and W.~Chen.
+\newblock Exploiting combined locality for wide-stripe erasure coding in distributed storage.
+\newblock In \emph{Proceedings of the 19th USENIX Conference on File and Storage Technologies (FAST)}, pages 233--248, 2021.
+
+\bibitem{huang2012erasure}
+C.~Huang, H.~Simitci, Y.~Xu, A.~Ogus, B.~Calder, P.~Gopalan, J.~Li, and S.~Yekhanin.
+\newblock Erasure coding in Windows Azure Storage.
+\newblock In \emph{Proceedings of the USENIX Annual Technical Conference (USENIX ATC)}, pages 15--26, 2012.
+
+\bibitem{kadekodi2019cluster}
+S.~Kadekodi, K.~V. Rashmi, and G.~R. Ganger.
+\newblock Cluster storage systems gotta have HeART: Improving storage efficiency by exploiting disk-reliability heterogeneity.
+\newblock In \emph{Proceedings of the 17th USENIX Conference on File and Storage Technologies (FAST)}, pages 345--358, 2019.
+
+\bibitem{li2015replica}
+S.~Li, L.~Gao, and M.~K. Reiter.
+\newblock Replica placement for availability in the worst case.
+\newblock In \emph{Proceedings of the 35th IEEE International Conference on Distributed Computing Systems (ICDCS)}, pages 599--608, 2015.
+
+\bibitem{marshall2011inequalities}
+A.~W. Marshall, I.~Olkin, and B.~C. Arnold.
+\newblock \emph{Inequalities: Theory of Majorization and Its Applications}.
+\newblock Springer, 2nd edition, 2011.
+
+\bibitem{mcnaughton1959scheduling}
+R.~McNaughton.
+\newblock Scheduling with deadlines and loss functions.
+\newblock \emph{Management Science}, 6(1):1--12, 1959.
+
+\bibitem{rado1952inequality}
+R.~Rado.
+\newblock An inequality.
+\newblock \emph{Journal of the London Mathematical Society}, s1-27(1):1--6, 1952.
+
+\bibitem{rashmi2014hitchhiker}
+K.~V. Rashmi, N.~B. Shah, D.~Gu, H.~Kuang, D.~Borthakur, and K.~Ramchandran.
+\newblock A ``Hitchhiker's'' guide to fast and efficient data reconstruction in erasure-coded data centers.
+\newblock In \emph{Proceedings of ACM SIGCOMM}, pages 331--342, 2014.
+
+\bibitem{ryser1957combinatorial}
+H.~J. Ryser.
+\newblock Combinatorial properties of matrices of zeros and ones.
+\newblock \emph{Canadian Journal of Mathematics}, 9:371--377, 1957.
+
+\bibitem{schrijver2003combinatorial}
+A.~Schrijver.
+\newblock \emph{Combinatorial Optimization: Polyhedra and Efficiency}.
+\newblock Springer, 2003.
+
+\bibitem{weil2006crush}
+S.~A. Weil, S.~A. Brandt, E.~L. Miller, and C.~Maltzahn.
+\newblock CRUSH: Controlled, scalable, decentralized placement of replicated data.
+\newblock In \emph{Proceedings of the ACM/IEEE Conference on Supercomputing (SC)}, 2006.
+
+\end{thebibliography}
+}
+
+\end{document}

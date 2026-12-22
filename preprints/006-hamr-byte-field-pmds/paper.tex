@@ -1,0 +1,853 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.69in,columnsep=0.25in]{geometry}
+\usepackage{amsmath,amsthm,amssymb}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{multirow}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes},
+    pdfauthor={James Kurz}
+}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\GF}[1]{\mathrm{GF}(#1)}
+\newcommand{\UBER}{\mathrm{UBER}}
+\newcommand{\ADLP}{\mathrm{ADLP}}
+\newcommand{\PMDS}{\mathrm{PMDS}}
+\newcommand{\RS}{\mathrm{RS}}
+\newcommand{\SNR}{\mathrm{SNR}}
+
+\title{\Large\bfseries Cloud-Format HAMR Density Scaling via Byte-Field $\GF{256}$ PMDS Codes}
+
+\author{
+James Kurz\\
+\textit{Filecoin Foundation}\\
+\texttt{james@fil.org}
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Enterprise nearline HAMR, ePMR, and FC-MAMR hard disk drives remain formatted to a standalone unrecoverable bit error rate ($\UBER$) of $10^{-15}$, imposing inner ECC error-floor, track-pitch, and adjacent-track-interference guardbands on every platter. We evaluate pairing an opt-in cloud-format operating point ($\UBER = 10^{-9}$) with byte-field $\GF{256}$ (\texttt{0x11b}) Partial-MDS (PMDS) erasure codes, keeping measured and formally verified systems results strictly separate from OEM-conditional physical modeling. On the systems layer, our zero-dependency C11 Direct-Sum $\GF{256}$ PMDS codec (an explicit byte-field instance of the $h=2$ subspace-coset PMDS family) encodes at $45.58$--$57.66~\mathrm{GB/s}$ across 10 Apple M4~Pro ARM64 NEON cores, passes $1{,}750/1{,}750$ random mixed-fault FIPS~180-4 SHA-256 checks ($125/125$ negative controls rejected), and is backed by $70{,}403$ exhaustive $\GF{256}$ rank and Schur checks (plus $6$ direct $10\times 10$ checks) and a $398$-line pure-kernel Lean~4.20.0 formalization ($0$ \texttt{sorry}). In 50-digit model-conditional numerical bounds calibrated to $267{,}446{,}913$ Backblaze drive-days, $\PMDS(16,14,4,2)$ holds $13.71$ nines unchanged at two-decimal precision ($13.7084 \to 13.7081$) through $\UBER = 10^{-9}$ ($13.47$ at $10^{-8}$) at $1.25\%$ outer parity cost, rescuing $+8.12$ nines over $1~\mathrm{MiB}$ chunk $\RS[14,10]$ ($5.58$) and $+1.40$ over $4~\mathrm{KiB}$ sector RS ($12.31$). On the physical layer, fixed-pitch LDPC relaxation alone nets $-0.54\%$ to $-0.50\%$ ($+0.35\%$ to $+1.29\%$ with BCH recovery), whereas modeled areal-density and 20-surface yield scaling spans $+6.63\%$ conservative to $+16.35\%$ nominal net CMR ($+85.6$ to $+222.9~\mathrm{EB/yr}$ protected usable), conditional on OEM bench validation.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Hyperscale object stores, archival analytics clusters, AI training-data repositories, and decentralized storage networks store the majority of global persistent bytes on 3.5-inch nearline hard disk drives (HDDs). As perpendicular magnetic recording approaches its thermal stability boundary, the storage industry is transitioning to energy-assisted platforms, led by Heat-Assisted Magnetic Recording (HAMR) on chemically ordered $L1_0$ FePt granular media~\cite{Kryder2008,Weller2014,Ju2015}, alongside energy-assisted perpendicular recording (ePMR) and flux-control microwave-assisted recording (FC-MAMR). Despite this transition from standalone enterprise arrays to software-defined cloud fleets protected by wide-stripe Reed--Solomon (RS) and Locally Recoverable Codes (LRCs)~\cite{Huang2012,Brewer2016,Li2019}, every shipping nearline HDD across all major drive manufacturers still formats platters to a legacy standalone Unrecoverable Bit Error Rate ($\UBER$) specification of fewer than $1$ unrecoverable sector per $10^{15}$ bits read ($p_{\mathrm{sec}} = 3.2768 \times 10^{-11}$ per $4~\mathrm{KiB}$ sector, corresponding to a $6.53\sigma$ Gaussian tail)~\cite{SeagateExosM,WDUltrastar,ToshibaMG11}.
+
+Enforcing $\UBER < 10^{-15}$ inside each individual drive forces recording channels to spend signal-to-noise ratio ($\SNR$) headroom on three distinct margins: finite-blocklength $4~\mathrm{KiB}$ LDPC error-floor guardbands, statistical track-misregistration (TMR) and adjacent-track-interference (ATI) tail margins across billions of sectors, and strict per-surface qualification thresholds across 20 recording heads in a 10-platter enclosure. Yet in a cloud object store where every object is already erasure-coded across $n \in \{14, 16, 20\}$ independent drives, demanding $10^{-15}$ standalone single-drive perfection raises a fundamental architectural question first posed in Google's \emph{Disks for Data Centers} manifesto~\cite{Brewer2016} and explored in the software-defined HDD literature~\cite{Li2019}: \emph{what happens if nearline drives expose an opt-in cloud-format operating point at $\UBER = 10^{-10}$ to $10^{-9}$, delegating rare single-sector erasures to cluster-level erasure coding?}
+
+Answering this question rigorously requires solving two coupled problems simultaneously. First, naively deploying $10^{-9}$ drives under standard production chunk-level Reed--Solomon coding causes severe durability loss: because production object stores (such as Ceph, MinIO, Backblaze Vaults, and wide-stripe cloud vaults) stripe data at $256~\mathrm{KiB}$--$4~\mathrm{MiB}$ chunk granularity to bound metadata and random IOPS, a single unreadable $4~\mathrm{KiB}$ sector invalidates its enclosing $1~\mathrm{MiB}$ shard ($256$ sectors). As our 50-digit model-conditional numerical bounds establish in Section~\ref{sec:durability}, production $1~\mathrm{MiB}$ chunk $\RS[14,10]$ drops from $13.71$ nines at $\UBER = 10^{-15}$ down to $5.58$ nines at $\UBER = 10^{-9}$. Shrinking stripes to $4~\mathrm{KiB}$ sector granularity avoids chunk amplification, but unbatched per-sector tracking incurs up to $256\times$ per-sector metadata entries unless batched inside larger extents, motivating extent-level PMDS as a cleaner host interface without claiming sector-batched RS is strictly infeasible; even at $4~\mathrm{KiB}$ granularity, pure RS still drops to $12.31$ nines on a $1~\mathrm{MiB}$ object ($26$ rows) and $11.34$ nines on a $10~\mathrm{MiB}$ stripe ($256$ rows).
+
+Second, any density claim derived from relaxing drive-level $\UBER$ must distinguish sharply between what can be proved mathematically and measured on commodity servers versus what depends on proprietary drive-internal read-channel physics. In particular, contemporary nearline drives already incorporate advanced internal recovery mechanisms (including soft-decoded track-level outer ECC, multi-track detection, and adaptive per-head formatting), and HAMR heads face end-of-life (EOL) thermal, fly-height, and near-field-transducer (NFT) $\SNR$ drift. Conflating zero-risk coding-layer proofs with unvalidated magnetic-channel extrapolations would undermine engineering credibility.
+
+\begin{table*}[t]
+\centering
+\caption{Pre-registered falsifiability gates separating verified systems findings from OEM-conditional physical channel projections. Every systems metric is measured or machine-checked directly; physical capacity scaling remains conditional on vendor read-channel bench validation.}
+\label{tab:gates}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.6cm}X>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\toprule
+\textbf{Validation Gate} & \textbf{Criterion} & \textbf{Verified / Modeled Outcome} & \textbf{Disposition} \\
+\midrule
+Gate 1: Industry Specification Baseline & No shipping nearline HDD SKU currently offers a relaxed-$\UBER$ ($10^{-10}$--$10^{-8}$) cloud-format profile & Public 2025--2026 enterprise nearline datasheets across HAMR ($30$--$44~\mathrm{TB}$), ePMR/UltraSMR ($26$--$32~\mathrm{TB}$), and FC-MAMR ($24~\mathrm{TB}$) platforms~\cite{SeagateExosM,WDUltrastar,ToshibaMG11} uniformly specify $\UBER < 10^{-15}$, $2.5\times 10^6~\mathrm{h}$ MTBF, and $550~\mathrm{TB/yr}$ workload limits. & \textbf{PASS} \\
+\addlinespace[4pt]
+Gate 2: Net Density, Durability, and Tail Latency & Net usable CMR capacity gain $>3.0\%$ at $\ge 12.0$ model-conditional nines with bounded $4~\mathrm{KiB}$ read tail & \emph{Measured/proved:} $\GF{256}$ $\PMDS(16,14,4,2)$ holds $13.71$ model-conditional numerical nines unchanged at two-decimal precision ($13.7084 \to 13.7081$) through $\UBER = 10^{-9}$ ($13.47$ at $10^{-8}$), $45.58$--$57.66~\mathrm{GB/s}$ 10T NEON encode, $1{,}750/1{,}750$ SHA-256 pass, $0.820~\mu\mathrm{s}$ analytical mean $4~\mathrm{KiB}$ overhead. \emph{Modeled:} Lever~1 alone nets $-0.54\%$ to $-0.50\%$ ($+0.35\%$ to $+1.29\%$ with BCH recovery, $<3.0\%$); Levers~2+3 model $+6.63\%$ conservative to $+16.35\%$ nominal net CMR ($+85.6$ to $+222.9~\mathrm{EB/yr}$ protected usable), conditional on OEM $\SNR$-vs-TPI/BPI bench curves net of internal track-level outer ECC. & \textbf{OPEN\_QUESTION} (Conditional on OEM validation) \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Two-Layer Evidence Discipline}
+\label{sec:two-layer}
+Throughout this paper, we maintain a strict epistemic boundary between two layers of evidence, summarized in Table~\ref{tab:gates}:
+\begin{enumerate}
+\item \textbf{Measured and Formally Verified Systems Layer:} Exact $\GF{256}$ (\texttt{0x11b}) Direct-Sum Partial-MDS (PMDS) algebra, exhaustive finite-field parity-matrix rank verification ($70{,}403$ Vandermonde and Schur checks plus $6$ direct $10\times 10$ cross-row checks), pure-kernel Lean~4.20.0 formalization ($398$ lines, $23$ declarations, $13$ audited \texttt{\#print axioms} checks, $0$ \texttt{sorry}), bare-metal C11 ARM64 NEON SIMD throughput ($45.58$--$57.66~\mathrm{GB/s}$ across 5 presets) and cryptographic SHA-256 mixed-fault recovery ($1{,}750/1{,}750$ passes, $125/125$ negative controls rejected), and 50-digit directed-rounding model-conditional numerical durability bounds calibrated to $267{,}446{,}913$ Backblaze drive-days.
+\item \textbf{Modeled Physical Channel Layer (OEM-Conditional):} First-principles Polyanskiy--Poor--Verd\'{u} (PPV) finite-blocklength binary-input AWGN modeling for $4~\mathrm{KiB}$ LDPC channels, granular FePt HAMR $\SNR$-to-areal-density scaling, 20-surface manufacturing yield salvage, $\pm 0.20~\mathrm{dB}$ EOL drift sensitivity, $10\%$ multi-sector burst sensitivity, workload-compliant scrub analysis, and analytical foreground read-tail latency modeling. Because drive-internal $\SNR$-vs-TPI/BPI slopes net of existing track-level outer ECC are proprietary to drive manufacturers, Gate~2 is explicitly recorded as \texttt{OPEN\_QUESTION (CONDITIONAL\_OEM\_VALIDATION)}.
+\end{enumerate}
+
+\subsection{Summary of Contributions}
+\label{sec:contributions}
+This work makes five concrete contributions at the intersection of erasure coding theory, storage systems implementation, and magnetic recording architecture:
+\begin{enumerate}
+\item \textbf{Explicit Byte-Field $\GF{256}$ Direct-Sum PMDS Codec and Verification (Sections~\ref{sec:pmds-algebra}--\ref{sec:codec}):} Using additive direct-sum splits $\F_2^8 = V_{\mathrm{col}} \oplus V_{\mathrm{row}}$ ($\F_2^4 \oplus \F_2^4$ for $m,n \le 16$; $\F_2^5 \oplus \F_2^3$ for $m \le 8, n \le 32$) over the AES/GFNI-native field $\GF{256}$ (\texttt{0x11b}), we instantiate the known $h=2$ subspace-coset PMDS family directly in 8-bit bytes without Gabidulin extension fields. We provide a complete 3-case algebraic proof, verify all $70{,}403$ single-row Vandermonde and cross-row Schur-complement non-singularity conditions (plus $6$ direct $10\times 10$ matrices) over $\GF{256}$, machine-check the core $\texttt{BitVec 8}$ separation lemma and system bounds in Lean~4.20.0, and ship a zero-dependency C11 SIMD codec achieving $45.58$--$57.66~\mathrm{GB/s}$ 10-thread encode and $85.7$--$135.9~\mu\mathrm{s}$ mean mixed-fault $4~\mathrm{KiB}$ decode on Apple M4~Pro NEON.
+\item \textbf{50-Digit Model-Conditional Equal-Payload Durability Curves (Section~\ref{sec:durability}):} Using directed-rounding 50-digit interval arithmetic with exact $m$-fold discrete convolution and Darboux lognormal frailty quadrature calibrated on $267.4~\mathrm{M}$ Backblaze drive-days, we obtain model-conditional numerical bounds showing that $\GF{256}$ $\PMDS(16,14,4,2)$ holds $13.71$ nines unchanged at two-decimal precision ($13.7084$ to $13.7081$) through $\UBER = 10^{-9}$ ($13.47$ at $10^{-8}$) at $1.25\%$ outer rate cost ($158/160$), rescuing $+8.12$ nines over production $1~\mathrm{MiB}$ chunk $\RS[14,10]$ ($5.58$) and outperforming theoretical $4~\mathrm{KiB}$ sector $\RS[14,10]$ by $+1.40$ nines on $1~\mathrm{MiB}$ objects ($12.31$), $+2.36$ nines on $10~\mathrm{MiB}$ stripes ($11.34$), and $+3.38$ nines at $10^{-8}$ ($13.47$ vs.\ $10.08$). We further identify a boundary condition for single-row-parity multi-site MR-grid topologies ($b_{\mathrm{row}}=1$), whose durability drops under $72~\mathrm{h}$ full-site outages unless paired with intra-site local PMDS parities.
+\item \textbf{Non-Overlapping Three-Lever Physical Scaling Model (Section~\ref{sec:physics}):} We decompose relaxed-$\UBER$ capacity effects into three non-overlapping levers with zero double-counting of PPV dispersion. We show that Lever~1 (fixed-BPI/TPI inner LDPC relaxation) cannot by itself pay for outer PMDS parity ($-0.54\%$ to $-0.50\%$ net without BCH recovery; $+0.35\%$ to $+1.29\%$ with assumed $0.80\%$--$1.60\%$ outer BCH cleanup), establishing that meaningful net gains require physical BPI/TPI density squeeze (Lever~2) or 20-surface yield salvage (Lever~3), which model $+6.63\%$ conservative ($30~\mathrm{TB} \to 32.39~\mathrm{TB}$ formatted / $22.85~\mathrm{TB}$ usable vs.\ $21.43~\mathrm{TB}$ RS) to $+16.35\%$ nominal ($35.35~\mathrm{TB}$ formatted / $24.93~\mathrm{TB}$ usable; $+85.6$ to $+222.9~\mathrm{EB/yr}$ protected usable supply on $1{,}800~\mathrm{EB/yr}$ raw nearline shipments).
+\item \textbf{Operational Engineering Boundaries (Section~\ref{sec:caveats}):} We quantify four deployment constraints essential for production nearline drives: explicit $0.20~\mathrm{dB}$ EOL thermal/NFT drift budgeting (trimming modeled net CMR gain to $+3.94\%$ conservative and $+12.45\%$ nominal while preventing a drop to $8.17$ nines), cross-track stripe-group row placement backed by an OEM track-geometry/remapping contract and layout validation to neutralize $10\%$ multi-sector ($\ge 3$-row) bursts ($12.23 \to 13.71$ model-conditional nines), workload-compliant $21$--$30$-day scrubbing ($365.2~\mathrm{TB/yr}$ at $30~\mathrm{d}$ within the $550~\mathrm{TB/yr}$ rating with $<0.0001$ nines loss), and rate-deviation RMA telemetry to handle $\sim 240{,}000$ expected unreadable $4~\mathrm{KiB}$ sectors per $30~\mathrm{TB}$ full scan at $\UBER = 10^{-9}$.
+\item \textbf{Analytical Read-Tail Bound and Opt-In Interface Protocol (Sections~\ref{sec:tail}--\ref{sec:protocol}):} We bound the practical operating window at $\UBER \in [10^{-10}, 10^{-9}]$ (where $4~\mathrm{KiB}$ sector misses remain $0.0033\%$, mean reconstruction overhead is $0.820~\mu\mathrm{s}$, and cluster read amplification is $0.0328\%$), specify an opt-in 20-byte T10 SBC-4 / ACS-5 Cloud-Format Mode Page (\texttt{0x3A}) pairing relaxed $\UBER$ with $10~\mathrm{ms}$ fast-fail, and formulate four falsifiable OEM bench experiments to close Gate~2.
+\end{enumerate}
+
+\section{Industry Baseline and Related Work}
+\label{sec:background}
+
+\subsection{Legacy $10^{-15}$ UBER Across Nearline HDD Platforms}
+\label{sec:spec-audit}
+Enterprise nearline HDD specifications evolved in an era when individual drives served standalone servers or small RAID-5/RAID-6 volumes with limited outer redundancy. In 2016, Brewer et al.~\cite{Brewer2016} articulated the hyperscale \emph{collection view} of disks, observing that cloud storage fleets treat drives as erasure-coded ensembles rather than standalone vaults and arguing that trading excessive single-drive error-recovery latency and standalone $\UBER$ perfection for higher capacity, lower bit cost, and bounded tail latency could benefit the entire storage ecosystem. Li et al.~\cite{Li2019} subsequently formalized System-Assisted HDD Bit Cost Reduction (SABCR) in \emph{ACM Transactions on Storage}, demonstrating analytically that shifting rare sector recovery from drive-internal over-provisioning into cluster erasure coding can improve effective areal density and bit cost.
+
+A decade later, public 2025--2026 enterprise nearline datasheets across all three global HDD manufacturers confirm that shipping drives remain standardized on legacy standalone $\UBER$ targets:
+\begin{itemize}
+\item \textbf{HAMR platforms:} 10-platter FePt HAMR enterprise drives (e.g., Seagate Exos M Mozaic~3+ at $30~\mathrm{TB}$ CMR / $3~\mathrm{TB}$ per platter and Mozaic~4+ scaling toward $40$--$44~\mathrm{TB}$) specify $\UBER < 1$ sector per $10^{15}$ bits read, $2.5 \times 10^6~\mathrm{h}$ MTBF, $275~\mathrm{MB/s}$ sustained transfer rate, and a $550~\mathrm{TB/yr}$ workload rate limit~\cite{SeagateExosM}.
+\item \textbf{ePMR and UltraSMR platforms:} High-capacity enterprise ePMR CMR ($26~\mathrm{TB}$, e.g., Western Digital Ultrastar DC HC590) and host-managed UltraSMR ($32~\mathrm{TB}$, HC690) drives likewise specify $\UBER < 10^{-15}$, $2.5 \times 10^6~\mathrm{h}$ MTBF, and $550~\mathrm{TB/yr}$ workload ratings~\cite{WDUltrastar}.
+\item \textbf{FC-MAMR platforms:} 10-disk helium-sealed FC-MAMR enterprise CMR drives ($24~\mathrm{TB}$, e.g., Toshiba MG11) specify the identical $1$ per $10^{15}$ bits read $\UBER$, $2.5 \times 10^6~\mathrm{h}$ MTTF, and $550~\mathrm{TB/yr}$ workload limit~\cite{ToshibaMG11}.
+\end{itemize}
+Global nearline HDD shipments run near $400$--$504~\mathrm{EB/quarter}$ ($1.6$--$2.0~\mathrm{ZB/yr}$ annualized; we adopt $1{,}800~\mathrm{EB/yr}$ raw, or $1{,}285.7~\mathrm{EB/yr}$ net usable under baseline $\RS[14,10]$, as our reference accounting denominator). That every platform adheres to $10^{-15}$ reflects deeply entrenched SCSI/ATA interface contracts, SMART RMA conventions, and the historical lack of an industry-standard cluster-level erasure code capable of absorbing $10^{-9}$ sector erasures at chunk granularity without metadata blowup. Gate~1 therefore passes cleanly.
+
+\subsection{Latent Sector Errors, Tail Latency, and PMDS / MR Codes}
+\label{sec:related-coding}
+Field studies of millions of deployed drives have long documented that latent sector errors (LSEs) interact destructively with whole-drive rebuilds~\cite{Bairavasundaram2007,Schroeder2010} and that drive-internal deep error recovery (ERC/TLER timeouts up to $7{,}000~\mathrm{ms}$) drives severe tail latency in RAID and cloud clusters~\cite{Hao2016}.
+
+Coding theory addressed mixed whole-drive and scattered-sector failures through \emph{Partial-MDS (PMDS)} codes, introduced by Blaum, Hafner, and Hetzler~\cite{Blaum2013}, and \emph{Sector-Disk (SD)} codes, developed by Plank, Blaum, and Hafner~\cite{Plank2013FAST,Plank2014TOS}. In parallel, \emph{Maximally Recoverable (MR)} codes with locality~\cite{Huang2012,Gopalan2014,Gopalan2016} unified local-plus-global parity topologies. General explicit PMDS constructions for arbitrary parameters based on Gabidulin codes were given by \c{C}al{\i}\c{s} and K\"{o}yl\"{u}o\u{g}lu~\cite{Calis2017}, at the cost of exponential field sizes ($q \ge 2^{mn}$), while Gopi, Guruswami, and Yekhanin~\cite{Gopi2020} established sharp field-size lower bounds and linear-field-size constructions for $h=2$ heavy parities. High-throughput $\GF{256}$ erasure coding on commodity CPUs builds on SIMD split-table lookup (\texttt{PSHUFB} / \texttt{vqtbl1q\_u8})~\cite{Plank2013SIMD} and hardware Galois Field New Instructions (GFNI) in Intel ISA-L~\cite{IntelISAL}.
+
+\paragraph{Attribution and companion context.}
+The Direct-Sum $\GF{256}$ (\texttt{0x11b}) construction analyzed in Section~\ref{sec:pmds-algebra} is an explicit byte-field engineering instantiation of the known $h=2$ subspace-coset PMDS family~\cite{Gopalan2016,Gopi2020} achieving order-optimal field size $q = mn$ for the full $16\times 16$ (and $8\times 32$) split inside AES/GFNI-native $\GF{256}$ (and $q = 256 \ge mn$ across our smaller presets). We claim no new asymptotic coding-theory family here; our contribution is the end-to-end systems integration, byte-field SIMD codec, exhaustive verification, Lean~4 formalization, and HAMR cloud-format architectural evaluation. This systems study complements our theoretical and multi-site coding series on characteristic-two MR-grid codes and exact bit-level trace repair~\cite{Kurz2026CharGap,Kurz2026Char2MR,Kurz2026TraceRepair}.
+
+\section{Byte-Field $\GF{256}$ Direct-Sum PMDS Construction}
+\label{sec:pmds-algebra}
+
+We consider an $m \times n$ \emph{stripe-group} array $X = (X_{i,c}) \in \F_q^{m \times n}$ consisting of $m$ stripe rows distributed across $n$ independent drives (columns), where each cell $X_{i,c}$ represents a $4~\mathrm{KiB}$ logical sector (or a synchronized slot of $S$ bytes processed byte-wise in parallel). Here $\F_q = \GF{256} \cong \F_2[x]/(x^8 + x^4 + x^3 + x + 1)$ (\texttt{0x11b}), matching AES and x86-64 GFNI hardware arithmetic.
+
+\begin{definition}[PMDS$(m,n,r,h)$ Code~\cite{Blaum2013}]
+\label{def:pmds}
+A linear array code $\mathcal{C} \subseteq \F_q^{m \times n}$ of dimension $k_{\mathrm{tot}} = m(n-r) - h$ is an $(m,n,r,h)$ \emph{Partial-MDS (PMDS)} code if:
+\begin{enumerate}
+\item Every row $i \in \{0, \dots, m-1\}$ independently satisfies $r$ local MDS parity checks (so any pattern of $\le r$ erasures in row $i$ is locally recoverable using only row $i$); and
+\item For every erasure pattern $E \subseteq \{0,\dots,m-1\} \times \{0,\dots,n-1\}$ obtained by erasing any $r$ arbitrary cells per row plus any $h$ additional arbitrary cells anywhere in the $m \times n$ array (equivalently, total cross-row excess $\sum_{i=0}^{m-1} \max(0, |E_i| - r) \le h$), $X$ is uniquely recoverable from $X_{\overline{E}}$.
+\end{enumerate}
+\end{definition}
+
+Relative to a standard row-wise $\RS[n, n-r]$ code of rate $R_{\RS} = (n-r)/n$, an $(m,n,r,h)$ PMDS code has outer code rate
+\begin{equation}
+R_{\PMDS}(m,n,r,h) = \frac{m(n-r) - h}{mn} = R_{\RS} \cdot \frac{m(n-r) - h}{m(n-r)},
+\label{eq:pmds-rate}
+\end{equation}
+so its relative outer parity cost compared to $\RS[n,n-r]$ is $\delta_{\mathrm{PMDS}} = h / (m(n-r))$. For our flagship geometry $\PMDS(16,14,4,2)$ matching $\RS[14,10]$, the relative rate ratio is $158/160 = 0.9875$ ($1.25\%$ relative parity cost; outer rate $158/224 = 0.7054$ vs.\ $10/14 = 0.7143$).
+
+\subsection{Direct-Sum Subspace Split in $\GF{256}$}
+\label{sec:direct-sum}
+Because $\GF{256}$ has additive group $(\F_2^8, \oplus)$, we decompose $\F_2^8 = V_{\mathrm{col}} \oplus V_{\mathrm{row}}$ into two complementary $\F_2$-linear subspaces ($V_{\mathrm{col}} \cap V_{\mathrm{row}} = \{0\}$):
+\begin{itemize}
+\item \textbf{$16 \times 16$ split} ($m \le 16, n \le 16$, covering $\RS[14,10]$, $\RS[16,12]$, $\RS[12,9]$): $V_{\mathrm{col}} = \{\texttt{0x00},\dots,\texttt{0x0F}\} \cong \F_2^4$ and $V_{\mathrm{row}} = \{i \ll 4 : 0 \le i < 16\} \cong \F_2^4$.
+\item \textbf{$8 \times 32$ split} ($m \le 8, n \le 32$, covering wide-stripe $\RS[20,16]$): $V_{\mathrm{col}} = \{\texttt{0x00},\dots,\texttt{0x1F}\} \cong \F_2^5$ and $V_{\mathrm{row}} = \{i \ll 5 : 0 \le i < 8\} \cong \F_2^3$.
+\end{itemize}
+Assign distinct column evaluation points $\alpha_c = c \in V_{\mathrm{col}}$ ($0 \le c < n$) and distinct row coset shifts $\beta_i \in V_{\mathrm{row}}$ ($0 \le i < m$). The parity-check equations of our Direct-Sum $\GF{256}$ PMDS code for $h \in \{1, 2\}$ are:
+\begin{align}
+\text{Local }(0 \le t < r): &\quad \sum_{c=0}^{n-1} \alpha_c^t X_{i,c} = 0 \quad (\forall\, i \in [0, m-1]), \label{eq:local-chk}\\
+\text{Global } g_1\,(h \ge 1): &\quad \sum_{i=0}^{m-1} \sum_{c=0}^{n-1} \alpha_c^r X_{i,c} = 0, \label{eq:glob1}\\
+\text{Global } g_2\,(h = 2): &\quad \sum_{i=0}^{m-1} \sum_{c=0}^{n-1} \left(\alpha_c^{r+1} + \beta_i \alpha_c^r\right) X_{i,c} = 0, \label{eq:glob2}
+\end{align}
+with the standard convention $0^0 = 1$ in~\eqref{eq:local-chk}. Notice that $q = 256 = mn$ holds strictly for the full $16 \times 16$ (and $8 \times 32$) split (while smaller presets in Table~\ref{tab:presets} satisfy $q = 256 > mn$, matching the order-optimal $h=2$ PMDS field-size scaling~\cite{Gopi2020}) and uses exact byte-width arithmetic.
+
+\subsection{Three-Case Algebraic Proof of $h=2$ PMDS Recoverability}
+\label{sec:algebra-proof}
+
+\begin{theorem}[Byte-Field Direct-Sum $h=2$ PMDS Recoverability]
+\label{thm:pmds-h2}
+Let $\F_2^8 = V_{\mathrm{col}} \oplus V_{\mathrm{row}}$ be a direct-sum decomposition of the additive group of $\GF{256}$ with distinct $\alpha_0,\dots,\alpha_{n-1} \in V_{\mathrm{col}}$ and distinct $\beta_0,\dots,\beta_{m-1} \in V_{\mathrm{row}}$. Then the linear code defined by~\eqref{eq:local-chk}--\eqref{eq:glob2} is an exact $(m,n,r,2)$ PMDS code over $\GF{256}$.
+\end{theorem}
+
+\begin{proof}
+Let $E \subseteq [0,m-1] \times [0,n-1]$ be any erasure pattern with total excess $\sum_{i=0}^{m-1} \max(0, |E_i| - r) \le 2$, where $E_i = \{c : (i,c) \in E\}$.
+Every row $i$ with $|E_i| \le r$ has an $|E_i| \times |E_i|$ Vandermonde coefficient submatrix $(\alpha_c^t)_{0 \le t < |E_i|,\, c \in E_i}$ from~\eqref{eq:local-chk}. Because the $\alpha_c$ are distinct elements of $\GF{256}$, this Vandermonde submatrix is nonsingular; thus every such row is peeled locally and eliminated from $g_1$ and $g_2$.
+
+Let $\mathcal{H} = \{i : |E_i| > r\}$ be the set of remaining \emph{hard rows}. Since $\sum_{i \in \mathcal{H}} (|E_i| - r) \le 2$, there are three exhaustive cases:
+
+\textbf{Case 1 (One hard row $i_1$ with $|E_{i_1}| = r + 1$).} Combining the $r$ local checks~\eqref{eq:local-chk} of row $i_1$ with $g_1$~\eqref{eq:glob1} yields an $(r+1)\times(r+1)$ Vandermonde matrix $(\alpha_c^t)_{0 \le t \le r,\, c \in E_{i_1}}$ in distinct $\alpha_c$, which is nonsingular over $\GF{256}$.
+
+\textbf{Case 2 (One hard row $i_1$ with $|E_{i_1}| = r + 2$).} Subtracting $\beta_{i_1} \cdot g_1$ from $g_2$ eliminates the row shift $\beta_{i_1} \alpha_c^r$ on row $i_1$ and produces the pure check $\sum_{c \in E_{i_1}} \alpha_c^{r+1} X_{i_1,c} = s'_2$. Together with~\eqref{eq:local-chk} and~\eqref{eq:glob1}, the $(r+2)$ unknowns satisfy an $(r+2)\times(r+2)$ Vandermonde system $(\alpha_c^t)_{0 \le t \le r+1,\, c \in E_{i_1}}$ in distinct $\alpha_c$, which is nonsingular.
+
+\textbf{Case 3 (Two distinct hard rows $i_1 \neq i_2$ with $|E_{i_1}| = |E_{i_2}| = r+1$).} Note that $E_{i_1}$ and $E_{i_2}$ may overlap arbitrarily, including the critical case $E_{i_1} = E_{i_2}$ (e.g., $r$ failed drives plus two bad sectors on the same surviving drive in different rows). For each $u \in \{1, 2\}$, let $S_u = E_{i_u}$ ($|S_u| = r+1$) and define the monic annihilator polynomial
+\begin{equation}
+P_u(z) = \prod_{c \in S_u} (z - \alpha_c) = z^{r+1} + \sigma_u z^r + \sum_{t=0}^{r-1} \gamma_{u,t} z^t,
+\label{eq:vieta}
+\end{equation}
+where in characteristic two ($\mathrm{char}(\GF{256}) = 2$), Vieta's formula gives the elementary symmetric sum
+\begin{equation}
+\sigma_u = \sum_{c \in S_u} \alpha_c \in V_{\mathrm{col}},
+\label{eq:sigma-subspace}
+\end{equation}
+because $V_{\mathrm{col}}$ is closed under $\F_2$-addition (XOR). Since $P_u(\alpha_c) = 0$ for every $c \in S_u$, we have the linear identity $\alpha_c^{r+1} = \sigma_u \alpha_c^r + \sum_{t=0}^{r-1} \gamma_{u,t} \alpha_c^t$ for all $c \in S_u$.
+
+Let $w_u = \sum_{c \in S_u} \alpha_c^r X_{i_u, c}$ denote the scalar row-global residual for row $i_u$. Eliminating the $r$ local checks~\eqref{eq:local-chk} (whose right-hand sides are known syndromes from intact cells in row $i_u$) reduces the $2(r+1) \times 2(r+1)$ coupled system on $(X_{i_1, S_1}, X_{i_2, S_2})$ via Schur complement to a $2 \times 2$ system in $(w_1, w_2)$:
+\begin{equation}
+\begin{pmatrix}
+1 & 1 \\
+\sigma_1 + \beta_{i_1} & \sigma_2 + \beta_{i_2}
+\end{pmatrix}
+\begin{pmatrix}
+w_1 \\ w_2
+\end{pmatrix}
+=
+\begin{pmatrix}
+\tilde{s}_1 \\ \tilde{s}_2
+\end{pmatrix},
+\label{eq:schur-2x2}
+\end{equation}
+because $\sum_{c \in S_u} (\alpha_c^{r+1} + \beta_{i_u} \alpha_c^r) X_{i_u,c} = (\sigma_u + \beta_{i_u}) w_u + \sum_{t=0}^{r-1} \gamma_{u,t} \sum_{c \in S_u} \alpha_c^t X_{i_u,c}$, and the second term is determined entirely by the known local row syndromes. The $2 \times 2$ Schur-complement determinant in characteristic two is
+\begin{equation}
+\Delta(S_1, S_2, i_1, i_2) = (\sigma_1 + \sigma_2) + (\beta_{i_1} + \beta_{i_2}).
+\label{eq:schur-det}
+\end{equation}
+Since $\sigma_1, \sigma_2 \in V_{\mathrm{col}}$, we have $\sigma_1 + \sigma_2 \in V_{\mathrm{col}}$. Since $i_1 \neq i_2$ and the row shifts are distinct elements of $V_{\mathrm{row}}$, we have $\beta_{i_1} + \beta_{i_2} \in V_{\mathrm{row}} \setminus \{0\}$. Because $V_{\mathrm{col}} \cap V_{\mathrm{row}} = \{0\}$, it follows that $\Delta \neq 0$ for every choice of $S_1, S_2$ and $i_1 \neq i_2$ (including $S_1 = S_2$, where $\sigma_1 + \sigma_2 = 0$ leaves $\Delta = \beta_{i_1} + \beta_{i_2} \neq 0$). Solving~\eqref{eq:schur-2x2} uniquely determines $(w_1, w_2)$, after which each row $i_u$ solves its own nonsingular $(r+1) \times (r+1)$ Vandermonde system independently.
+\end{proof}
+
+\subsection{Systematic Two-Pass Encoding and Universal Peeling Decode}
+\label{sec:encode-decode}
+To avoid dense $k_{\mathrm{tot}} \times (mr+h)$ matrix multiplication during writes, our codec exploits the block structure of~\eqref{eq:local-chk}--\eqref{eq:glob2}:
+
+\begin{proposition}[Systematic Encoding and Peeling Complexity]
+\label{prop:enc-dec}
+A Direct-Sum $\GF{256}$ $\PMDS(m,n,r,h)$ stripe-group encodes systematically in one sequential pass over rows $0 \dots m-2$ plus an $(r+h) \times (r+h)$ parity solve on the final row $m-1$, requiring $(r+h)$ $\GF{256}$ multiply-XORs per systematic data byte (at most $6$ vs.\ $4$ for $\RS[14,10]$). Single-sector local read reconstruction touches only $n-r$ surviving sectors in a single row (identical to $\RS[n,n-r]$), and mixed-fault global decoding inverts at most a $2(r+1) \times 2(r+1)$ matrix ($10 \times 10$ for $r=4, h=2$) over $\GF{256}$.
+\end{proposition}
+
+Specifically, rows $0 \dots m-2$ carry $k_{\mathrm{row}} = n - r$ systematic data cells in columns $0 \dots k_{\mathrm{row}}-1$ and $r$ local parities in columns $k_{\mathrm{row}} \dots n-1$, computed via the precomputed $r \times k_{\mathrm{row}}$ systematic matrix $R_{\mathrm{enc}} = P_{\mathrm{row}}^{-1} H_{\mathrm{row}}[0..r-1,\,0..k_{\mathrm{row}}-1]$, where $P_{\mathrm{row}}$ is the $r \times r$ Vandermonde block on parity columns $k_{\mathrm{row}} \dots n-1$. Substituting local parities into~\eqref{eq:glob1}--\eqref{eq:glob2} yields effective global weights
+\begin{equation}
+\mathrm{eff}_g[s][i][d] = g_s[i][d] \oplus \bigoplus_{p=0}^{r-1} g_s[i][k_{\mathrm{row}}+p] \cdot R_{\mathrm{enc}}[p][d],
+\label{eq:eff-g}
+\end{equation}
+so global syndromes $S_g[s]$ accumulate directly from systematic data cells in the same L1/L2 cache pass as local parity generation, eliminating any second pass over parity buffers. Row $m-1$ stores $k_{\mathrm{row}} - h$ systematic data cells in columns $0 \dots k_{\mathrm{row}}-h-1$, accumulates its $r$ local syndromes and adds its contributions to $S_g[0..h-1]$, and solves its final $r+h$ parity cells (columns $k_{\mathrm{row}}-h \dots n-1$) in one matrix-vector step via the precomputed $(r+h)\times(r+h)$ inverse $M_{\mathrm{last}}^{-1}$ (guaranteed nonsingular by Case~2 of Theorem~\ref{thm:pmds-h2}).
+
+On the decode path, Phase~1 scans each row $i \in \{0,\dots,m-1\}$: any row with $1 \le |E_i| \le r$ erasures is peeled locally by inverting its $|E_i|\times|E_i|$ Vandermonde submatrix and XOR-reconstructing its missing cells. If every row peels locally, decoding terminates with zero global reads. Otherwise, if the remaining hard rows satisfy $\sum_{i \in \mathcal{H}} (|E_i| - r) \le h$, Phase~2 forms the coupled $U \times U$ linear system over $\GF{256}$ ($U \le 2(r+1) \le 10$ for $r=4, h=2$) combining $r$ local syndromes per hard row with the $\sum(|E_i|-r)$ global syndromes from all intact cells in the stripe-group, inverts the $U \times U$ scalar matrix in $< 2~\mu\mathrm{s}$, and reconstructs all $U$ erased $4~\mathrm{KiB}$ sectors in a single vectorized sweep. Patterns with total excess $> h$ are rejected deterministically.
+
+\begin{table}[t]
+\centering
+\caption{Verified byte-field $\GF{256}$ (\texttt{0x11b}) PMDS presets supported by the Direct-Sum codec, showing subspace split, data/total cells ($k_{\mathrm{tot}}/n_{\mathrm{tot}}$), outer code rate, and relative parity cost versus $\RS[n,n-r]$.}
+\label{tab:presets}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Preset $(m,n,r,h)$} & \textbf{Split} & \textbf{$k_{\mathrm{tot}}/n_{\mathrm{tot}}$} & \textbf{$R_{\PMDS}$} & \textbf{$R_{\RS}$} & \textbf{Rel.\ Cost} \\
+\midrule
+$\PMDS(16,14,4,2)$ & $\F_2^4 \oplus \F_2^4$ & $158/224$ & $0.7054$ & $0.7143$ & $1.250\%$ \\
+$\PMDS(16,14,4,1)$ & $\F_2^4 \oplus \F_2^4$ & $159/224$ & $0.7098$ & $0.7143$ & $0.625\%$ \\
+$\PMDS(16,16,4,2)$ & $\F_2^4 \oplus \F_2^4$ & $190/256$ & $0.7422$ & $0.7500$ & $1.042\%$ \\
+$\PMDS(8,20,4,2)$  & $\F_2^5 \oplus \F_2^3$ & $126/160$ & $0.7875$ & $0.8000$ & $1.563\%$ \\
+$\PMDS(16,12,3,2)$ & $\F_2^4 \oplus \F_2^4$ & $142/192$ & $0.7396$ & $0.7500$ & $1.389\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Exhaustive $\GF{256}$ Parity-Matrix Rank Verification}
+\label{sec:exhaustive-rank}
+In addition to the algebraic proof in Theorem~\ref{thm:pmds-h2}, we independently verified exact parity-matrix invertibility over $\GF{256}$ (\texttt{0x11b}) via exact Gaussian elimination in a standalone verifier:
+\begin{itemize}
+\item \textbf{All single-row $(r+2)$-erasure Vandermonde submatrices:} Every $\binom{14}{6} = 3{,}003$ submatrix for $n=14, r=4$ ($\beta = \texttt{0x30}$) and every $\binom{16}{6} = 8{,}008$ submatrix for $n=16, r=4$ ($\beta = \texttt{0x70}$), totaling $11{,}011$ exact $6 \times 6$ $\GF{256}$ matrices, passed full-rank elimination with zero failures.
+\item \textbf{All cross-row Schur-complement determinant tuples:} Every tuple $(\sigma_1, \sigma_2, \beta_{i_1}, \beta_{i_2})$ with $i_1 < i_2$ in both the $16 \times 16$ split ($16^2 \cdot \binom{16}{2} = 30{,}720$ tuples) and the $8 \times 32$ split ($32^2 \cdot \binom{8}{2} = 28{,}672$ tuples), totaling $59{,}392$ tuples, verified $\Delta \neq 0$.
+\item \textbf{Direct $10 \times 10$ cross-row matrix bridge:} Six direct $2(r+1) \times 2(r+1) = 10 \times 10$ coupled cross-row parity matrices over $\GF{256}$ (\texttt{0x11b}) across both splits (including identical erased column sets $S_1 = S_2$ and disjoint subsets) verified full rank $10$.
+\end{itemize}
+Combined, $70{,}403$ exhaustive single-row and Schur checks (plus $6$ direct $10 \times 10$ bridge matrices, $70{,}409$ total) passed with zero rank deficiencies.
+
+\section{Pure-Kernel Lean 4.20.0 Formalization}
+\label{sec:lean}
+
+To machine-check the combinatorial, bit-vector subspace, rational capacity, and read-tail inequalities without trusting informal algebra, we formalized the core lemmas in \texttt{CloudFormatPMDS.lean} ($398$ lines) under Lean~4.20.0 (\texttt{arm64-apple-darwin23.6.0}) with zero Mathlib dependencies, zero \texttt{sorry}, zero custom \texttt{axiom} declarations, and zero \texttt{native\_decide} calls (compiling cleanly with \texttt{EXIT=0}).
+
+\begin{table*}[t]
+\centering
+\caption{Audited Lean~4.20.0 theorems in \texttt{CloudFormatPMDS.lean} ($398$ lines, $23$ total theorem/lemma declarations, $13$ exported \texttt{\#print axioms} checks, $0$ \texttt{sorry}, $0$ custom axioms, $0$ \texttt{native\_decide}, \texttt{EXIT=0}).}
+\label{tab:lean}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.8cm}X>{\raggedright\arraybackslash}p{2.9cm}@{}}
+\toprule
+\textbf{Audited Lean~4.20.0 Theorem} & \textbf{Formally Verified Statement} & \textbf{Axioms (\texttt{\#print axioms})} \\
+\midrule
+{\scriptsize\texttt{direct\_sum\_gf256\_16x16\_det\_nonzero}} & For all $s_1, s_2 \in V_{\mathrm{col}} = \F_2^4$ (\texttt{mask 0xF0 = 0}) and distinct $b_1 \neq b_2 \in V_{\mathrm{row}}$ (\texttt{mask 0x0F = 0}) in \texttt{BitVec 8}, $(s_1 \oplus s_2) \oplus (b_1 \oplus b_2) \neq \texttt{0\#8}$. & \texttt{propext}, \texttt{Quot.sound} \\
+{\scriptsize\texttt{direct\_sum\_gf256\_8x32\_det\_nonzero}} & Exact \texttt{BitVec 8} XOR separation lemma for $\F_2^5 \oplus \F_2^3$ (\texttt{masks 0xE0, 0x1F}), covering $m \le 8, n \le 32$ including $\PMDS(8,20,4,2)$. & \texttt{propext}, \texttt{Quot.sound} \\
+{\scriptsize\texttt{net\_density\_dominates\_iff}} & Exact positive-rational equivalence for $(\mathrm{AD}_{\mathrm{gain}} \cdot R_{\mathrm{in}} \cdot R_{\mathrm{out}}) > 1$. & None \\
+{\scriptsize\texttt{hurdle\_ge\_one\_implies\_beats\_baseline}} & Clearing any rational hurdle $\tau \ge 1$ strictly exceeds legacy $10^{-15}$ usable capacity. & \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound} \\
+{\scriptsize\texttt{pmds\_outer\_ratio\_strictly\_increasing\_in\_m}} & For $0 < m_1 < m_2$ and $h < m_1 k$, outer rate ratio $(mk - h)/(mk)$ strictly increases in stripe-group depth $m$. & \texttt{propext}, \texttt{Quot.sound} \\
+{\scriptsize\texttt{concrete\_conservative\_pmds\_16x14\_clears\_kg2}} & Exact rational check: $+5.0\%$ AD gain, $1.008$ inner ratio, and $158/160$ outer ratio strictly exceed $+3.0\%$ ($103/100$). & \texttt{propext} \\
+{\scriptsize\texttt{pmds\_subsumes\_rs}} & Every erasure pattern recoverable by local $\RS[n,n-r]$ is recoverable by $\PMDS(m,n,r,h)$ for any $h \ge 0$. & \texttt{propext} \\
+{\scriptsize\texttt{pmds\_dominates\_rs\_mixed\_r\_drives}} & Under $d = r$ whole-drive failures plus $1 \le s \le h$ scattered bad sectors across any rows, PMDS recovers while RS fails. & \texttt{propext}, \texttt{Quot.sound} \\
+{\scriptsize\texttt{pmds\_dominates\_rs\_general}} & General mixed-fault dominance for any $d \le r$ and total cross-row excess $\in [1, h]$. & \texttt{propext}, \texttt{Quot.sound} \\
+{\scriptsize\texttt{read\_tail\_expected\_overhead\_bound}} & Exact integer bound: expected read latency overhead is at most $(p_{\mathrm{num}}/p_{\mathrm{den}}) \cdot t_{\mathrm{pmds}}$ when $t_{\mathrm{rec}} \le t_{\mathrm{base}} + t_{\mathrm{pmds}}$. & \texttt{propext} \\
+{\scriptsize\texttt{fast\_fail\_strictly\_beats\_tler}} & Monotone dominance of $t_{\mathrm{ff}} + t_{\mathrm{peer}} < t_{\mathrm{tler}}$. & None \\
+{\scriptsize\texttt{concrete\_uber\_1e9\_mean\_overhead\_lt\_1us}} & Exact integer certificate: $32{,}768 \times 25{,}020 < 10^9$ (mean $4~\mathrm{KiB}$ overhead $< 1~\mu\mathrm{s}$ at $\UBER = 10^{-9}$). & None \\
+{\scriptsize\texttt{concrete\_fast\_fail\_200x\_faster\_than\_tler}} & Exact integer certificate: $200 \times (10 + 18 + 1) < 7{,}000$ ($>200\times$ below $7~\mathrm{s}$ TLER timeout). & None \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\paragraph{Explicit formalization scope boundary.}
+We state the exact boundary of what is proved inside the Lean~4 kernel~\cite{Moura2021}: \texttt{CloudFormatPMDS.lean} proves the \texttt{BitVec 8} disjoint-subspace XOR non-singularity lemmas (\texttt{direct\_sum\_gf256\_16x16\_det\_nonzero} and \texttt{8x32}) via pure bit-level proofs (\texttt{BitVec.eq\_of\_getLsbD\_eq} and explicit mask decompositions), exact positive-rational capacity identities, predicate-level excess-budget recoverability dominance (\texttt{pmdsRecoverable} vs.\ \texttt{rsRecoverable}), and integer read-tail latency certificates (Table~\ref{tab:lean}). It does \emph{not} formalize $\GF{256}$ polynomial multiplication, Vandermonde invertibility, or Gaussian/Schur elimination inside Lean; those finite-field linear-algebraic steps are verified exhaustively in Python (Section~\ref{sec:exhaustive-rank}) and end-to-end with cryptographic SHA-256 checks in C11 (Section~\ref{sec:codec}).
+
+\section{Bare-Metal C11 SIMD Codec and Bit-Exact Verification}
+\label{sec:codec}
+
+To evaluate whether byte-field PMDS introduces a CPU bottleneck relative to nearline HDD and network throughput, we implemented a zero-dependency C11 codec and mixed-fault verification harness (\texttt{bench\_cloud\_format\_pmds.c}, $1{,}122$ lines), compiled cleanly with \texttt{cc -O3 -march=native -pthread -Wall -Wextra -Werror}.
+
+\subsection{SIMD Vector Kernels}
+\label{sec:simd-kernels}
+Every inner loop operates on contiguous byte buffers via two primitives: \texttt{vec\_xor} and \texttt{vec\_mul\_xor} ($d \leftarrow d \oplus c \cdot v$ over $\GF{256}$ mod \texttt{0x11b}). The C11 source dispatches at compile time to three backends:
+\begin{itemize}
+\item \textbf{ARM64 NEON (measured on Apple M4~Pro):} Uses 4-bit split lookup tables \texttt{g\_gf\_lo[c][16]} and \texttt{g\_gf\_hi[c][16]} with \texttt{vqtbl1q\_u8} and \texttt{veorq\_u8}~\cite{Plank2013SIMD}, unrolled $2\times$ ($32$ bytes/iteration for multiply-XOR; $64$ bytes/iteration for pure XOR).
+\item \textbf{x86-64 AVX-512F + GFNI (compiled backend):} Uses 64-byte hardware \texttt{\_mm512\_gf2p8mul\_epi8} and \texttt{\_mm512\_xor\_si512} directly matching the \texttt{0x11b} AES polynomial.
+\item \textbf{Portable C11 scalar fallback:} 64-bit XOR with 256-byte $\GF{256}$ lookup tables.
+\end{itemize}
+
+\subsection{Cryptographic Mixed-Fault Stress Suite}
+\label{sec:stress-suite}
+Before timing any kernel, the harness encodes a pseudorandom $4~\mathrm{KiB}$-per-cell stripe-group, verifies that every local and global parity check~\eqref{eq:local-chk}--\eqref{eq:glob2} evaluates identically to zero across all $4{,}096$ bytes, records the reference FIPS~180-4 SHA-256 digest of the entire $m \times n \times 4~\mathrm{KiB}$ stripe-group, and executes $350$ random mixed-fault recovery tests per preset across $5$ presets ($1{,}750$ positive tests total). Erased sectors are overwritten with poison byte \texttt{0xA5} before decoding, cycling through five distinct mixed-fault modes:
+\begin{itemize}
+\item \textbf{Mode 0:} $r$ whole failed drives plus $h$ bad sectors in the same row (Case~2 single-row $r+2$ solve).
+\item \textbf{Mode 1:} $r$ whole failed drives plus $2$ bad sectors in distinct rows on the \emph{same} surviving drive (Case~3 identical column subset $S_1 = S_2$).
+\item \textbf{Mode 2:} $r$ whole failed drives plus $2$ bad sectors in distinct rows on \emph{different} surviving drives (Case~3 distinct column subsets).
+\item \textbf{Mode 3:} $r-1$ whole failed drives plus $2$ bad sectors in row $i_1$ and $2$ bad sectors in row $i_2$ (total excess $2$, Case~3).
+\item \textbf{Mode 4:} $r-1$ whole failed drives plus $3$ bad sectors in row $i_1$ (excess $2$) and $1$ bad sector in row $i_2$ (peeled locally in Phase~1, followed by Case~2 global solve).
+\end{itemize}
+Every test checks bit-exact equality against the original SHA-256 digest. We also test $1$ deterministic beyond-capacity negative-control mask ($r$ failed drives plus $h+1$ bad sectors) per preset repeated $25\times$ ($5$ distinct unrecoverable masks, $125$ negative-control runs total), confirming $100\%$ clean rejection.
+
+\begin{table*}[t]
+\centering
+\caption{Bare-metal C11 ARM64 NEON $\GF{256}$ (\texttt{0x11b}) PMDS codec verification and throughput on Apple M4~Pro (10 performance cores; anti-DSE sink \texttt{0x0000000000000027}). Bulk encode uses $64~\mathrm{KiB}$ sector slots ($40$ reps 1T, $60$ reps/thread 10T); local 1-sector repair averages $4{,}000$ reps ($4~\mathrm{KiB}$); mixed-fault $r$-drive + $h$-sector decode averages $400$ reps ($4~\mathrm{KiB}$).}
+\label{tab:codec}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{PMDS Preset} & \textbf{Rel.\ Cost} & \textbf{SHA-256 Pass} & \textbf{RS Fails} & \textbf{Neg.\ Ctrl} & \textbf{Encode 1T / 10T} & \textbf{Local 1-Sec} & \textbf{Mean Mixed $4~\mathrm{KiB}$ Decode} \\
+(\texttt{GF(256)[0x11b]}) & \textbf{vs.\ RS} & (Mixed Faults) & ($d+s>r$) & ($1\times 25$) & \textbf{(GB/s)} & \textbf{1T (GB/s)} & \textbf{Latency (Throughput)} \\
+\midrule
+$\PMDS(16,14,4,2)$ & $1.25\%$ & $350 / 350$ & $350 / 350$ & $25 / 25$ & $7.22$ / $45.58$ & $57.72$ & $118.1~\mu\mathrm{s}$ ($5.48~\mathrm{GB/s}$) \\
+$\PMDS(16,14,4,1)$ & $0.63\%$ & $350 / 350$ & $350 / 350$ & $25 / 25$ & $8.82$ / $51.78$ & $57.80$ & $96.8~\mu\mathrm{s}$ ($6.73~\mathrm{GB/s}$) \\
+$\PMDS(16,16,4,2)$ & $1.04\%$ & $350 / 350$ & $350 / 350$ & $25 / 25$ & $7.01$ / $45.94$ & $58.64$ & $135.9~\mu\mathrm{s}$ ($5.73~\mathrm{GB/s}$) \\
+$\PMDS(8,20,4,2)$  & $1.56\%$ & $350 / 350$ & $350 / 350$ & $25 / 25$ & $7.37$ / $49.84$ & $63.41$ & $87.9~\mu\mathrm{s}$ ($5.87~\mathrm{GB/s}$) \\
+$\PMDS(16,12,3,2)$ & $1.39\%$ & $350 / 350$ & $350 / 350$ & $25 / 25$ & $8.83$ / $57.66$ & $54.90$ & $85.7~\mu\mathrm{s}$ ($6.79~\mathrm{GB/s}$) \\
+\midrule
+\textbf{Total / Range} & \textbf{0.63--1.56\%} & \textbf{1,750 / 1,750} & \textbf{1,750 / 1,750} & \textbf{125 / 125} & \textbf{7.01--8.83 / 45.58--57.66} & \textbf{54.90--63.41} & \textbf{85.7--135.9~$\mu\mathrm{s}$ (5.48--6.79)} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Measured Silicon Throughput and Exact Disclosures}
+\label{sec:codec-results}
+Table~\ref{tab:codec} and Figure~\ref{fig:codec-density}(a) report the verified measurements on bare-metal Apple M4~Pro (10 performance cores, ARM64 NEON):
+\begin{itemize}
+\item \textbf{Bulk encode throughput:} Multi-threaded (10T) bulk encode reaches $45.58~\mathrm{GB/s}$ on $\PMDS(16,14,4,2)$ and up to $57.66~\mathrm{GB/s}$ on $\PMDS(16,12,3,2)$ ($7.01$--$8.83~\mathrm{GB/s}$ single-threaded), exceeding the aggregate sequential write bandwidth of a 100-drive JBOD ($27.5~\mathrm{GB/s}$ at $275~\mathrm{MB/s}$ per drive) on a single host CPU.
+\item \textbf{Fast local sector read repair:} Reconstructing a single bad $4~\mathrm{KiB}$ sector locally from $n-1$ intact row cells achieves $54.90$--$63.41~\mathrm{GB/s}$ on a single core (under $1~\mu\mathrm{s}$ of CPU time per $4~\mathrm{KiB}$ sector), negligible compared to $8$--$18~\mathrm{ms}$ HDD seek latency.
+\item \textbf{Worst-case mixed-fault global decode:} Reconstructing $r$ full failed drives plus $h$ scattered bad sectors in distinct rows ($10 \times 10$ global solve for $r=4, h=2$) achieves $5.48$--$6.79~\mathrm{GB/s}$ single-threaded, corresponding to $85.7$--$135.9~\mu\mathrm{s}$ mean $4~\mathrm{KiB}$ stripe-group decode latency.
+\end{itemize}
+\paragraph{Measurement disclosures and silicon context.}
+Standard RS failure ($1{,}750/1{,}750$) is flagged by the exact erasure-count bound ($d + s > r$ in at least one row), as expected by construction for patterns exceeding local row MDS capacity. Reported mixed-fault decode latencies ($85.7$--$135.9~\mu\mathrm{s}$) are \emph{mean} latencies across $400$ timed repetitions rather than worst-case tail quantiles. An anti-dead-store-elimination volatile sink (\texttt{0x0000000000000027}) prevents compiler elision of output buffers. Fitting all five cloud geometries inside $\GF{256}$ (\texttt{0x11b}) avoids the multi-cycle large-extension-field arithmetic required by general Gabidulin PMDS constructions~\cite{Calis2017} ($q \ge 2^{mn}$), and aligns directly with Intel ISA-L~\cite{IntelISAL} and x86-64 AVX-512F+GFNI hardware instructions (\texttt{\_mm512\_gf2p8mul\_epi8}, 64 bytes per instruction), ensuring that PMDS encoding remains DRAM-bound rather than compute-bound across both ARM64 and x86-64 storage servers.
+
+\section{Model-Conditional 50-Digit Equal-Payload Durability Bounds}
+\label{sec:durability}
+
+\subsection{Directed-Rounding Interval Durability Engine}
+\label{sec:interval-engine}
+Because annual data loss probabilities ($\ADLP$) in the $10$--$14$-nine regime lie near IEEE~754 double-precision rounding limits, we evaluate \textbf{model-conditional numerical bounds} in 50-digit decimal interval arithmetic (\texttt{ROUND\_FLOOR} and \texttt{ROUND\_CEILING}, with all unary negations, $\exp$/$\ln$ evaluations, and Darboux weights executed strictly inside high-precision \texttt{localcontext} blocks, transcendental safety slack $\epsilon = 10^{-44}$, and verified against 100-digit reference evaluations), reporting lower-bound nines $-\log_{10}(\ADLP_{\mathrm{hi}})$. We explicitly distinguish \emph{numerical enclosure} (bounding rounding and quadrature truncation error for a fixed mathematical model) from \emph{parameter uncertainty and fleet model validity}: every bound in this section is strictly conditional on the fitted Backblaze failure parameters, independent sector-error assumption, and cascade-renewal model below, and is not an unconditional statistical fleet durability certificate.
+\begin{enumerate}
+\item \textbf{Fitted empirical fleet inputs:} Whole-drive failure dynamics condition on point-estimated parameters fitted across $267{,}446{,}913$ Backblaze drive-days~\cite{BackblazeStats}: baseline fleet annual failure rate $\mathrm{AFR} = 1.4351\%$ ($\lambda_0 = -\ln(1-\mathrm{AFR})$), lognormal batch frailty standard deviation $\hat{\sigma} = 0.507$, and post-failure lag-1--7-day hazard excitation $\mathrm{IRR} = 3.5882$. Target rebuild times are $T_{\mathrm{reb}} = 30.30~\mathrm{h}$ for a $30~\mathrm{TB}$ drive at $275~\mathrm{MB/s}$ (and $39.68~\mathrm{h}$ for a $40~\mathrm{TB}$ drive at $280~\mathrm{MB/s}$).
+\item \textbf{Cascade-renewal drive failures:} For $d$ concurrent drive failures within a rebuild window $w = T_{\mathrm{reb}}/8766~\mathrm{yr}$, we bound $P_{\mathrm{drv}}(d \mid \lambda) = (1 - e^{-n\lambda}) \prod_{j=1}^{d-1} (1 - e^{-(n-j)\,\mathrm{IRR}\cdot\lambda w})$, with $\mathrm{IRR}=1$ under batch-and-pod diverse placement and $\mathrm{IRR}=3.5882$ under correlated fleet placement.
+\item \textbf{Exact $m$-fold PMDS convolution:} Given $d \le r$ failed drives ($n_{\mathrm{surv}} = n - d$ surviving drives, spare local parities $r' = r - d$), the single-row excess distribution $E_i = \min(h+1, \max(0, X_i - r'))$ for $X_i \sim \mathrm{Binom}(n_{\mathrm{surv}}, p_{\mathrm{sec}})$ ($p_{\mathrm{sec}} = 32{,}768 \cdot \UBER$) is convolved exactly $m$ times over the $(h+2)$-state truncated space $\{0, \dots, h, \ge h+1\}$ in 50-digit interval arithmetic with zero asymptotic approximation.
+\item \textbf{Darboux quadrature with Mills tail certificate:} For correlated fleets with lognormal batch frailty $\lambda(Z) = \lambda_0 \exp(\hat{\sigma} Z - \tfrac{1}{2}\hat{\sigma}^2)$, we integrate over $Z \in [-10, +10]$ using $600$ exact monotone Darboux cells and add the analytic Mills-ratio upper bound $P(|Z| > 10) \le 2\phi(10)/10$ directly to $\ADLP_{\mathrm{hi}}$.
+\end{enumerate}
+Under this model, total model-conditional annual data loss probability combines pure whole-drive loss ($d \ge r+1$), zero-drive-failure scrub sweeps ($365.25/T_{\mathrm{scrub}}$ sweeps/yr at $d=0$), and mixed rebuild-plus-$\UBER$ loss over $d = 1 \dots r$:
+\begin{equation}
+\ADLP = P_{\mathrm{drv}}(r+1) + \frac{365.25}{T_{\mathrm{scrub}}} P_{\mathrm{loss}}(0) + \sum_{d=1}^{r} P_{\mathrm{drv}}(d)\, P_{\mathrm{loss}}(d).
+\label{eq:adlp}
+\end{equation}
+
+\subsection{Exact Equal-Payload Comparison Taxonomy}
+\label{sec:payload-taxonomy}
+Comparing Reed--Solomon and PMDS fairly requires matching logical payload denominators explicitly. Table~\ref{tab:durability} and Figure~\ref{fig:durability} separate four payload scopes:
+\begin{itemize}
+\item \textbf{$1~\mathrm{MiB}$ production chunk RS:} Each drive holds a $1~\mathrm{MiB}$ shard ($256$ contiguous $4~\mathrm{KiB}$ sectors; $10~\mathrm{MiB}$ stripe for $\RS[14,10]$, $16~\mathrm{MiB}$ for $\RS[20,16]$). Any unreadable sector invalidates the enclosing $1~\mathrm{MiB}$ shard ($p_{\mathrm{chunk}} = 1 - (1 - p_{\mathrm{sec}})^{256}$), matching unmodified object stores (Ceph, MinIO, Backblaze) that stripe at $256~\mathrm{KiB}$--$4~\mathrm{MiB}$ chunks to bound metadata and random IOPS.
+\item \textbf{Theoretical $4~\mathrm{KiB}$ sector RS ($256$ rows, $10~\mathrm{MiB}$ / $16~\mathrm{MiB}$ stripe):} Independently decodes each $4~\mathrm{KiB}$ row across $256$ rows (matching $16$ PMDS stripe-groups at $9.88~\mathrm{MiB}$). Tracking each sector individually incurs up to $256\times$ per-sector metadata entries unless batched inside larger extents, motivating extent-level PMDS as a cleaner host interface without claiming sector-batched RS is strictly infeasible.
+\item \textbf{Theoretical $4~\mathrm{KiB}$ sector RS ($1~\mathrm{MiB}$ equal logical object):} $\lceil 256/(n-r) \rceil$ rows ($26$ rows = $1.016~\mathrm{MiB}$ for $\RS[14,10]$; $16$ rows = $1.00~\mathrm{MiB}$ for $\RS[20,16]$), giving the sharpest equal-$1~\mathrm{MiB}$-payload baseline for pure RS.
+\item \textbf{Byte-field $\GF{256}$ PMDS:} $16$ stripe-groups for $m=16$ ($9.88~\mathrm{MiB}$ for $\PMDS(16,14,4,2)$) and $32$ stripe-groups for $m=8$ ($15.75~\mathrm{MiB}$ for $\PMDS(8,20,4,2)$). Two full flagship $\PMDS(16,14,4,2)$ groups hold $2 \times 158 \times 4~\mathrm{KiB} = 1{,}264~\mathrm{KiB} = 1.234375~\mathrm{MiB}$ of user data (requiring padding or inter-object packing when compared against $1~\mathrm{MiB}$ objects) and yield the identical $13.71$ model-conditional nines at $\UBER = 10^{-9}$.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_durability_uber_scaling.pdf}
+\caption{50-digit model-conditional numerical durability nines ($-\log_{10}\ADLP_{\mathrm{hi}}$) versus raw single-drive media $\UBER$ on $30~\mathrm{TB}$ HAMR drives ($30.30~\mathrm{h}$ rebuild at $275~\mathrm{MB/s}$, $14$-day scrub). \textbf{(a)}~$[14,10]$ stripe family under batch-diverse placement: production $1~\mathrm{MiB}$ chunk $\RS[14,10]$ drops to $5.58$ nines at $\UBER = 10^{-9}$, whereas $\GF{256}$ $\PMDS(16,14,4,2)$ remains unchanged at two-decimal precision ($13.7084 \to 13.7081$, rounding to $13.71$) through $10^{-9}$ ($13.47$ at $10^{-8}$), delivering $+8.12$ nines ($13.7081 - 5.5833 = 8.1248$) over chunk RS and $+1.40$ nines over theoretical $26$-row $4~\mathrm{KiB}$ sector RS ($12.31$). \textbf{(b)}~Wide-stripe $[20,16]$ family ($12.84$ unchanged at two decimals for $\PMDS(8,20,4,2)$ vs.\ $4.72$ chunk RS) and correlated-fleet ceiling ($\hat{\sigma}=0.507, \mathrm{IRR}=3.59$), where $\PMDS(16,14,4,2)$ holds its $10.44$-nine whole-drive ceiling unchanged at two-decimal precision through $10^{-9}$.}
+\label{fig:durability}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{50-digit model-conditional numerical durability nines ($-\log_{10}\ADLP_{\mathrm{hi}}$) across raw media $\UBER$ ($30~\mathrm{TB}$ drive, $30.30~\mathrm{h}$ rebuild, batch-diverse placement, $14$-day scrub; $30$-day workload-compliant scrub values for PMDS differ by $<0.0001$ nines at $10^{-9}$).}
+\label{tab:durability}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrrrrl@{}}
+\toprule
+\textbf{Outer Erasure Code} & \textbf{Payload Scope} & \textbf{Rel.\ Rate} & \textbf{$10^{-15}$} & \textbf{$10^{-12}$} & \textbf{$10^{-11}$} & \textbf{$10^{-10}$} & \textbf{$10^{-9}$} & \textbf{$10^{-8}$} & \textbf{$10^{-7}$} & \textbf{Cliff ($<12$)} \\
+\midrule
+$\RS[14,10]$ ($1~\mathrm{MiB}$ chunk) & $10~\mathrm{MiB}$ stripe ($1~\mathrm{MiB}$/drv) & $1.0000$ & $13.71$ & $13.64$ & $12.99$ & $9.98$ & $5.58$ & $1.01$ & $0.00$ & $10^{-10}$ \\
+$\RS[14,10]$ ($4~\mathrm{KiB}$, $256$ rows) & $10~\mathrm{MiB}$ stripe (unbatched) & $1.0000$ & $13.71$ & $13.64$ & $13.28$ & $12.45$ & $11.34$ & $9.10$ & $5.05$ & $10^{-9}$ \\
+$\RS[14,10]$ ($4~\mathrm{KiB}$, $26$ rows) & $1~\mathrm{MiB}$ object (unbatched) & $1.0000$ & $13.71$ & $13.70$ & $13.64$ & $13.27$ & $12.31$ & $10.08$ & $6.04$ & $10^{-8}$ \\
+$\GF{256}$ $\PMDS(16,14,4,1)$ ($h=1$) & $16$ groups ($9.94~\mathrm{MiB}$) & $0.9938$ & $13.71$ & $13.71$ & $13.71$ & $13.71$ & $13.55$ & $11.86$ & $7.31$ & $10^{-8}$ \\
+\textbf{$\GF{256}$ $\PMDS(16,14,4,2)$ ($h=2$)} & \textbf{$16$ groups ($9.88~\mathrm{MiB}$)} & \textbf{0.9875} & \textbf{13.71} & \textbf{13.71} & \textbf{13.71} & \textbf{13.71} & \textbf{13.71} & \textbf{13.47} & \textbf{9.68} & \textbf{$10^{-7}$} \\
+\midrule
+$\RS[20,16]$ ($1~\mathrm{MiB}$ chunk) & $16~\mathrm{MiB}$ stripe ($1~\mathrm{MiB}$/drv) & $1.0000$ & $12.84$ & $12.76$ & $12.12$ & $9.11$ & $4.72$ & $0.30$ & $0.00$ & $10^{-10}$ \\
+$\RS[20,16]$ ($4~\mathrm{KiB}$, $256$ rows) & $16~\mathrm{MiB}$ stripe (unbatched) & $1.0000$ & $12.84$ & $12.77$ & $12.41$ & $11.58$ & $10.48$ & $8.23$ & $4.17$ & $10^{-10}$ \\
+$\RS[20,16]$ ($4~\mathrm{KiB}$, $16$ rows) & $1~\mathrm{MiB}$ object (unbatched) & $1.0000$ & $12.84$ & $12.83$ & $12.79$ & $12.52$ & $11.64$ & $9.42$ & $5.38$ & $10^{-9}$ \\
+\textbf{$\GF{256}$ $\PMDS(8,20,4,2)$ ($h=2$)} & \textbf{$32$ groups ($15.75~\mathrm{MiB}$)} & \textbf{0.9844} & \textbf{12.84} & \textbf{12.84} & \textbf{12.84} & \textbf{12.84} & \textbf{12.84} & \textbf{12.66} & \textbf{8.36} & \textbf{$10^{-7}$} \\
+\midrule
+$\RS[16,12]$ ($1~\mathrm{MiB}$ chunk) & $12~\mathrm{MiB}$ stripe ($1~\mathrm{MiB}$/drv) & $1.0000$ & $13.38$ & $13.30$ & $12.66$ & $9.65$ & $5.25$ & $0.73$ & $0.00$ & $10^{-10}$ \\
+\textbf{$\GF{256}$ $\PMDS(16,16,4,2)$ ($h=2$)} & \textbf{$16$ groups ($11.88~\mathrm{MiB}$)} & \textbf{0.9896} & \textbf{13.38} & \textbf{13.38} & \textbf{13.38} & \textbf{13.38} & \textbf{13.38} & \textbf{13.06} & \textbf{9.17} & \textbf{$10^{-7}$} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Key Durability Findings and Multi-Site Boundary Condition}
+\label{sec:durability-findings}
+Four quantitative conclusions follow directly from Table~\ref{tab:durability} and Figure~\ref{fig:durability}:
+\begin{enumerate}
+\item \textbf{Production chunk RS hits a sharp cliff at $10^{-10}$:} At $\UBER = 10^{-10}$, production $1~\mathrm{MiB}$ chunk $\RS[14,10]$ already drops below $12$ nines to $9.98$, and at $\UBER = 10^{-9}$ it drops to $5.58$ nines ($4.72$ on $\RS[20,16]$ and $5.25$ on $\RS[16,12]$). Unmodified chunk-level RS cannot safely host relaxed-$\UBER$ drives.
+\item \textbf{PMDS preserves the whole-drive durability ceiling at two-decimal precision through $10^{-9}$:} At $1.25\%$ outer rate cost, $\GF{256}$ $\PMDS(16,14,4,2)$ remains unchanged at two-decimal precision from $10^{-15}$ through $10^{-9}$ ($13.7084$ to $13.7081$, rounding to $13.71$; $13.47$ at $10^{-8}$), rescuing $+8.12$ nines ($13.7081 - 5.5833 = 8.1248$) over production $1~\mathrm{MiB}$ chunk RS without shrinking chunk granularity. Even compared against theoretical $4~\mathrm{KiB}$ sector-granular RS (which requires extent-level batching to avoid up to $256\times$ per-sector metadata entries), $\PMDS(16,14,4,2)$ delivers $+1.40$ extra nines on $1~\mathrm{MiB}$ objects ($13.71$ vs.\ $12.31$), $+2.36$ extra nines on $10~\mathrm{MiB}$ stripes ($13.71$ vs.\ $11.34$), and $+3.38$ extra nines at $10^{-8}$ ($13.47$ vs.\ $10.08$). Wide-stripe $\PMDS(8,20,4,2)$ similarly remains unchanged at two-decimal precision through $10^{-9}$ ($12.8377$ to $12.8375$, rounding to $12.84$; $12.66$ at $10^{-8}$), vs.\ $11.64$ for $16$-row $1~\mathrm{MiB}$ sector $\RS[20,16]$.
+\item \textbf{Placement diversity remains orthogonal to media $\UBER$:} Under correlated Backblaze batch frailty ($\hat{\sigma}=0.507$) and post-failure excitation ($\mathrm{IRR}=3.5882$), $\PMDS(16,14,4,2)$ remains unchanged at two-decimal precision ($10.4414$ at both $10^{-15}$ and $10^{-9}$; $10.41$ at $10^{-8}$), whereas $1~\mathrm{MiB}$ chunk $\RS[14,10]$ drops to $5.57$ nines. Crossing $12$ model-conditional nines therefore requires \emph{both} batch-and-pod placement diversity (to lift the whole-drive ceiling from $10.44$ to $13.71$) and PMDS mixed-fault protection (to preserve that ceiling at $\UBER = 10^{-9}$).
+\item \textbf{Multi-site MR-grid boundary condition ($b_{\mathrm{row}} = 1$):} Table~\ref{tab:multisite} evaluates three geo-distributed $\GF{256}$ MR-grid topologies~\cite{Kurz2026Char2MR,Kurz2026TraceRepair} under a $72~\mathrm{h}$ full-site outage model ($0.05/\mathrm{yr}$ per site). Because single-row-parity grids ($b_{\mathrm{row}} = 1$) consume their $h$ global parities absorbing concurrent drive failures across surviving sites during a $72~\mathrm{h}$ site outage, $T_{3\times 12}(1,1,2)$ drops from $12.50$ nines at $10^{-15}$ to $11.09$ at $10^{-10}$ and $9.97$ at $10^{-9}$. Pairing relaxed-$\UBER$ drives with geo-distributed grids therefore requires either $b_{\mathrm{row}} \ge 2$ or an intra-site $h=2$ PMDS layer inside each site.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Multi-site $\GF{256}$ MR-grid boundary condition under $72~\mathrm{h}$ full-site outages ($0.05/\mathrm{yr}$ per site, $1~\mathrm{MiB}$ object). Single-row-parity grids ($b_{\mathrm{row}}=1$) spend global parities on concurrent drive failures during site outages and lose nines at $10^{-9}$ unless paired with intra-site PMDS.}
+\label{tab:multisite}
+\footnotesize
+\begin{tabular}{@{}lcrrrr@{}}
+\toprule
+\textbf{MR-Grid Topology} & \textbf{Rate} & \textbf{$10^{-15}$} & \textbf{$10^{-10}$} & \textbf{$10^{-9}$} & \textbf{$10^{-8}$} \\
+\midrule
+$T_{3\times 12}(1,1,1)$ ($k=21$) & $0.5833$ & $9.29$ & $7.98$ & $6.93$ & $5.08$ \\
+$T_{3\times 12}(1,1,2)$ ($k=20$) & $0.5556$ & $12.50$ & $11.09$ & $9.97$ & $7.72$ \\
+$T_{4\times 16}(2,1,1)$ ($k=29$) & $0.4531$ & $11.69$ & $10.37$ & $9.32$ & $6.69$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Modeled Physical Channel Scaling (OEM-Conditional)}
+\label{sec:physics}
+
+We now turn to Layer~2: modeling how much net usable platter capacity and fab-line supply could be recovered if nearline drives expose an opt-in $\UBER = 10^{-10}$--$10^{-9}$ format profile. \emph{Every physical projection in this section is an in-silico model conditional on proprietary OEM read-channel measurements.} To prevent double-counting between risk-free ECC rate changes and magnetic-channel scaling, we partition capacity and supply into three non-overlapping levers relative to a baseline $\UBER = 10^{-15}$ ($p_{\mathrm{sec}} = 3.2768 \times 10^{-11}$, $z_0 = Q^{-1}(p_{\mathrm{sec}}) = 6.5305\sigma$) and baseline $4~\mathrm{KiB}$ inner LDPC rate $R_0 = 0.890$ ($N = 36{,}818$ channel bits; $R_0 = 0.880, N = 37{,}236$ for the upper-bound sensitivity row). Table~\ref{tab:regimes} lists all model parameters verbatim from the simulator for full reproducibility.
+
+\begin{table}[t]
+\centering
+\caption{Physical channel and 20-surface manufacturing model parameters across the three in-silico regimes (all OEM-conditional; aggressive $\alpha=1.05$ tracked strictly as a non-headline upper-bound sensitivity).}
+\label{tab:regimes}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Model Parameter} & \textbf{Cons.} & \textbf{Nom.} & \textbf{Agg.\ (Sens.)} \\
+\midrule
+Baseline $4~\mathrm{KiB}$ LDPC rate $R_0$ & $0.890$ & $0.890$ & $0.880$ \\
+Outer BCH/RS error-floor overhead & $0.80\%$ & $1.20\%$ & $1.60\%$ \\
+LDPC floor $\SNR$ guardband (dB) & $0.20$ & $0.35$ & $0.50$ \\
+Sector TMR/ATI std $\sigma_{\SNR,\mathrm{sec}}$ (dB) & $0.08$ & $0.16$ & $0.24$ \\
+CMR areal-density exponent $\alpha_{\mathrm{CMR}}$ & $1.80$ & $1.35$ & $1.05$ \\
+SMR/TDMR exponent $\alpha_{\mathrm{SMR}}$ & $1.65$ & $1.20$ & $1.00$ \\
+Surface fab $\SNR$ spread $\sigma_{\mathrm{fab}}$ (dB) & $0.65$ & $0.60$ & $0.55$ \\
+Surface $z_{\mathrm{fab}}$ (20-head full bin) & $2.30$ ($80.6\%$) & $2.15$ ($72.8\%$) & $2.00$ ($63.1\%$) \\
+Depopulation salvage weight & $0.50$ & $0.65$ & $0.75$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Lever 1: Finite-Blocklength $4~\mathrm{KiB}$ LDPC and Outer BCH Rate Recovery}
+\label{sec:lever1}
+Holding physical linear density (BPI), track density (TPI), and channel $\SNR$ fixed, we evaluate the Polyanskiy--Poor--Verd\'{u} (PPV) finite-blocklength normal approximation~\cite{Polyanskiy2010} over a binary-input AWGN channel ($Y = \pm\sqrt{\gamma} + Z$, $Z \sim \mathcal{N}(0,1)$, $\gamma = 10^{\SNR_{\mathrm{dB}}/10}$):
+\begin{equation}
+R^*(N, p_{\mathrm{sec}}, \gamma) \approx C(\gamma) - \sqrt{\frac{V(\gamma)}{N}}\, Q^{-1}(p_{\mathrm{sec}}) + \frac{\log_2 N}{2N},
+\label{eq:ppv}
+\end{equation}
+where BI-AWGN capacity $C(\gamma)$ and channel dispersion $V(\gamma)$ are numerically evaluated via 80-point Gauss--Hermite quadrature. At $R_0 = 0.890$ and $p_{\mathrm{sec}}(10^{-15})$, the required BI-AWGN $\SNR$ is $5.8813~\mathrm{dB}$ ($5.6886~\mathrm{dB}$ at $R_0 = 0.880$). Relaxing $\UBER$ from $10^{-15}$ to $10^{-9}$ ($z = 3.9919\sigma$, $\Delta z = 2.5386\sigma$) at fixed $\SNR$ yields two clear quantitative findings:
+\begin{itemize}
+\item \textbf{Pure PPV inner LDPC rate gain is insufficient alone:} $R^*$ rises from $0.89000$ to $0.89643$ ($+0.722\%$ gross; $+0.756\%$ at $R_0 = 0.880$). After paying the $1.25\%$ outer $\PMDS(16,14,4,2)$ parity ratio ($158/160 = 0.9875$), pure PPV inner LDPC relaxation yields \textbf{$-0.54\%$ to $-0.50\%$ net usable capacity}.
+\item \textbf{With assumed outer BCH/RS error-floor recovery:} Drives operating at $10^{-15}$ commonly budget $0.80\%$--$1.60\%$ outer BCH/RS error-floor cleanup parity to suppress LDPC trapping-set floors. Reclaiming $90\%$ of that outer floor parity at $10^{-9}$ (conservative $0.80\%$, nominal $1.20\%$, upper-bound $1.60\%$) raises Lever~1 gross inner rate by $+1.621\%$, $+2.071\%$, and $+2.575\%$, netting \textbf{$+0.35\%$, $+0.80\%$, and $+1.29\%$} after outer PMDS parity.
+\end{itemize}
+Even with outer BCH recovery, Lever~1 alone stays strictly below the $+3.0\%$ Gate~2 threshold. Simply trimming inner ECC parity at fixed BPI/TPI does not unlock large capacity gains; meaningful upside requires converting freed $\SNR$ margin into tighter physical recording pitch (Lever~2) or manufacturing yield salvage (Lever~3).
+
+\subsection{Lever 2: Granular FePt HAMR $\SNR$ Margin to BPI $\times$ TPI Squeeze}
+\label{sec:lever2}
+In granular $L1_0$ FePt HAMR media~\cite{Kryder2008,Weller2014,Ju2015}, readback $\SNR$ scales logarithmically with grains per bit ($\SNR \propto 10\log_{10} N_{\mathrm{grains}}$) degraded by thermal transition jitter and adjacent-track interference (ATI), parameterized by an areal-density slope exponent $\alpha$:
+\begin{equation}
+\mathrm{AD}_{\mathrm{gain}} = 10^{\Delta\SNR_{\mathrm{tot}} / (10\,\alpha)}.
+\label{eq:ad-gain}
+\end{equation}
+To guarantee zero double-counting between Levers~1 and~2, in the combined mode we hold inner LDPC rate gain strictly to the outer BCH cleanup term ($R_{\mathrm{in,comb}}/R_0 = 1.00899$ conservative, $1.01348$ nominal, $1.01818$ upper-bound at $10^{-9}$) and direct all three freed $\SNR$ components into~\eqref{eq:ad-gain}:
+\begin{enumerate}
+\item \textbf{PPV finite-blocklength $\SNR$ margin} at fixed $R_0$: $\Delta\SNR_{\mathrm{PPV}} = 0.1271~\mathrm{dB}$ ($R_0 = 0.890$; $0.1252~\mathrm{dB}$ at $R_0 = 0.880$) at $\UBER = 10^{-9}$.
+\item \textbf{Practical $4~\mathrm{KiB}$ LDPC waterfall-to-floor guardband:} Modeled at $0.20~\mathrm{dB}$ (conservative), $0.35~\mathrm{dB}$ (nominal), and $0.50~\mathrm{dB}$ (upper-bound sensitivity) when exiting the $10^{-15}$ trapping-set floor.
+\item \textbf{Sector-level TMR, ATI, and thermal-decay tail guardband:} $\Delta\SNR_{\mathrm{tail}} = \Delta z \cdot \sigma_{\SNR,\mathrm{sec}}$, parameterized at $\sigma_{\SNR,\mathrm{sec}} \in \{0.08, 0.16, 0.24\}~\mathrm{dB}$, freeing $0.2031$, $0.4062$, and $0.6093~\mathrm{dB}$ at $\UBER = 10^{-9}$.
+\end{enumerate}
+Summing these three components gives $\Delta\SNR_{\mathrm{tot}} = 0.5302~\mathrm{dB}$ (conservative, $\alpha_{\mathrm{CMR}} = 1.80$, reflecting steep ATI/jitter slopes approaching $\sim 6~\mathrm{dB}$ per density doubling), $0.8833~\mathrm{dB}$ (nominal, $\alpha_{\mathrm{CMR}} = 1.35$), and $1.2345~\mathrm{dB}$ (upper-bound near-granular sensitivity, $\alpha_{\mathrm{CMR}} = 1.05$, explicitly excluded from headline claims). Under SMR/TDMR 2D detection ($\alpha_{\mathrm{SMR}} \in \{1.65, 1.20, 1.00\}$), modeled gains rise slightly further ($+7.29\%$ conservative, $+18.57\%$ nominal at $10^{-9}$).
+
+\subsection{Lever 3: 20-Surface Manufacturing Yield and Binning Salvage}
+\label{sec:lever3}
+A 10-platter nearline HAMR drive contains $20$ independent head-media recording surfaces. Under manufacturing head and media $\SNR$ spread ($\sigma_{\mathrm{fab}} = 0.65~\mathrm{dB}$ conservative, $0.60~\mathrm{dB}$ nominal, $0.55~\mathrm{dB}$ upper-bound), a single marginal surface below the $10^{-15}$ qualification bar forces capacity depopulation (binning down) or scrap. At baseline surface pass rates of $98.93\%$ ($z_{\mathrm{fab}} = 2.30$, $80.60\%$ 20-head full-capacity bin yield) in the conservative model and $98.42\%$ ($z_{\mathrm{fab}} = 2.15$, $72.76\%$ 20-head full bin) in the nominal model:
+\begin{itemize}
+\item \textbf{Pure yield salvage (fixed drive capacity):} Applying the full $0.530$--$0.883~\mathrm{dB}$ qualification margin raises modeled 20-head full-bin yield from $80.60\%$ to $98.18\%$ (conservative, $+3.72\%$ effective fab EB salvage) and from $72.76\%$ to $99.71\%$ (nominal, $+7.61\%$ fab EB salvage).
+\item \textbf{Co-optimized 80/20 density-to-yield policy:} Allocating $80\%$ of freed $\SNR$ to BPI/TPI density and $20\%$ to qualification yield cushion raises modeled 20-head full-bin yield to $87.09\%$ (conservative) and $86.45\%$ (nominal), yielding a net fab-line exabyte multiplier (after outer PMDS parity) of $+6.66\%$ conservative and $+17.33\%$ nominal at $\UBER = 10^{-9}$.
+\end{itemize}
+Because modern HDD factories already deploy per-head adaptive BPI/TPI formatting during servo-write qualification, incremental Lever~3 salvage must be measured against existing adaptive-formatting production baselines rather than assumed fully additive.
+
+\subsection{Exact Net Usable Capacity and Protected Supply Accounting}
+\label{sec:capacity-accounting}
+For a baseline $30~\mathrm{TB}$ nearline drive protected by $\RS[14,10]$ ($R_{\RS} = 10/14 = 0.7143$), baseline net usable capacity is $21.43~\mathrm{TB}$ ($28.57~\mathrm{TB}$ on a $40~\mathrm{TB}$ drive; $1{,}285.7~\mathrm{EB/yr}$ protected usable across $1{,}800~\mathrm{EB/yr}$ raw global nearline shipments). Applying the exact net-capacity identity formalized in Lean~4 (\texttt{net\_density\_dominates\_iff}):
+\begin{equation}
+G_{\mathrm{net}} = \mathrm{AD}_{\mathrm{gain}} \cdot \frac{R_{\mathrm{in,new}}}{R_{\mathrm{in,old}}} \cdot \frac{R_{\PMDS}}{R_{\RS}} - 1,
+\label{eq:net-gain}
+\end{equation}
+with $R_{\PMDS}/R_{\RS} = 158/160 = 0.9875$, Table~\ref{tab:capacity} and Figure~\ref{fig:codec-density}(b) summarize modeled capacity and protected usable supply across $\UBER \in \{10^{-10}, 10^{-9}, 10^{-8}\}$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_codec_and_density_tradeoffs.pdf}
+\caption{\textbf{(a)}~Measured C11 ARM64 NEON $\GF{256}$ (\texttt{0x11b}) PMDS codec throughput on Apple M4~Pro (10 performance cores) across all 5 verified presets: 10T bulk encode reaches $45.58$--$57.66~\mathrm{GB/s}$, 1T local 1-sector repair reads at $54.90$--$63.41~\mathrm{GB/s}$, and 1T mixed $r$-drive + $h$-sector global decode runs at $5.48$--$6.79~\mathrm{GB/s}$ ($85.7$--$135.9~\mu\mathrm{s}$ mean $4~\mathrm{KiB}$ latency). \textbf{(b)}~Modeled OEM-conditional net usable CMR capacity gain per drive ($\PMDS(16,14,4,2)$ vs.\ $\RS[14,10]$): Lever~1 alone remains below the $+3.0\%$ gate, while Levers~2+3 model $+6.63\%$ conservative to $+16.35\%$ nominal at $\UBER = 10^{-9}$ ($+3.94\%$ and $+12.45\%$ after explicitly reserving $0.20~\mathrm{dB}$ for EOL drift).}
+\label{fig:codec-density}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Modeled net usable CMR capacity per drive and global protected usable exabyte supply ($\PMDS(16,14,4,2)$ vs.\ baseline $\RS[14,10]$, $R_{\PMDS}/R_{\RS} = 158/160$). All Lever~2+3 rows are OEM-conditional in-silico models; the aggressive $\alpha=1.05$ row is retained strictly as a non-headline upper-bound sensitivity.}
+\label{tab:capacity}
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+\textbf{Target} & \textbf{Model} & \textbf{Freed} & \textbf{L1 Net} & \textbf{Net CMR} & \textbf{30 TB Fmt $\to$ Usable} & \textbf{30 TB} & \textbf{Fab 80/20} & \textbf{Extra Prot.} \\
+\textbf{$\UBER$} & \textbf{Regime} & \textbf{$\SNR$ (dB)} & \textbf{(+BCH)} & \textbf{($16\times 14$)} & \textbf{(vs.\ $21.43~\mathrm{TB}$ RS)} & \textbf{RS-Eq.} & \textbf{Net EB} & \textbf{Usable EB/yr} \\
+\midrule
+$10^{-10}$ & Conservative ($\alpha=1.80$) & $0.419$ & $+0.01\%$ & $+4.91\%$ & $31.87 \to 22.48~\mathrm{TB}$ & $31.47~\mathrm{TB}$ & $+4.97\%$ & $+63.9~\mathrm{EB/yr}$ \\
+$10^{-10}$ & Nominal ($\alpha=1.35$) & $0.697$ & $+0.35\%$ & $+12.38\%$ & $34.14 \to 24.08~\mathrm{TB}$ & $33.71~\mathrm{TB}$ & $+13.33\%$ & $+171.3~\mathrm{EB/yr}$ \\
+\midrule
+\textbf{$10^{-9}$ (target)} & \textbf{Conservative ($\alpha=1.80$)} & \textbf{0.530} & \textbf{+0.35\%} & \textbf{+6.63\%} & \textbf{$32.39 \to 22.85~\mathrm{TB}$} & \textbf{31.99~TB} & \textbf{+6.66\%} & \textbf{+85.6~EB/yr} \\
+\textbf{$10^{-9}$ (target)} & \textbf{Nominal ($\alpha=1.35$)} & \textbf{0.883} & \textbf{+0.80\%} & \textbf{+16.35\%} & \textbf{$35.35 \to 24.93~\mathrm{TB}$} & \textbf{34.91~TB} & \textbf{+17.33\%} & \textbf{+222.9~EB/yr} \\
+$10^{-9}$ (sens.) & Aggressive ($\alpha=1.05$, non-hdl.) & $1.235$ & $+1.29\%$ & $+31.80\%$ & $40.04 \to 28.24~\mathrm{TB}$ & $39.54~\mathrm{TB}$ & $+35.56\%$ & $+457.3~\mathrm{EB/yr}$ \\
+\midrule
+$10^{-8}$ & Conservative ($\alpha=1.80$) & $0.607$ & $+0.52\%$ & $+7.68\%$ & $32.71 \to 23.07~\mathrm{TB}$ & $32.30~\mathrm{TB}$ & $+7.67\%$ & $+98.6~\mathrm{EB/yr}$ \\
+$10^{-8}$ & Nominal ($\alpha=1.35$) & $1.006$ & $+0.96\%$ & $+18.82\%$ & $36.10 \to 25.46~\mathrm{TB}$ & $35.65~\mathrm{TB}$ & $+19.76\%$ & $+254.1~\mathrm{EB/yr}$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+On a $40~\mathrm{TB}$ HAMR baseline ($28.57~\mathrm{TB}$ usable under $\RS[14,10]$), modeled $\UBER = 10^{-9}$ capacity reaches $43.19~\mathrm{TB}$ formatted / $30.47~\mathrm{TB}$ net usable ($42.65~\mathrm{TB}$ RS-equivalent) in the conservative regime and $47.13~\mathrm{TB}$ formatted / $33.24~\mathrm{TB}$ net usable ($46.54~\mathrm{TB}$ RS-equivalent) in the nominal regime. Across alternative stripe geometries at $\UBER = 10^{-9}$, net CMR gains remain closely aligned: $\PMDS(16,16,4,2)$ ($190/192$, $1.04\%$ outer cost) models $+6.86\%$ conservative and $+16.60\%$ nominal, while wide-stripe $\PMDS(8,20,4,2)$ ($126/128$, $1.56\%$ outer cost) models $+6.29\%$ conservative and $+15.99\%$ nominal.
+
+\section{Drive-Architecture Engineering Caveats}
+\label{sec:caveats}
+
+Evaluating a relaxed-$\UBER$ architecture from a drive-engineering perspective exposes four critical operational boundaries that must be engineered alongside any byte-field PMDS deployment.
+
+\subsection{End-of-Life ($\pm 0.20~\mathrm{dB}$) Thermal, Fly-Height, and NFT Drift}
+\label{sec:eol-drift}
+Nearline drives operate across 5--7-year service lives with ambient temperature swings, vibration, fly-height variation, and HAMR near-field-transducer (NFT) aging. Because the conservative model frees only $0.530~\mathrm{dB}$ across six decades of $\UBER$ ($0.0884~\mathrm{dB/decade}$), an \emph{unbudgeted} $-0.20~\mathrm{dB}$ end-of-life $\SNR$ loss shifts effective $\UBER$ by $2.26$ decades to $1.83 \times 10^{-7}$, dragging $\PMDS(16,14,4,2)$ down to $8.17$ nines and raising cluster read amplification to $6.01\%$ (Table~\ref{tab:eol}). In the nominal model ($0.1472~\mathrm{dB/decade}$), an unbudgeted $-0.20~\mathrm{dB}$ shift moves effective $\UBER$ to $2.28 \times 10^{-8}$ ($12.69$ nines, $0.75\%$ read amplification).
+
+The engineering remedy is explicit margin budgeting: subtracting a dedicated $0.20~\mathrm{dB}$ EOL drift reserve from $\Delta\SNR_{\mathrm{tot}}$ \emph{before} converting remaining $\SNR$ into BPI/TPI density preserves the full $13.71$-nine operating point throughout drive life while retaining modeled net CMR gains of \textbf{$+3.94\%$} (conservative, $0.330~\mathrm{dB}$ remaining) and \textbf{$+12.45\%$} (nominal, $0.683~\mathrm{dB}$ remaining), both still clearing the $+3.0\%$ threshold.
+
+\begin{table*}[t]
+\centering
+\caption{End-of-life ($\pm 0.20~\mathrm{dB}$) thermal, fly-height, and NFT $\SNR$ drift sensitivity at the $\UBER = 10^{-9}$ design point ($\PMDS(16,14,4,2)$, $30~\mathrm{TB}$ drive, $30$-day scrub). Explicitly reserving $0.20~\mathrm{dB}$ before BPI/TPI tightening preserves durability while retaining $+3.94\%$ to $+12.45\%$ modeled net CMR gain.}
+\label{tab:eol}
+\footnotesize
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Regime ($\UBER = 10^{-9}$)} & \textbf{Freed $\SNR$} & \textbf{Slope} & \textbf{Unbudgeted $-0.20~\mathrm{dB}$} & \textbf{Unbudgeted} & \textbf{Unbudgeted} & \textbf{Budgeted $0.20~\mathrm{dB}$} & \textbf{Budgeted} \\
+ & \textbf{(dB)} & \textbf{(dB/dec)} & \textbf{Eff.\ $\UBER$} & \textbf{PMDS Nines} & \textbf{Read Amp} & \textbf{Rem.\ $\SNR$ (dB)} & \textbf{Net CMR Gain} \\
+\midrule
+Conservative ($\alpha=1.80$) & $0.530$ & $0.0884$ & $1.83 \times 10^{-7}$ & $8.17$ & $6.01\%$ & $0.330$ & $+3.94\%$ \\
+Nominal ($\alpha=1.35$) & $0.883$ & $0.1472$ & $2.28 \times 10^{-8}$ & $12.69$ & $0.75\%$ & $0.683$ & $+12.45\%$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Internal Track-Level Outer ECC and Adaptive Formatting}
+\label{sec:internal-ecc}
+Shipping enterprise drives do not rely solely on isolated $4~\mathrm{KiB}$ sector LDPC decoders. High-capacity nearline platforms already deploy soft-decoded track-level outer ECC across sectors (for example, in UltraSMR architectures), multi-track iterative recovery and two-dimensional magnetic recording (TDMR) detectors, and factory adaptive per-head BPI/TPI zone formatting. These internal drive technologies already harvest part of the track-level and head-to-head margin modeled in Levers~2 and~3. Consequently, modeled capacity gains in Table~\ref{tab:capacity} must be treated strictly as hypotheses to be measured \emph{incrementally} against the complete shipping firmware stack on OEM bench hardware.
+
+\subsection{Cross-Track Stripe-Group Placement vs.\ Multi-Sector Bursts}
+\label{sec:burst-placement}
+The exact $m$-fold i.i.d.\ sector convolution in Section~\ref{sec:durability} assumes that the $m=16$ rows of a PMDS stripe-group on any single drive fail independently. If a storage engine naively places all $m=16$ rows on $16$ consecutive $4~\mathrm{KiB}$ sectors ($64~\mathrm{KiB}$) of the same physical track, a single ATI or thermal write-splice burst spanning $\ge 3$ consecutive sectors on one surviving drive during an $r$-drive failure exceeds the global budget $h = 2$.
+
+Table~\ref{tab:burst} quantifies this vulnerability under a model-conditional numerical upper bound in which $10\%$ of sector-error events are $\ge 3$-row same-track bursts ($30~\mathrm{TB}$ drive, $30$-day scrub). Naive same-track placement degrades $\PMDS(16,14,4,2)$ from $13.71$ to $12.23$ nines on $16$ groups ($9.88~\mathrm{MiB}$) and $13.04$ nines on $2$ groups ($1.234375~\mathrm{MiB}$ user data, requiring padding or inter-object packing when compared against $1~\mathrm{MiB}$ objects) at $\UBER = 10^{-9}$, and drops to $9.60$ nines at $10^{-8}$. Restoring the independent-row model bound ($13.71$ nines) requires placing the $m=16$ rows of each PMDS stripe-group across $m$ distinct physical tracks or cylinders on each drive. Crucially, logical spacing alone is \emph{not} sufficient to guarantee physical track separation: at the cited $275~\mathrm{MB/s}$ sustained transfer rate and $7{,}200~\mathrm{RPM}$ ($120~\mathrm{rev/s}$), a single physical revolution carries approximately $2.29~\mathrm{MB}$, and drive firmware may remap logical block addresses across zones or spare tracks. Thus, spacing sibling rows by $\ge 1~\mathrm{MiB}$ logical offsets across extent chunks does not by itself guarantee distinct physical tracks, error independence, or zero additional seeks; achieving the cross-track model bound requires an explicit OEM track-geometry/remapping contract and measured layout validation.
+
+\begin{table}[t]
+\centering
+\caption{Model-conditional sensitivity of $\PMDS(16,14,4,2)$ ($30~\mathrm{TB}$ drive, $30$-day scrub, batch-diverse) to a $10\%$ mixture of $\ge 3$-row same-track bursts versus idealized cross-track placement (which requires an OEM track-geometry/remapping contract and measured layout validation).}
+\label{tab:burst}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Target} & \textbf{Same-Track} & \textbf{Same-Track} & \textbf{Cross-Track} \\
+\textbf{$\UBER$} & \textbf{($16$ grp / $9.88~\mathrm{MiB}$)} & \textbf{($2$ grp / $1.23~\mathrm{MiB}$)} & \textbf{(OEM-Contracted)} \\
+\midrule
+$10^{-10}$ & $13.27$ nines & $13.62$ nines & $13.71$ nines \\
+$10^{-9}$  & $12.23$ nines & $13.04$ nines & $13.71$ nines \\
+$10^{-8}$  & $9.60$ nines  & $10.50$ nines & $13.47$ nines \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Workload-Compliant Scrubbing and Rate-Deviation RMA}
+\label{sec:scrub-rma}
+Enterprise nearline HDDs across all three manufacturers carry a $550~\mathrm{TB/yr}$ annual workload rating~\cite{SeagateExosM,WDUltrastar,ToshibaMG11}. On a $30~\mathrm{TB}$ drive, running a conventional $14$-day full-drive background scrub reads $782.7~\mathrm{TB/yr}$, breaching the workload specification before any foreground user I/O. Table~\ref{tab:scrub} evaluates scrub intervals from $7$ to $45$ days at $\UBER = 10^{-9}$: extending the scrub period to $21$--$30$ days reduces scrub traffic to $521.8$--$365.2~\mathrm{TB/yr}$ (leaving $\sim 185~\mathrm{TB/yr}$ of foreground headroom at $30$ days) with $<0.0001$ nines durability impact ($13.71$ diverse, $10.44$ correlated across all five intervals).
+
+\begin{table}[t]
+\centering
+\caption{Annual scrub traffic and model-conditional numerical durability for $\PMDS(16,14,4,2)$ on a $30~\mathrm{TB}$ drive at $\UBER = 10^{-9}$ versus the $550~\mathrm{TB/yr}$ nearline workload specification.}
+\label{tab:scrub}
+\footnotesize
+\begin{tabular}{@{}rrlrr@{}}
+\toprule
+\textbf{Scrub} & \textbf{Annual Scrub} & \textbf{Within $550~\mathrm{TB/yr}$} & \textbf{Diverse} & \textbf{Corr.} \\
+\textbf{(days)} & \textbf{(TB/yr)} & \textbf{Workload Spec} & \textbf{Nines} & \textbf{Nines} \\
+\midrule
+$7$  & $1{,}565.4$ & No & $13.71$ & $10.44$ \\
+$14$ & $782.7$     & No & $13.71$ & $10.44$ \\
+$21$ & $521.8$     & Yes (tight) & $13.71$ & $10.44$ \\
+\textbf{30 (rec.)} & \textbf{365.2} & \textbf{Yes ($\sim 185~\mathrm{TB/yr}$ free)} & \textbf{13.71} & \textbf{10.44} \\
+$45$ & $243.5$     & Yes ($\sim 306~\mathrm{TB/yr}$ free) & $13.71$ & $10.44$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Equally important is fleet diagnostics and warranty telemetry. At $\UBER = 10^{-9}$ ($p_{\mathrm{sec}} = 3.2768 \times 10^{-5}$), a full sequential read of a $30~\mathrm{TB}$ drive ($7.32 \times 10^9$ sectors) encounters approximately $240{,}000$ unreadable $4~\mathrm{KiB}$ sectors during normal healthy operation. Legacy raw-count SMART RMA triggers (SMART attributes 5, 187, 197, and 198 $> 0$) and conventional intake health grading would falsely fail every healthy cloud-format drive. Cloud-format SKUs therefore require \emph{rate-deviation RMA telemetry}, triggering drive replacement when the measured sector-erasure rate exceeds the negotiated $10^{-9}$ envelope or exhibits monotonic upward drift across consecutive $30$-day scrub cycles, together with an explicit erasure-versus-silent-corruption contract (guaranteed CRC/LDPC detection returning clean \texttt{EIO} rather than silent bit miscorrection).
+
+\section{Foreground Read Tail Latency and Fast-Fail TLER}
+\label{sec:tail}
+
+Relaxing drive $\UBER$ increases the probability $p_{\mathrm{sec}} = 32{,}768 \cdot \UBER$ that a foreground $4~\mathrm{KiB}$ read misses on the primary drive and triggers parallel peer reconstruction across $k$ surviving drives in the same PMDS row. We evaluate mean read overhead and cluster read amplification analytically from $p_{\mathrm{sec}}$ and $T_{\mathrm{rec}} = 25.02~\mathrm{ms}$ mean ($10~\mathrm{ms}$ fast-fail cap plus $\sim 15~\mathrm{ms}$ parallel $k$-peer $4~\mathrm{KiB}$ read and $<0.02~\mathrm{ms}$ $\GF{256}$ NEON reconstruction). For $p_{99.9}$ and $p_{99.99}$, Table~\ref{tab:tail} reports \emph{illustrative threshold-assigned scenario assumptions} contrasting legacy enterprise drives ($7{,}000~\mathrm{ms}$ ERC/TLER stalls; $p_{99.9} = 85~\mathrm{ms}$, $p_{99.99} = 1{,}800~\mathrm{ms}$~\cite{Hao2016,Brewer2016}) against $10~\mathrm{ms}$ fast-fail targets; these tail quantiles are assigned by probability-threshold step rules rather than derived from a full latency CDF or parallel-peer maximum distribution.
+
+\begin{table*}[t]
+\centering
+\caption{Analytical foreground read overhead, cluster read amplification ($k=10$), and illustrative threshold-assigned $4~\mathrm{KiB}$ tail-quantile scenario assumptions (not derived from a full latency CDF or parallel-peer maximum distribution) for legacy $7{,}000~\mathrm{ms}$ TLER versus $10~\mathrm{ms}$ fast-fail + parallel $\GF{256}$ PMDS reconstruction. Empirical drive-bench measurement is required to establish live hardware $p_{99.9}$ and $p_{99.99}$ quantiles.}
+\label{tab:tail}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Target} & \textbf{$4~\mathrm{KiB}$ Sector} & \textbf{$1~\mathrm{MiB}$ Object} & \textbf{Mean $4~\mathrm{KiB}$} & \textbf{Cluster Read} & \textbf{Legacy $4~\mathrm{KiB}$} & \textbf{Cloud Fast-Fail $4~\mathrm{KiB}$} \\
+\textbf{$\UBER$} & \textbf{Miss Prob.} & \textbf{($\ge 1$ Bad Sec.)} & \textbf{Overhead} & \textbf{Amp ($k=10$)} & \textbf{$p_{99.9}$ / $p_{99.99}$ (scen.)} & \textbf{$p_{99.9}$ / $p_{99.99}$ (scen.)} \\
+\midrule
+$10^{-15}$ & $3.28 \times 10^{-11}$ & $8.39 \times 10^{-9}$ & $<0.001~\mu\mathrm{s}$ & $0.00000\%$ & $85~\mathrm{ms}$ / $1{,}800~\mathrm{ms}$ & $32~\mathrm{ms}$ / $40~\mathrm{ms}$ \\
+$10^{-12}$ & $3.28 \times 10^{-8}$  & $8.39 \times 10^{-6}$ & $0.0008~\mu\mathrm{s}$ & $0.00003\%$ & $85~\mathrm{ms}$ / $1{,}800~\mathrm{ms}$ & $32~\mathrm{ms}$ / $40~\mathrm{ms}$ \\
+$10^{-11}$ & $3.28 \times 10^{-7}$  & $8.39 \times 10^{-5}$ & $0.0082~\mu\mathrm{s}$ & $0.00033\%$ & $85~\mathrm{ms}$ / $1{,}800~\mathrm{ms}$ & $32~\mathrm{ms}$ / $40~\mathrm{ms}$ \\
+$10^{-10}$ & $3.28 \times 10^{-6}$  & $8.39 \times 10^{-4}$ & $0.0820~\mu\mathrm{s}$ & $0.00328\%$ & $85~\mathrm{ms}$ / $1{,}800~\mathrm{ms}$ & $32~\mathrm{ms}$ / $40~\mathrm{ms}$ \\
+\textbf{$10^{-9}$ (target)} & \textbf{$3.28 \times 10^{-5}$} & \textbf{$8.35 \times 10^{-3}$} & \textbf{$0.820~\mu\mathrm{s}$} & \textbf{$0.03277\%$} & \textbf{$85~\mathrm{ms}$ / $1{,}800~\mathrm{ms}$} & \textbf{$32~\mathrm{ms}$ / $40~\mathrm{ms}$} \\
+$10^{-8}$  & $3.28 \times 10^{-4}$  & $8.05 \times 10^{-2}$ & $8.199~\mu\mathrm{s}$  & $0.32768\%$ & $85~\mathrm{ms}$ / $1{,}800~\mathrm{ms}$ & $32~\mathrm{ms}$ / $38~\mathrm{ms}$ \\
+$10^{-7}$  & $3.28 \times 10^{-3}$  & $5.68 \times 10^{-1}$ & $81.986~\mu\mathrm{s}$ & $3.27680\%$ & $85~\mathrm{ms}$ / $1{,}800~\mathrm{ms}$ & $38~\mathrm{ms}$ / $38~\mathrm{ms}$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:tail} reveals a sharp natural operating boundary at $\UBER \in [10^{-10}, 10^{-9}]$:
+\begin{itemize}
+\item At $\UBER = 10^{-9}$, only $0.00328\%$ of $4~\mathrm{KiB}$ reads trigger host reconstruction, contributing $0.820~\mu\mathrm{s}$ mean overhead (machine-certified $< 1~\mu\mathrm{s}$ in Lean~4 via \texttt{concrete\_uber\_1e9\_mean\_overhead\_lt\_1us}) and $0.0328\%$ cluster read amplification. Because $p_{\mathrm{sec}} = 3.28 \times 10^{-5} < 10^{-4}$, sector misses sit below the $10^{-4}$ tail-probability mass; under our illustrative threshold-assigned scenario assumptions (Table~\ref{tab:tail}, not derived from a full latency CDF or parallel-peer maximum distribution), capping retries at $10~\mathrm{ms}$ corresponds to an illustrative $p_{99.99}$ scenario target of $40~\mathrm{ms}$, which requires live JBOD bench measurement to validate.
+\item Above $\UBER = 10^{-8}$, $1~\mathrm{MiB}$ object reads ($256$ sectors) hit at least one bad sector on $8.05\%$ of reads at $10^{-8}$ and $56.8\%$ at $10^{-7}$, adding $2.01$--$14.22~\mathrm{ms}$ of mean $1~\mathrm{MiB}$ reconstruction overhead and $0.33\%$--$3.28\%$ cluster read amplification. Thus $\UBER = 10^{-10}$--$10^{-9}$ forms the sweet spot balancing durability, tail latency, and read amplification.
+\end{itemize}
+
+\section{Opt-In Interface Proposal and OEM Bench Protocol}
+\label{sec:protocol}
+
+Enabling relaxed-$\UBER$ nearline formatting without breaking legacy enterprise deployments requires an opt-in, host-negotiated control-plane contract. Table~\ref{tab:modepage} specifies a 20-byte T10 SBC-4 / ACS-5 Cloud-Format Mode Page (proposed vendor-specific or OCP Storage \texttt{Mode Page 0x3A}) through which a storage cluster running $\GF{256}$ PMDS with cross-track placement explicitly negotiates target $\UBER$, $10~\mathrm{ms}$ fast-fail retry cap, clean sector-erasure hints, and rate-deviation RMA telemetry. Drives shipped to traditional enterprise buyers boot with bit~0 cleared and preserve full $10^{-15}$ standalone behavior.
+
+\begin{table}[t]
+\centering
+\caption{Proposed opt-in 20-byte T10 SBC-4 / ACS-5 Cloud-Format Mode Page (\texttt{0x3A}) for host-negotiated relaxed-$\UBER$ operation.}
+\label{tab:modepage}
+\footnotesize
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{4.3cm}@{}}
+\toprule
+\textbf{Bytes} & \textbf{Field} & \textbf{Semantics} \\
+\midrule
+0--1 & \texttt{page\_code / len} & \texttt{0x3A} $|$ \texttt{0x12} (18 payload bytes) \\
+2 & \texttt{profile\_flags} & bit~0: \texttt{ENABLE\_CLOUD\_UBER}; bit~1: \texttt{FAST\_FAIL\_PMDS}; bit~2: \texttt{ERASURE\_HINT\_EIO}; bit~3: \texttt{RATE\_DEV\_RMA} \\
+3 & \texttt{uber\_neg\_log10} & Target $-\log_{10}(\UBER)$ (\texttt{15}=legacy, \texttt{10}, \texttt{9}=target) \\
+4--5 & \texttt{max\_retry\_ms} & \texttt{uint16\_be} retry cap (e.g., $10~\mathrm{ms}$ vs.\ $7{,}000~\mathrm{ms}$ ERC) \\
+6--7 & \texttt{ldpc\_profile\_id} & Reduced error-floor / higher-rate $4~\mathrm{KiB}$ LDPC profile \\
+8--11 & \texttt{zone\_table\_id} & Factory-calibrated per-head TPI/BPI zone map \\
+12--19 & \texttt{formatted\_lbas} & Expanded logical block count reported to host \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Four Falsifiable OEM Bench Measurements}
+\label{sec:oem-protocol}
+To resolve Gate~2 (\texttt{OPEN\_QUESTION}) empirically on shipping HAMR and ePMR/SMR hardware, we propose four falsifiable bench measurements for drive-engineering and hyperscale storage teams:
+\begin{enumerate}
+\item \textbf{Incremental read-channel density headroom:} Measure the $4~\mathrm{KiB}$ LDPC error-floor $\SNR$ delta and physical $\SNR$-vs-TPI/BPI density slope when relaxing target $\UBER$ from $10^{-15}$ to $10^{-9}$, \emph{net of existing internal track-level outer ECC and adaptive per-head formatting}.
+\item \textbf{Accelerated EOL drift and burst distribution:} Measure $\pm 0.20~\mathrm{dB}$ EOL thermal/NFT/fly-height drift budgets and multi-sector burst-length distributions under 10-year accelerated retention with $21$--$30$-day workload-compliant scrubs ($\le 550~\mathrm{TB/yr}$) and explicit silent-miscorrection bounds.
+\item \textbf{Incremental 20-surface yield salvage:} Quantify marginal-head depopulation rescue on 20-surface manufacturing lots relative to current adaptive-formatting production baselines.
+\item \textbf{Live JBOD tail-latency benchmark:} Run \texttt{bench\_cloud\_format\_pmds.c} on a 14-drive or 20-drive JBOD with cross-track stripe-group row placement under $10~\mathrm{ms}$ fast-fail firmware to measure live hardware $4~\mathrm{KiB}$ and $1~\mathrm{MiB}$ $p_{99.9}$ and $p_{99.99}$ read quantiles against legacy $7{,}000~\mathrm{ms}$ ERC firmware.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented an end-to-end coding, systems, formal-verification, and physical-channel analysis of pairing relaxed-$\UBER$ ($\UBER = 10^{-9}$) cloud-format nearline HAMR drives with byte-field $\GF{256}$ (\texttt{0x11b}) Partial-MDS erasure codes. Keeping measured systems proof strictly separate from OEM-conditional magnetic-channel modeling yields two clear conclusions.
+
+First, on the verified systems layer, byte-field Direct-Sum $\GF{256}$ PMDS removes the erasure-coding and CPU barriers to relaxed-$\UBER$ cloud storage. At $1.25\%$ relative outer parity cost ($158/160$), $\PMDS(16,14,4,2)$ holds $13.71$ model-conditional numerical nines unchanged at two-decimal precision ($13.7084 \to 13.7081$) through $\UBER = 10^{-9}$ ($13.47$ at $10^{-8}$), rescuing $+8.12$ nines over production $1~\mathrm{MiB}$ chunk $\RS[14,10]$ ($5.58$) without shrinking chunk granularity, while our zero-dependency C11 NEON codec encodes at $45.58$--$57.66~\mathrm{GB/s}$ across 10 cores, passes $1{,}750/1{,}750$ SHA-256 mixed-fault tests, and is backed by $70{,}403$ exhaustive $\GF{256}$ rank/Schur checks (plus $6$ direct $10\times 10$ checks) and a $398$-line pure-kernel Lean~4.20.0 formalization.
+
+Second, on the physical channel layer, trimming $4~\mathrm{KiB}$ inner LDPC parity alone at fixed BPI/TPI does not clear our $+3.0\%$ net usable capacity gate ($-0.54\%$ to $-0.50\%$ pure PPV; $+0.35\%$ to $+1.29\%$ with outer BCH recovery). Achieving the modeled $+6.63\%$ conservative to $+16.35\%$ nominal net CMR gain ($+3.94\%$ to $+12.45\%$ after explicitly budgeting $0.20~\mathrm{dB}$ for EOL drift, and $+85.6$ to $+222.9~\mathrm{EB/yr}$ modeled protected usable supply across $1{,}800~\mathrm{EB/yr}$ raw shipments) requires physical BPI/TPI tightening and yield salvage validated incrementally against shipping drive-internal track ECC on OEM hardware. Together with OEM-contracted cross-track stripe placement, $30$-day workload-compliant scrubbing, rate-deviation RMA telemetry, and an opt-in T10/ACS Cloud-Format Mode Page, the systems architecture is ready for empirical drive-bench evaluation.
+
+\begin{thebibliography}{99}
+
+\bibitem{Bairavasundaram2007}
+L.~N.~Bairavasundaram, G.~R.~Goodson, S.~Pasupathy, and J.~Schindler.
+\newblock An analysis of latent sector errors in disk drives.
+\newblock In \emph{Proc.\ ACM SIGMETRICS}, pp.~289--300, 2007.
+
+\bibitem{BackblazeStats}
+Backblaze, Inc.
+\newblock Hard drive test data and quarterly Drive Stats dataset.
+\newblock \url{https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data}, 2013--2026.
+
+\bibitem{Blaum2013}
+M.~Blaum, J.~L.~Hafner, and S.~Hetzler.
+\newblock Partial-MDS codes and their application to RAID type of architectures.
+\newblock \emph{IEEE Transactions on Information Theory}, 59(7):4510--4519, July 2013.
+
+\bibitem{Brewer2016}
+E.~Brewer, L.~Ying, L.~Greenfield, R.~Cypher, and T.~Ts'o.
+\newblock Disks for data centers.
+\newblock Google Technical Report / USENIX FAST '16 Keynote White Paper, February 2016.
+
+\bibitem{Calis2017}
+G.~\c{C}al{\i}\c{s} and O.~O.~K\"{o}yl\"{u}o\u{g}lu.
+\newblock A general construction for PMDS codes.
+\newblock \emph{IEEE Communications Letters}, 21(3):452--455, March 2017.
+
+\bibitem{Gopalan2014}
+P.~Gopalan, C.~Huang, B.~Jenkins, and S.~Yekhanin.
+\newblock Explicit maximally recoverable codes with locality.
+\newblock \emph{IEEE Transactions on Information Theory}, 60(9):5245--5256, September 2014.
+
+\bibitem{Gopalan2016}
+P.~Gopalan, G.~Hu, S.~Kopparty, S.~Saraf, C.~Wang, and S.~Yekhanin.
+\newblock Maximally recoverable codes for grid-like topologies.
+\newblock \emph{arXiv:1605.05412}, 2016; also in \emph{Proc.\ ACM-SIAM SODA}, 2017.
+
+\bibitem{Gopi2020}
+S.~Gopi, V.~Guruswami, and S.~Yekhanin.
+\newblock Maximally recoverable LRCs: A field size lower bound and constructions for few heavy parities.
+\newblock \emph{IEEE Transactions on Information Theory}, 66(10):6066--6083, October 2020.
+
+\bibitem{Hao2016}
+M.~Hao, G.~Soundararajan, D.~Kenchammana-Hosekote, A.~A.~Chien, and H.~S.~Gunawi.
+\newblock The tail at store: A revelation from millions of hours of disk and SSD deployments.
+\newblock In \emph{Proc.\ 14th USENIX Conference on File and Storage Technologies (FAST '16)}, pp.~263--276, 2016.
+
+\bibitem{Huang2012}
+C.~Huang, H.~Simitci, Y.~Xu, A.~Ogus, B.~Calder, P.~Gopalan, J.~Li, and S.~Yekhanin.
+\newblock Erasure coding in Windows Azure Storage.
+\newblock In \emph{Proc.\ USENIX Annual Technical Conference (ATC '12)}, pp.~15--26, 2012.
+
+\bibitem{IntelISAL}
+Intel Corporation.
+\newblock Intelligent Storage Acceleration Library (ISA-L).
+\newblock \url{https://github.com/intel/isa-l}, 2013--2026.
+
+\bibitem{Ju2015}
+G.~Ju, Y.~Peng, E.~K.~C.~Chang, Y.~Ding, A.~Q.~Wu, X.~Zhu, et~al.
+\newblock High density heat-assisted magnetic recording media and advanced characterization: Progress and challenges.
+\newblock \emph{IEEE Transactions on Magnetics}, 51(11), Art.~3201709, November 2015.
+
+\bibitem{Kryder2008}
+M.~H.~Kryder, E.~C.~Gage, T.~W.~McDaniel, W.~A.~Challener, R.~E.~Rottmayer, G.~Ju, Y.-T.~Hsia, and M.~F.~Erden.
+\newblock Heat assisted magnetic recording.
+\newblock \emph{Proceedings of the IEEE}, 96(11):1810--1835, November 2008.
+
+\bibitem{Kurz2026CharGap}
+J.~Kurz.
+\newblock An unbounded characteristic gap for maximally recoverable grid codes.
+\newblock Preprint v3, Zenodo, December 2026. \texttt{doi:10.5281/zenodo.25509164}.
+
+\bibitem{Kurz2026Char2MR}
+J.~Kurz.
+\newblock Characteristic-two maximally recoverable grid codes over small fields.
+\newblock Preprint v3, Zenodo, December 2026. \texttt{doi:10.5281/zenodo.25509194}.
+
+\bibitem{Kurz2026TraceRepair}
+J.~Kurz.
+\newblock Exact bit-level trace-repair bandwidth on a Baer subline, with applications to multi-site maximally recoverable grid codes.
+\newblock Preprint v3, Zenodo, December 2026. \texttt{doi:10.5281/zenodo.25509271}.
+
+\bibitem{Li2019}
+Y.~Li, X.~Chen, N.~Zheng, J.~Hao, and T.~Zhang.
+\newblock An exploratory study on software-defined data center hard disk drives.
+\newblock \emph{ACM Transactions on Storage}, 15(3), Art.~18, August 2019.
+
+\bibitem{Moura2021}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean 4 theorem prover and programming language.
+\newblock In \emph{Proc.\ 28th International Conference on Automated Deduction (CADE-28)}, LNCS 12699, pp.~625--635, 2021.
+
+\bibitem{Plank2013FAST}
+J.~S.~Plank, M.~Blaum, and J.~L.~Hafner.
+\newblock SD codes: Erasure codes designed for how storage systems really fail.
+\newblock In \emph{Proc.\ 11th USENIX Conference on File and Storage Technologies (FAST '13)}, pp.~95--104, 2013.
+
+\bibitem{Plank2013SIMD}
+J.~S.~Plank, K.~M.~Greenan, and E.~L.~Miller.
+\newblock Screaming fast Galois field arithmetic using Intel SIMD instructions.
+\newblock In \emph{Proc.\ 11th USENIX Conference on File and Storage Technologies (FAST '13)}, pp.~299--306, 2013.
+
+\bibitem{Plank2014TOS}
+J.~S.~Plank and M.~Blaum.
+\newblock Sector-disk (SD) erasure codes for mixed failure modes in RAID systems.
+\newblock \emph{ACM Transactions on Storage}, 10(1), Art.~4, January 2014.
+
+\bibitem{Polyanskiy2010}
+Y.~Polyanskiy, H.~V.~Poor, and S.~Verd\'{u}.
+\newblock Channel coding rate in the finite blocklength regime.
+\newblock \emph{IEEE Transactions on Information Theory}, 56(5):2307--2359, May 2010.
+
+\bibitem{Schroeder2010}
+B.~Schroeder, S.~Damouras, and P.~Gill.
+\newblock Understanding latent sector errors and how to protect against them.
+\newblock In \emph{Proc.\ 8th USENIX Conference on File and Storage Technologies (FAST '10)}, pp.~71--84, 2010.
+
+\bibitem{SeagateExosM}
+Seagate Technology.
+\newblock Exos M (Mozaic 3+ / HAMR) 30TB enterprise nearline hard drive product datasheet (ST30000NM004K).
+\newblock Public datasheet, 2025--2026.
+
+\bibitem{ToshibaMG11}
+Toshiba Electronic Devices \& Storage Corporation.
+\newblock MG11 Series 24TB enterprise capacity hard drive (FC-MAMR CMR) datasheet.
+\newblock Public datasheet, 2025--2026.
+
+\bibitem{Weller2014}
+D.~Weller, G.~Parker, O.~Mosendz, E.~Champion, B.~Stipe, X.~Wang, T.~Klemmer, G.~Ju, and A.~Ajan.
+\newblock A HAMR media technology roadmap to an areal density of $4~\mathrm{Tb/in}^2$.
+\newblock \emph{IEEE Transactions on Magnetics}, 50(1), Art.~3100108, January 2014.
+
+\bibitem{WDUltrastar}
+Western Digital Corporation.
+\newblock Ultrastar DC HC590 (26TB ePMR CMR) and Ultrastar DC HC690 (32TB UltraSMR) enterprise hard drive datasheets.
+\newblock Public datasheets, 2025--2026.
+
+\end{thebibliography}
+
+\end{document}

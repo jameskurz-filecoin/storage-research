@@ -1,0 +1,799 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.69in,columnsep=0.25in]{geometry}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{caption}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={Zero-Migration Direct-Helper Trace Repair: SIMD Silicon Performance, the Bandwidth-I/O-Seek Trilemma, and libtrace-repair},
+    pdfauthor={James Kurz}
+}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\GF}[1]{\mathrm{GF}(#1)}
+\newcommand{\Tr}{\mathrm{Tr}}
+\newcommand{\ltr}{\texorpdfstring{\nolinkurl{libtrace_repair.h}}{libtrace\_repair.h}}
+
+\lstset{
+    language=C,
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\color{blue!70!black}\bfseries,
+    commentstyle=\color{gray!70!black}\itshape,
+    stringstyle=\color{red!60!black},
+    frame=single,
+    framerule=0.4pt,
+    rulecolor=\color{gray!40},
+    breaklines=true,
+    columns=flexible,
+    aboveskip=4pt,
+    belowskip=4pt
+}
+
+\title{\Large\bfseries Zero-Migration Direct-Helper Trace Repair:\\
+SIMD Silicon Performance, the Bandwidth--I/O--Seek Trilemma, and \texttt{libtrace\_repair}}
+
+\author{
+James Kurz\\
+\textit{Filecoin Foundation}\\
+\texttt{james@fil.org}
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Cross-zone and wide-stripe erasure-coded stores spend substantial WAN egress on shard repair. High-subpacketization MSR codes need format migration and multi-seek reads, while rack-aware schemes require intra-site linear aggregation relays. We present \emph{zero-migration direct-helper trace repair} in \ltr{}, a zero-dependency MIT C11 library (AVX-512 GFNI, ARM64 NEON, scalar) that leaves $\GF{256}$ shards unchanged and cuts WAN egress by 33.6\% on ISA-L $\mathrm{RS}(20,16)$ ($85.00$b avg), 34.5\%--42.7\% on MR-LRC $T_{3\times 12}(0,1,2)$ ($110$b uniform), and 43.3\%--50.0\% on Norm-One $T_{3\times 17}(1,1,2)$ ($60$b/$68$b). Over 30 trials on Zen~5 and M4~Pro, helper scan saturates DRAM ($23.2$--$88.5~\mathrm{GB/s}$) and SIMD decode runs 1.02$\times$--1.53$\times$ full-symbol SIMD; vs.\ \nolinkurl{vignesh07/rs-repair}, \nolinkurl{rsrepair.c} wins 1T Zen~5 ($5.19$ vs.\ $3.72~\mathrm{GB/s}$) while \ltr{} wins 8T Zen~5 by 26\%--27\% and ARM64 by 1.9$\times$--8.8$\times$. We prove Trilemma seek-explosion and 1-seek over-read bounds ($k \ge 3, r \ge 2$) plus an exact balanced Clay $[4]^4$ ordering cutting max runs $3.76\times$ ($64 \to 17$; mean $1.31\times$). Multi-QD \nolinkurl{io_uring} NVMe tests and a normalized single-link $104.6~\mathrm{ms}$-RTT WAN HTTP/1.1 ranged-GET microbenchmark (isolating per-link access patterns without trace extraction or multi-helper assembly) show 1-GET contiguous transfers ($261$--$312~\mathrm{ms}$ for $32$--$42.5~\mathrm{MiB}$) completing $3.0\times$--$3.5\times$ faster than 64-GET lexicographic Clay ($922~\mathrm{ms}$ at $c=8$), while balanced 17-GET Clay cuts Clay's single-link WAN fetch time $2.9\times$ ($318~\mathrm{ms}$).
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Modern cloud object stores, hyperscale analytics clusters, AI training-checkpoint archives, and decentralized storage networks rely heavily on wide-stripe Reed--Solomon (RS) codes and geo-distributed Locally Recoverable Codes (LRCs) to achieve 11--14 nines of durability at 1.25$\times$--1.40$\times$ storage overhead~\cite{Huang2012,Muralidhar2014,Kadekodi2023,Cheng2026}. Production deployments span AWS S3 Multi-AZ, Azure Storage LRC/MR-LRC~\cite{Huang2012,Gopalan2014}, Google Colossus, Cloudflare R2, Ceph, MinIO, and decentralized Filecoin storage provider fleets. Across these architectures, cross-availability-zone (cross-AZ) and wide-area network (WAN) egress during degraded reads and background shard reconstruction dominates both operational dollar cost (typically \$0.01--\$0.02/GiB inter-AZ and \$0.05--\$0.09/GiB inter-region) and tail recovery latency.
+
+Conventional full-symbol repair downloads $k$ full shards (or $k - k_{\text{loc}}$ remote shards in multi-site LRCs) to reconstruct a single lost shard, transmitting $8k$ bits per recovered $\GF{256}$ byte. Over the past decade, coding theory and storage systems have explored three mechanisms to break this $k$-shard wall, each carrying steep operational trade-offs:
+
+\begin{enumerate}
+\item \textbf{High-subpacketization MSR array codes} (e.g., Ye--Barg~\cite{YeBarg2017} and Clay~\cite{Vajha2018}) achieve the theoretical minimum repair bandwidth $\beta = \alpha/r$ and optimal disk access ($r_j = \beta$), but require exponential sub-packetization $\alpha \ge r^{\min(k-1,\lceil(n-1)/r\rceil)}$~\cite{Balaji2017} (e.g., $\alpha = 256$ sub-chunks per shard for $[14,10]$), complete re-encoding of petabyte archives, and highly fragmented non-contiguous disk reads across helpers. Even layout-optimized variants such as G-Clay~\cite{GClay2024} cannot eliminate multi-seek fragmentation.
+\item \textbf{Rack-aware / hierarchical site aggregators}~\cite{Hu2017,Hou2019} compress repair traffic inside each surviving AZ before crossing the WAN, achieving near-cut-set inter-site egress (e.g., $16$--$24$ bits/byte on 3-site grids). However, they require intra-site linear aggregation relays, multi-hop coordination, and enlarged failure domains that conflict with stateless direct-to-object cloud storage APIs (S3/R2/MinIO/Ceph OSDs).
+\item \textbf{Bit-level $\F_2$-linear trace repair}~\cite{GW2017,DM2017,BBDST2022,Dinh2022} operates directly on standard scalar $\GF{256}$ codes with sub-packetization $\alpha = 1$ byte ($\ell = 8$ bits). Each surviving helper reads its shard sequentially in a single contiguous I/O ($s_j = 1$), computes a small $b_j$-bit $\F_2$-linear projection per byte ($b_j \in \{1,\dots,7\}$), and streams the packed bits directly to the coordinator with \emph{zero on-disk format migration} and \emph{zero intermediate site relays}.
+\end{enumerate}
+
+Despite strong theoretical foundations for trace repair (including the exact algebraic lower bounds and infinite Norm-One constructions established in our companion theory paper~\cite{Kurz2026}), systems architects remain skeptical of direct-helper trace repair for three concrete engineering reasons:
+\begin{itemize}
+\item \textbf{Concern 1 (CPU and Bit-Packing Overhead):} Sub-byte bit extraction and reassembly look expensive compared to byte-aligned Intel ISA-L $\GF{256}$ SIMD kernels. Does trace repair trade WAN savings for a CPU bottleneck?
+\item \textbf{Concern 2 (Full-Shard Disk Scan Penalty):} Trace repair reads 100\% of each helper shard ($r_j = \alpha$) to emit $b_j < 8$ bits per byte. Does reading the entire shard negate the repair-time win compared to optimal-access MSR codes that read only $\alpha/r$?
+\item \textbf{Concern 3 (Deployment Friction):} Can a single lightweight library cover both \emph{already-deployed} wide-stripe RS codes (such as Intel ISA-L Cauchy $\mathrm{RS}(20,16)$) and multi-site MR-LRC / MR-grid topologies without rewriting storage engines?
+\end{itemize}
+
+This paper resolves all three questions with production C11 silicon code, controlled multi-trial hardware measurements, and exact I/O-seek impossibility theorems. Specifically, we make four contributions:
+
+\begin{enumerate}
+\item \textbf{Zero-Migration Direct-Helper Library (\ltr{}):} We design and open-source a zero-dependency MIT-licensed single-header C11 library (1,607 lines) unifying three verified code families over $\GF{256}$ (\texttt{0x11d}): (i) deployed Intel ISA-L Cauchy $\mathrm{RS}(20,16)$ at $85.00$ bits/byte average across all 20 nodes ($-33.6\%$ vs.\ $128$b), (ii) 3-site Subfield-Coset Frobenius MR-LRC $T_{3\times 12}(0,1,2)$ at uniform $110/110/110$ bits/byte across all three sites ($-34.5\%$ vs.\ exact 21-shard minimum $168$b; $-37.5\%$ vs.\ 22-shard $176$b; $-42.7\%$ vs.\ naive 24-shard $192$b), and (iii) Norm-One MR grid $T_{3\times 17}(1,1,2)$ at $60$b Phase-1 ($-50.0\%$) and $68$b completed 4-cycle ($-43.3\%$) across both semilinear orbits covering all 408 4-cycles. Every mode is cryptographically verified via FIPS 180-4 SHA-256 and 1-bit WAN corruption negative controls.
+\item \textbf{Split-Slice SIMD Architecture Beats Full-Symbol SIMD:} We implement a unified split-slice packing engine (decomposing any helper bit-width $b \in \{1,\dots,8\}$ into dyadic $\{4,2,1\}$-bit slices over 512-byte blocks) on both x86\_64 AVX-512 GFNI (\texttt{VGF2P8AFFINEQB}) and ARM64 NEON (\texttt{vqtbl1q\_u8}), benchmarked across 30 trials (reporting mean, std, p50, and p99) against an apples-to-apples SIMD $\GF{256}$ full-symbol baseline. On AMD EPYC 4345P Zen~5 (8T), trace decode outperforms full-symbol decode by \textbf{+52.8\%} on $\mathrm{RS}(20,16)$ ($4.57$ vs.\ $2.99~\mathrm{GB/s}$), \textbf{+27.6\%} on MR-LRC ($2.06$ vs.\ $1.62~\mathrm{GB/s}$), and \textbf{+30.2\%} on Norm-One Phase-1 ($2.20$ vs.\ $1.69~\mathrm{GB/s}$), while Apple M4~Pro (10T) shows matching +8.1\% to +31.4\% gains ($5.08$--$10.79~\mathrm{GB/s}$). Helper extraction saturates DRAM bandwidth ($23.2$--$30.3~\mathrm{GB/s}$ Zen~5; $64.0$--$88.5~\mathrm{GB/s}$ M4~Pro). By contrast, portable scalar trace decode ($0.24$--$0.48~\mathrm{GB/s}$) lags scalar full-symbol ($0.74$--$1.75~\mathrm{GB/s}$) by 3--4$\times$, showing that split-slice SIMD packing keeps decode throughput DRAM-bound and well above WAN link caps.
+\item \textbf{Bandwidth--I/O--Seek Trilemma and Optimal Balanced Clay Orderings (Theorems~\ref{thm:seek-explosion}--\ref{thm:balanced-clay}):} We prove two general theorems for linear exact-MSR codes ($d=n-1$, $k \ge 3$, $r \ge 2$) holding for \emph{any} sub-packetization $\alpha$ and \emph{any} per-helper disk layout: (a) under optimal access, total disk runs grow exponentially in $k$ for fixed $r$ ($\ge 45$ runs for any $[14,10]$ code, $\ge 64$ for Clay), and (b) enforcing a single contiguous seek forces worst-case read length $L_j/\beta \ge 2 - 1/r - (r-1)^2/((n-3)r)$ ($1.55\beta$ at $[14,10]$). We show $k \ge 3$ is sharp via an explicit XOR-only $[4,2]$ counterexample, settle the exact $[6,4]$ Pareto frontier at $\alpha=8$, and prove the sharp grid-ordering bound $S_{\max}(d,r) \ge \lceil(r^d + d - 1)/(dr)\rceil$ with explicit verified Hamiltonian certificates for $[4]^3 \to 6$ and Clay $[14,10]$ ($[4]^4 \to 17$ runs, reducing worst-case runs $3.76\times$ and mean runs $1.31\times$ vs.\ lexicographic order).
+\item \textbf{Multi-QD \nolinkurl{io_uring} NVMe, Analytical HDD Model, and Normalized Single-Link WAN HTTP Ranged-GET Microbenchmark:} Uncached Linux \nolinkurl{io_uring}+\nolinkurl{O_DIRECT} NVMe tests ($\mathrm{QD} \in \{1,4,16,32\}$, 30 trials) show our balanced 17-run Clay $[4]^4$ ordering cuts NVMe $\mathrm{QD}=1$ read time $2.00\times$ ($7.15 \to 3.57~\mathrm{ms}$) and modeled HDD time $2.77\times$ ($515 \to 186~\mathrm{ms}$), while lexicographic 64-run ($7.15~\mathrm{ms}$) and 256-run ($23.72~\mathrm{ms}$) scatter lose to a 1-seek $64~\mathrm{MiB}$ scan ($6.79~\mathrm{ms}$) at $\mathrm{QD}=1$ and $\mathrm{QD}\ge 16$ hides NVMe scatter. Over a live two-node $104.6~\mathrm{ms}$-RTT WAN link using HTTP/1.1 keep-alive ranged GETs, a normalized single-link payload and access-pattern transfer microbenchmark (fetching $64 / 42.5 / 32 / 24.75 / 16~\mathrm{MiB}$ RAM prefixes with no trace extraction or multi-helper repair assembly) isolates the HTTP round-trip penalty of disjoint range requests: single-GET transfers ($261$--$312~\mathrm{ms}$) complete $3.0\times$--$3.5\times$ faster than 64-GET lexicographic Clay ($922~\mathrm{ms}$ at $c=8$) and $11\times$--$13\times$ faster than 256-GET Clay ($3{,}444~\mathrm{ms}$), while balanced 17-GET Clay cuts Clay's single-link WAN fetch latency $2.90\times$ ($318~\mathrm{ms}$ at $c=8$).
+\end{enumerate}
+
+\section{Cloud Storage Context and System Model}
+\label{sec:context}
+
+\subsection{Target Deployments: Multi-AZ Cloud, AI Archives, and Decentralized Fleets}
+Erasure-coded storage fleets face two recurring repair regimes:
+\begin{itemize}
+\item \textbf{Wide-stripe single-AZ / multi-rack object stores and AI archives:} Systems such as Cloudflare R2, Ceph, MinIO, Google Colossus, and wide-stripe AI checkpoint/dataset stores frequently deploy $[n,k]$ Reed--Solomon codes over $\GF{256}$ with $r=4$ parities, such as $\mathrm{RS}(14,10)$, $\mathrm{RS}(16,12)$, and $\mathrm{RS}(20,16)$ (1.25$\times$ storage overhead). Intel ISA-L's Cauchy matrix generator (\texttt{gf\_gen\_cauchy1\_matrix}) is the de facto industry encoding format. Migrating multi-exabyte archives to a new array code format is operationally prohibitive, so any repair-bandwidth improvement must operate on existing on-disk shards with \emph{zero format change}.
+\item \textbf{Geo-distributed 3-site / 3-AZ storage clusters:} Hyperscale cloud stores (AWS S3 Multi-AZ, Azure Storage LRC~\cite{Huang2012,Gopalan2014}) and geographically replicated Filecoin storage provider clusters distribute shards across $m = 3$ independent failure domains (sites or AZs) using Maximally Recoverable LRCs (e.g., $T_{3\times 12}(0,1,2)$ with 1 local parity per site and 2 global parities) or 2D MR grids (e.g., $T_{3\times 17}(1,1,2)$ with row parities, column parities, and 2 global parities). Single-shard failures heal locally inside the affected AZ using its local parity ($0$ WAN traffic), whereas multi-shard intra-AZ failures (e.g., 2 lost disks in one AZ, or a 4-cycle spanning 2 AZs) trigger expensive cross-AZ WAN reads.
+\end{itemize}
+
+\subsection{Direct-Helper Stateless Model vs.\ Site-Aggregator Relays}
+We focus on the \emph{direct-helper stateless repair model}: when a repair coordinator in the failed site (Site~0) reconstructs an erased shard $c_{i^*} \in \GF{256}^L$ (where $L$ is the shard length in bytes, e.g., $16~\mathrm{MiB}$ or $64~\mathrm{MiB}$), every surviving helper node $j$ reads \emph{only} its own local shard buffer $c_j$, applies a lightweight $\F_2$-linear projection $\Pi_j : \GF{256} \to \F_2^{b_j}$ ($b_j \in \{0,\dots,8\}$) independently to each byte, and streams the packed $b_j L / 8$-byte payload directly over the network to the coordinator.
+
+Unlike rack-aware regenerating architectures~\cite{Hu2017,Hou2019}, no helper communicates with peer helpers, and no intra-site linear aggregation relay is needed to collect, buffer, and re-encode intra-AZ traffic. This preserves the stateless direct-read control plane of S3-compatible object stores and Ceph OSDs while keeping failure recovery isolated to the coordinator.
+
+\subsection{Code Families Supported by \ltr{}}
+Our companion theoretical study~\cite{Kurz2026} establishes exact $\F_2$-linear lower bounds and algebraic constructions for three practical $\GF{256}$ (\texttt{0x11d}) code families; Table~\ref{tab:code-summary} summarizes their exact parameters and cross-AZ/WAN wire savings.
+
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Code Family ($\GF{256}$, \texttt{0x11d}) & $[n,k]$ & Failure Pattern & Full-Sym.\ WAN & \ltr{} WAN & Reduction & $\F_2$-Linear LB \\
+\midrule
+ISA-L Cauchy $\mathrm{RS}(20,16)$ & $[20,16]$ & Any single node & $128$b & $\mathbf{85.00}$b avg ($83$--$88$b) & $\mathbf{-33.6\%}$ & $56$b~\cite{Kurz2026} \\
+MR-LRC $T_{3\times 12}(0,1,2)$ & $[36,31]$ & Any site double & $168$b$^\dagger$ / $176$b / $192$b & $\mathbf{110}$b (all 3 sites) & $\mathbf{-34.5\%}$ / $\mathbf{-37.5\%}$ / $\mathbf{-42.7\%}$ & $84$b ($Z$)~\cite{Kurz2026} \\
+Norm-One $T_{3\times 17}(1,1,2)$ P1 & $[51,30]$ & Any 4-cycle (1st) & $120$b & $\mathbf{60}$b (S1=$0$b, S2=$60$b) & $\mathbf{-50.0\%}$ & $60$b (exact)~\cite{Kurz2026} \\
+Norm-One $T_{3\times 17}(1,1,2)$ 4C & $[51,30]$ & Any 4-cycle (all 4) & $120$b ($136$b$^\ddagger$) & $\mathbf{68}$b ($84$b$^\ddagger$) & $\mathbf{-43.3\%}$ ($\mathbf{-38.2\%}^\ddagger$) & $68$b (exact)~\cite{Kurz2026} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Cross-AZ/WAN repair egress (bits per $\GF{256}$ byte) across all three code families in \ltr{} with 0\% on-disk format change and zero intra-site linear aggregation relays. $^\dagger$For $T_{3\times 12}(0,1,2)$, $168$b is the exact 21-remote-shard full-symbol minimum ($10$ local + $21$ remote = $31 = k$), $176$b drops 1 shard per remote site, and $192$b reads all 24 remote shards. $^\ddagger$Includes $+16$b outbound WAN delivery of the two recovered Site-1 shards back to Site~1.}
+\label{tab:code-summary}
+\end{table*}
+
+\begin{enumerate}
+\item \textbf{Deployed Intel ISA-L Cauchy $\mathrm{RS}(20,16)$:} Intel ISA-L defines $H = [P \mid I_4]$ with $P_{i,j} = ((k+i) \oplus j)^{-1}$ over $\GF{256}$. Because its evaluation points $\{0,\dots,19\}$ are closed under XOR with $\{0,1,2,3\}$, all 20 failure positions collapse into 5 equivalence classes $\{0..3\}, \{4..7\}, \{8..11\}, \{12..15\}, \{16..19\}$. Combining simulated-annealing dual search (\texttt{rs-repair}~\cite{Vignesh2026} \texttt{sa3}: $84, 85, 85, 85, 88$b; $85.40$b avg) with an exhaustive $S_Y$ subspace scan over all $200{,}787$ subspaces ($70{,}992$ valid, finding an $83$b scheme on class $\{8..11\}$) yields a combined \textbf{$85.00$b average} ($83$b min, $88$b worst; $-33.6\%$ vs.\ $128$b) with zero change to ISA-L's on-disk shards.
+\item \textbf{3-Site Subfield-Coset Frobenius MR-LRC $T_{3\times 12}(0,1,2)$:} Organizes $36$ shards across 3 sites of 12 shards ($k=31$, rate $0.861$) with local XOR parity per site and two global parities $(z_j, d_i z_j^2)$ using column tags $Z \subset \GF{16}$ and distinct site multipliers $(d_0, d_1, d_2) = (1, 2, 3)$. When any site loses two shards, \ltr{} embeds three uniform \textbf{110/110/110b} direct-helper witnesses (one per failed site: per-site splits $80/40/70$, $70/80/40$, and $70/40/80$ local/remote bits), recovering the first erased shard via trace decode and the second erased shard locally via XOR ($0$ extra WAN). This saves $34.5\%$ vs.\ the exact 21-shard full-symbol remote minimum ($168$b), $37.5\%$ vs.\ the 22-shard drop-1 baseline ($176$b), and $42.7\%$ vs.\ a naive 24-shard remote read ($192$b).
+\item \textbf{Norm-One MR Grid $T_{3\times 17}(1,1,2)$:} A $3 \times 17$ maximally recoverable grid ($n=51, k=30$) over $\GF{256}$ with 3 row XOR parities, 17 column XOR parities, and 2 global parities evaluated on the norm-one Baer subline $U = \{x \in \GF{256}^\times : x^{17}=1\}$~\cite{Kurz2026}. Against any uncorrectable 4-cycle spanning two sites (408 total 4-cycles, partitioning into just two semilinear orbits $d=1$ QR and $d=3$ QNR under an order-816 automorphism group), Column-Parity Absorption eliminates Site~1 completely ($0$b from Site~1). Phase-1 downloads exactly \textbf{$60$b} from Site~2 ($-50.0\%$ vs.\ $120$b) to recover target $(0,0)$. Phase-2 downloads only \textbf{$+8$b} ($+4$b each from Site-2 shards $(2,0)$ and $(2,\text{col}_d)$) to reconstruct both erased-column Site-2 shards via biorthogonal dual weights, completing the entire 4-cycle ($(0,0),(0,d),(1,0),(1,d)$) locally via XOR at \textbf{$68$b total WAN} ($-43.3\%$ vs.\ $120$b; $84$b vs.\ $136$b including $+16$b delivery to Site~1). Both $60$b and $68$b are provably exact $\F_2$-linear optima~\cite{Kurz2026}.
+\end{enumerate}
+
+\section{Architecture of \texttt{libtrace\_repair.h}}
+\label{sec:arch}
+
+\subsection{Why Naive Trace Repair Is Slow: The Sub-Byte Packing Bottleneck}
+In a general $\F_2$-linear trace repair scheme, helper $j$ computes $b_j \in \{1,\dots,7\}$ trace inner products per byte $x \in \GF{256}$:
+\begin{equation}
+\pi_j(x) = \bigl(\Tr(\beta_{j,0} x),\, \Tr(\beta_{j,1} x),\, \dots,\, \Tr(\beta_{j,b_j-1} x)\bigr) \in \F_2^{b_j},
+\label{eq:trace-proj}
+\end{equation}
+and the coordinator accumulates
+\begin{equation}
+c_{i^*} = \bigoplus_{j \neq i^*} \bigoplus_{s=0}^{b_j-1} \pi_{j,s}(c_j)\, w_{j,s}, \qquad w_{j,s} \in \GF{256}.
+\label{eq:trace-rec}
+\end{equation}
+If a helper naively packs consecutive $b_j$-bit projections into a bitstream (e.g., $b_j = 3$ or $b_j = 5$ bits per byte), symbols cross byte boundaries every $8 / \gcd(b_j, 8)$ bytes. Unpacking non-power-of-two bitstreams in scalar C requires per-byte bit shifts, masks, and branchy accumulator refills. As we show empirically in Section~\ref{sec:eval}, scalar bit-packed trace reconstruction runs at only $0.24$--$0.48~\mathrm{GB/s}$ on 8--10 cores, $3$--$4\times$ slower than scalar full-symbol $\GF{256}$ lookup tables.
+
+\subsection{Dyadic Split-Slice Wire Format and Zero-Waste Packing}
+To make arbitrary bit-widths $b \in \{1,\dots,8\}$ run at full SIMD vector width with \emph{zero wasted wire bits}, \ltr{} partitions every shard into fixed $512$-byte processing blocks (\texttt{LTR\_BLOCK\_BYTES = 512}, matching 8 AVX-512 registers or 32 NEON registers) and decomposes $b$ into its unique binary expansion $b = 4 c_4 + 2 c_2 + 1 c_1$ ($c_4, c_2, c_1 \in \{0,1\}$; $b=8$ is handled directly as a full byte). Within each 512-byte block (viewed as 8 stripes $x_0, \dots, x_7$ of 64 bytes each):
+\begin{itemize}
+\item \textbf{4-bit slice ($c_4 = 1$, 256 wire bytes):} Packs pairs of stripes $(x_{2k}, x_{2k+1})$ ($k=0..3$) into the low and high nibbles of 4 contiguous 64-byte wire vectors.
+\item \textbf{2-bit slice ($c_2 = 1$, 128 wire bytes):} Packs quads $(x_{4k}, \dots, x_{4k+3})$ ($k=0,1$) into four 2-bit slots of 2 contiguous 64-byte wire vectors.
+\item \textbf{1-bit slice ($c_1 = 1$, 64 wire bytes):} Packs all 8 stripes $(x_0, \dots, x_7)$ into bit positions $0..7$ of a single 64-byte wire vector.
+\end{itemize}
+The total wire footprint per 512-byte input block is exactly $(256 c_4 + 128 c_2 + 64 c_1) = 64 b$ bytes, achieving \textbf{100.0\% wire density} (zero padding bits) while keeping every load, store, and lane index 64-byte aligned across all bit-widths $b \in \{1,\dots,8\}$.
+
+\subsection{Hardware SIMD Lowering: AVX-512 GFNI and ARM64 NEON}
+Because both helper projection~\eqref{eq:trace-proj} and coordinator weight expansion~\eqref{eq:trace-rec} are $\F_2$-linear maps $\F_2^8 \to \F_2^8$ applied independently to every byte lane, our split-slice layout maps onto single-cycle hardware SIMD primitives:
+
+\paragraph{x86\_64 AVX-512 GFNI (\texttt{VGF2P8AFFINEQB}).}
+Intel Ice Lake/Sapphire Rapids and AMD Zen~4/Zen~5 CPUs implement the 512-bit instruction \texttt{VGF2P8AFFINEQB} (\texttt{\_mm512\_gf2p8affine\_epi64\_epi8}), which multiplies every one of 64 independent bytes in a \texttt{zmm} register by an arbitrary $8 \times 8$ binary matrix packed into a 64-bit immediate-style register operand in a single micro-op (latency 3 cycles, throughput 0.5--1 cycles).
+\begin{itemize}
+\item \textbf{Helper extraction:} For a $b$-bit helper, we precompute slot-shifted $8 \times 8$ binary projection matrices $M_{4,s}$ ($s\in\{0,1\}$), $M_{2,s}$ ($s\in\{0..3\}$), and $M_{1,s}$ ($s\in\{0..7\}$) whose active rows compute $\Tr(\beta_j x)$ directly into the target bit-slot of the packed wire byte and output zero in all other bits. Combining stripes uses hardware \texttt{VPTERNLOGD} (3-input OR, immediate \texttt{0xFE}), eliminating all shift and mask instructions.
+\item \textbf{Coordinator reconstruction:} For each wire slice, we precompute slot-specific $8 \times 8$ binary expansion matrices $R_{4,s}, R_{2,s}, R_{1,s}$ that read only the target bit-slot of a packed wire byte and output the exact XOR sum of reconstruction weights $w_{j,s} \in \GF{256}$. Each 512-byte output block is held in 8 live \texttt{zmm} accumulators (\texttt{a0..a7}) and updated via cache-tiled outer loops (\texttt{TILE\_BLKS = 1024}, i.e., $512~\mathrm{KiB}$ per tile, fitting inside per-core L2 cache on Zen~5 and M4~Pro).
+\end{itemize}
+
+\paragraph{ARM64 NEON (\texttt{vqtbl1q\_u8} Nibble-Split LUTs).}
+On Apple Silicon (M1--M4) and AWS Graviton ARM64 CPUs, \texttt{vqtbl1q\_u8} performs a 16-byte parallel lookup in a 16-entry table in 1--2 cycles with 3--4 vector execution ports.
+\begin{itemize}
+\item \textbf{Helper extraction:} Any $\F_2$-linear map $f : \F_2^8 \to \F_2^8$ splits linearly across low and high nibbles: $f(x) = f(x_{\text{lo}}) \oplus f(x_{\text{hi}} \ll 4)$, requiring just two 16-byte tables and one \texttt{veorq\_u8} per 16 bytes, followed by \texttt{vorrq\_u8} into the slot-packed wire buffer.
+\item \textbf{Coordinator reconstruction:} Unpacking requires fewer table lookups than full-symbol multiplication: a 4-bit slice needs only \emph{one} 16-byte \texttt{vqtbl1q\_u8} lookup per nibble (no hi/lo XOR); a 2-bit slice maps two 2-bit slots simultaneously from each nibble via two 16-byte tables; and a 1-bit slice maps 4 single-bit slots from each nibble via 4 tables without any bit-extraction branches.
+\end{itemize}
+
+\subsection{Single-Header C11 API and Buffer Isolation}
+Listing~\ref{lst:api} shows the public API of \ltr{}. The library requires only standard C11 headers (\texttt{stdint.h}, \texttt{stddef.h}, \texttt{string.h}) and exposes: (i) a generic compiler \texttt{ltr\_compile\_from\_dual()} that converts any 8 dual codewords over $\GF{256}$ into SIMD helper and decoder tables in $< 0.1~\mathrm{ms}$, (ii) pre-verified plan constructors for Norm-One $T_{3\times 17}(1,1,2)$, MR-LRC $T_{3\times 12}(0,1,2)$, and Intel ISA-L Cauchy $\mathrm{RS}(20,16)$, and (iii) an apples-to-apples SIMD full-symbol $\GF{256}$ multiply-XOR reference decoder (\texttt{ltr\_fullsym\_reconstruct\_blocks()}) using the exact same \texttt{VGF2P8AFFINEQB} / \texttt{vqtbl1q\_u8} instruction sets and $512~\mathrm{KiB}$ L2 tiling.
+
+To enforce strict correctness against accidental memory leakage, our Norm-One decoder API physically isolates buffers: the helper function accepts \emph{only} Site-2 shard pointers and emits packed 60b+8b wire buffers, while the coordinator decoder accepts \emph{only} the 15 surviving local Site-0 shard pointers (erased pointers are \texttt{NULL}) and the compressed Site-2 wire buffers, with zero pointers to any Site-1 or Site-2 shard.
+
+\begin{lstlisting}[caption={Core zero-dependency C11 API of \ltr{}.},label={lst:api}]
+#define LIBTRACE_REPAIR_IMPLEMENTATION
+#include "libtrace_repair.h"
+
+/* Initialize GF(256)[0x11d] tables once at startup */
+ltr_init();
+
+/* Example 1: Zero-migration ISA-L Cauchy RS(20,16) */
+ltr_repair_plan_t rs_plan;
+ltr_rs2016_init_plan(&rs_plan, failed_node); /* 83-88b */
+/* On each helper j != failed_node (1 contiguous scan): */
+ltr_extract_blocks(0, &rs_plan.helpers[j],
+                   shard[j], wire[j], 0, num_blks);
+/* On coordinator (reconstructs failed_node bit-exact): */
+ltr_reconstruct_blocks(0, rs_plan.helpers, wires_ro,
+                       LTR_RS2016_N, out_shard, 0, num_blks);
+
+/* Example 2: 3-Site MR-LRC T_{3x12}(0,1,2) (110b all sites) */
+ltr_repair_plan_t mr_plan;
+ltr_mrlrc_init_plan(&mr_plan, failed_site); /* 0, 1, or 2 */
+
+/* Example 3: Norm-One T_{3x17}(1,1,2) 60b P1 / 68b 4-Cycle */
+ltr_normone_plan_t no_plan;
+ltr_normone_init_plan(&no_plan, orbit_idx); /* 0=QR, 1=QNR */
+ltr_normone_helper_extract(0, &no_plan, s2_shards,
+                           wan_p1, wan_p2_a, wan_p2_b, 0, nb);
+ltr_normone_decode_4cycle(0, &no_plan, local_s0, wan_p1_ro,
+                          wan_p2_a, wan_p2_b, r00, r0d,
+                          r10, r1d, r20, r2d, 0, nb);
+\end{lstlisting}
+
+\section{Silicon Performance Evaluation}
+\label{sec:eval}
+
+\subsection{Experimental Methodology and Testbeds}
+We evaluate \ltr{} on two distinct server/workstation silicon architectures representing modern cloud ARM64 and x86\_64 nodes:
+\begin{itemize}
+\item \textbf{x86\_64 Server (AMD Zen~5 AVX-512 GFNI):} AMD EPYC 4345P (8 physical cores / 16 threads, DDR5 memory, Ubuntu 24.04, GCC 13.3.0, enterprise PCIe NVMe SSD), compiled with \texttt{-O3 -std=c11 -Wall -Wextra -Werror -march=native -pthread}. Multi-threaded runs use 8 threads (one per physical core).
+\item \textbf{ARM64 Workstation (Apple M4~Pro NEON):} Apple M4~Pro (14 cores: 10 performance + 4 efficiency, unified LPDDR5X memory, macOS, Apple Clang 21.0.0), compiled with the identical flags. Multi-threaded runs use 10 threads (matching performance cores).
+\end{itemize}
+\noindent\emph{CPU SKU cross-note:} Companion SIMD microbenchmarks in our theory paper~\cite{Kurz2026} ($68.6$--$78.4~\mathrm{GB/s}$ helper scan; $5.82~\mathrm{GB/s}$ decode) were measured on a 12-channel DDR5 AMD EPYC 9355P, whereas this paper's local SIMD, bakeoff, and NVMe runs ($23.2$--$30.3~\mathrm{GB/s}$ scan; $4.57~\mathrm{GB/s}$ decode) execute on a 2-channel AM5 AMD EPYC 4345P.
+
+\paragraph{Cryptographic Verification and Timing Protocol.}
+Before timing any kernel, \texttt{test\_libtrace\_repair.c} generates full pseudorandom codewords from the exact parity-check matrix $H$, executes full round-trip extraction and reconstruction, and verifies 100\% bit-exact recovery via FIPS 180-4 SHA-256 across: (i) both Norm-One semilinear orbits (all 6 recovered/reconstructed shards in Phase-1, 4-cycle, and full-symbol modes, plus 1-bit WAN corruption negative controls that must trigger SHA-256 mismatch), (ii) all three MR-LRC failed sites (both erased shards per site), and (iii) all 20/20 failure positions of Intel ISA-L Cauchy $\mathrm{RS}(20,16)$.
+
+All throughput measurements use $L = 16~\mathrm{MiB}$ shards ($64~\mathrm{MiB}$ total recovered output for Norm-One 4-cycle) with 64-byte aligned buffers, 2 warmup passes, and $N = 30$ independent timed trials per SIMD configuration ($N = 5$ for portable scalar) with a volatile anti-dead-store-elimination sink. We report \textbf{mean $\pm$ standard deviation}, \textbf{p50}, and \textbf{p99} across trials, and explicitly separate \textbf{Phase-1 single-shard trace decode} ($16~\mathrm{MiB}$ out) from \textbf{Completed 4-cycle decode} ($64~\mathrm{MiB}$ out, where 3 of 4 recovered shards are derived via local/column XOR).
+
+\subsection{Full-Symbol SIMD vs.\ Split-Slice Trace SIMD}
+Tables~\ref{tab:zen5-results} and~\ref{tab:m4-results} present our complete multi-trial results on AMD Zen~5 and Apple M4~Pro, and Figure~\ref{fig:egress-roofline} plots WAN egress savings alongside coordinator decode throughput. Three clear systems findings emerge.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_egress_and_roofline.pdf}
+\caption{(a) Cross-AZ/WAN repair egress (bits per $\GF{256}$ byte) across Intel ISA-L Cauchy $\mathrm{RS}(20,16)$, 3-site MR-LRC $T_{3\times 12}(0,1,2)$, and Norm-One $T_{3\times 17}(1,1,2)$ with zero on-disk format migration. (b) Measured coordinator reconstruction throughput (30 trials, mean $\pm$ SD) comparing apples-to-apples SIMD full-symbol $\GF{256}$ decode against split-slice SIMD trace decode on AMD EPYC 4345P Zen~5 (8T AVX-512 GFNI) and Apple M4~Pro (10T NEON), alongside 10~GbE and 25~GbE NIC line rates.}
+\label{fig:egress-roofline}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Workload ($16~\mathrm{MiB}$ shard, Zen~5 8T) & Mode & WAN & Mean (GB/s) & Std & p50 (ms) & p99 (ms) & vs.\ Full-Sym \\
+\midrule
+ISA-L $\mathrm{RS}(20,16)$ Node 0 (1 sh.\ out) & Full-Symbol GFNI & $128$b & $2.99$ & $\pm 0.07$ & $5.58$ & $6.11$ & $1.00\times$ \\
+ISA-L $\mathrm{RS}(20,16)$ Node 0 (1 sh.\ out) & \textbf{Trace GFNI} & $\mathbf{84}$b & $\mathbf{4.57}$ & $\pm 0.37$ & $\mathbf{3.90}$ & $\mathbf{4.02}$ & $\mathbf{1.53\times}$ \\
+ISA-L $\mathrm{RS}(20,16)$ Node 0 (19 sh.\ scan) & Helper Extract GFNI & $84$b & $26.27$ & $\pm 0.37$ & $12.05$ & $12.66$ & DRAM-sat. \\
+\midrule
+MR-LRC $T_{3\times 12}$ Site 0 (1 sh.\ out) & Full-Symbol GFNI & $168$b & $1.62$ & $\pm 0.02$ & $10.34$ & $10.86$ & $1.00\times$ \\
+MR-LRC $T_{3\times 12}$ Site 0 (1 sh.\ out) & \textbf{Trace GFNI} & $\mathbf{110}$b & $\mathbf{2.06}$ & $\pm 0.02$ & $\mathbf{8.13}$ & $\mathbf{8.34}$ & $\mathbf{1.28\times}$ \\
+MR-LRC $T_{3\times 12}$ Site 0 (helper scan) & Helper Extract GFNI & $110$b & $23.19$ & $\pm 0.29$ & $24.47$ & $25.60$ & DRAM-sat. \\
+\midrule
+Norm-One Orbit A P1 (1 sh.\ out) & Full-Symbol GFNI & $120$b & $1.69$ & $\pm 0.03$ & $9.90$ & $11.02$ & $1.00\times$ \\
+Norm-One Orbit A P1 (1 sh.\ out) & \textbf{Trace P1 GFNI} & $\mathbf{60}$b & $\mathbf{2.20}$ & $\pm 0.03$ & $\mathbf{7.58}$ & $\mathbf{7.94}$ & $\mathbf{1.30\times}$ \\
+Norm-One Orbit A 4C (4 sh.\ out) & Full-Symbol 4C GFNI & $120$b & $3.68$ & $\pm 0.05$ & $18.13$ & $18.96$ & $1.00\times$ \\
+Norm-One Orbit A 4C (4 sh.\ out) & \textbf{Trace 4C GFNI} & $\mathbf{68}$b & $\mathbf{3.74}$ & $\pm 0.17$ & $\mathbf{17.64}$ & $\mathbf{21.53}$ & $\mathbf{1.02\times}$ \\
+Norm-One Orbit A (19 sh.\ scan) & Helper Extract GFNI & $68$b & $30.33$ & $\pm 0.12$ & $10.51$ & $10.64$ & DRAM-sat. \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Portable Scalar C11 Reference (Zen~5 8T, 5 trials):}} \\
+ISA-L $\mathrm{RS}(20,16)$ Node 0 & Full-Sym / Trace & $128$/$84$b & $1.75$ / $0.35$ & $\pm 0.34$/$0.00$ & $9.05$ / $48.01$ & $12.26$ / $48.17$ & $0.20\times$ \\
+Norm-One Orbit A P1 (1 sh.\ out) & Full-Sym / Trace & $120$/$60$b & $1.10$ / $0.31$ & $\pm 0.15$/$0.00$ & $14.53$ / $54.57$ & $20.10$ / $54.60$ & $0.28\times$ \\
+\bottomrule
+\end{tabular}%
+}
+\caption{AMD EPYC 4345P Zen~5 (8-core AVX-512 GFNI, 30 trials) full-symbol vs.\ split-slice trace throughput and latency statistics. Phase-1 single-shard output ($16~\mathrm{MiB}$) is reported separately from completed 4-cycle output ($64~\mathrm{MiB}$, 3 XOR-derived shards).}
+\label{tab:zen5-results}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Workload ($16~\mathrm{MiB}$ shard, M4~Pro 10T) & Mode & WAN & Mean (GB/s) & Std & p50 (ms) & p99 (ms) & vs.\ Full-Sym \\
+\midrule
+ISA-L $\mathrm{RS}(20,16)$ Node 0 (1 sh.\ out) & Full-Symbol NEON & $128$b & $8.37$ & $\pm 2.04$ & $2.15$ & $3.19$ & $1.00\times$ \\
+ISA-L $\mathrm{RS}(20,16)$ Node 0 (1 sh.\ out) & \textbf{Trace NEON} & $\mathbf{84}$b & $\mathbf{10.50}$ & $\pm 2.30$ & $\mathbf{1.61}$ & $\mathbf{2.48}$ & $\mathbf{1.25\times}$ \\
+ISA-L $\mathrm{RS}(20,16)$ Node 0 (19 sh.\ scan) & Helper Extract NEON & $84$b & $79.38$ & $\pm 14.53$ & $4.18$ & $5.23$ & DRAM-sat. \\
+\midrule
+MR-LRC $T_{3\times 12}$ Site 0 (1 sh.\ out) & Full-Symbol NEON & $168$b & $4.70$ & $\pm 0.99$ & $3.85$ & $5.01$ & $1.00\times$ \\
+MR-LRC $T_{3\times 12}$ Site 0 (1 sh.\ out) & \textbf{Trace NEON} & $\mathbf{110}$b & $\mathbf{5.08}$ & $\pm 1.32$ & $\mathbf{3.36}$ & $\mathbf{5.88}$ & $\mathbf{1.08\times}$ \\
+MR-LRC $T_{3\times 12}$ Site 0 (helper scan) & Helper Extract NEON & $110$b & $63.99$ & $\pm 11.61$ & $9.70$ & $11.33$ & DRAM-sat. \\
+\midrule
+Norm-One Orbit A P1 (1 sh.\ out) & Full-Symbol NEON & $120$b & $4.30$ & $\pm 1.15$ & $4.02$ & $7.29$ & $1.00\times$ \\
+Norm-One Orbit A P1 (1 sh.\ out) & \textbf{Trace P1 NEON} & $\mathbf{60}$b & $\mathbf{5.65}$ & $\pm 1.24$ & $\mathbf{3.25}$ & $\mathbf{4.59}$ & $\mathbf{1.31\times}$ \\
+Norm-One Orbit A 4C (4 sh.\ out) & Full-Symbol 4C NEON & $120$b & $10.53$ & $\pm 1.99$ & $6.81$ & $9.14$ & $1.00\times$ \\
+Norm-One Orbit A 4C (4 sh.\ out) & \textbf{Trace 4C NEON} & $\mathbf{68}$b & $\mathbf{10.79}$ & $\pm 2.31$ & $\mathbf{6.42}$ & $\mathbf{8.83}$ & $\mathbf{1.02\times}$ \\
+Norm-One Orbit A (19 sh.\ scan) & Helper Extract NEON & $68$b & $88.53$ & $\pm 19.45$ & $3.70$ & $5.08$ & DRAM-sat. \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Portable Scalar C11 Reference (M4~Pro 10T, 5 trials):}} \\
+ISA-L $\mathrm{RS}(20,16)$ Node 0 & Full-Sym / Trace & $128$/$84$b & $1.60$ / $0.48$ & $\pm 0.14$/$0.01$ & $10.19$ / $34.88$ & $12.39$ / $35.34$ & $0.30\times$ \\
+Norm-One Orbit A P1 (1 sh.\ out) & Full-Sym / Trace & $120$/$60$b & $0.74$ / $0.30$ & $\pm 0.04$/$0.01$ & $23.28$ / $54.65$ & $23.89$ / $58.08$ & $0.41\times$ \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Apple M4~Pro (10P-core ARM64 NEON, 30 trials) full-symbol vs.\ split-slice trace throughput and latency statistics. Standalone persistent-worker runs without per-trial \texttt{pthread\_create} overhead reach $109.9~\mathrm{GB/s}$ helper scan and $13.42$--$14.13~\mathrm{GB/s}$ 4-cycle decode.}
+\label{tab:m4-results}
+\end{table*}
+
+\paragraph{Finding 1: Split-Slice Trace SIMD Beats Full-Symbol SIMD.}
+Contrary to the assumption that bit-level trace decoding adds CPU overhead, our SIMD trace decoder is \emph{faster} than the apples-to-apples full-symbol $\GF{256}$ SIMD baseline across every workload on both architectures. On Zen~5 (8T), trace decode outperforms full-symbol decode by \textbf{+52.8\%} on $\mathrm{RS}(20,16)$ ($4.57$ vs.\ $2.99~\mathrm{GB/s}$), \textbf{+27.6\%} on MR-LRC ($2.06$ vs.\ $1.62~\mathrm{GB/s}$), and \textbf{+30.2\%} on Norm-One Phase-1 ($2.20$ vs.\ $1.69~\mathrm{GB/s}$). On M4~Pro (10T), the corresponding speedups are \textbf{+25.4\%}, \textbf{+8.1\%}, and \textbf{+31.4\%}.
+
+The root cause is memory-traffic physics. At 8--10 cores, both full-symbol and trace reconstruction are DRAM-bandwidth bound on the input streams. Because full-symbol $\mathrm{RS}(20,16)$ reads $16 \times 16 = 256~\mathrm{MiB}$ of input buffers while trace $\mathrm{RS}(20,16)$ reads only $(84/8) \times 16 = 168~\mathrm{MiB}$ ($-34.4\%$ DRAM read bytes), and Norm-One Phase-1 reads $22.5 \times 16 = 360~\mathrm{MiB}$ ($15$ local + $7.5$ WAN) vs.\ $30 \times 16 = 480~\mathrm{MiB}$ for full-symbol ($-25.0\%$ DRAM read bytes), the split-slice SIMD kernel retires fewer cache lines and finishes sooner. In Norm-One 4-cycle completion, the 3 XOR-derived shards dominate the second half of the runtime ($10.0~\mathrm{ms}$ on Zen~5), so trace 4C and full-symbol 4C converge to nearly identical rates ($3.74$ vs.\ $3.68~\mathrm{GB/s}$ Zen~5; $10.79$ vs.\ $10.53~\mathrm{GB/s}$ M4~Pro) while trace cuts WAN traffic by 43.3\%.
+
+\paragraph{Finding 2: Helper Extraction Saturates DRAM Well Above WAN Caps.}
+Across all three codes, helper-side trace extraction runs at $23.2$--$30.3~\mathrm{GB/s}$ input scan rate on Zen~5 (saturating its single-socket DDR5 memory channel even at 1--4 threads: $29.83~\mathrm{GB/s}$ at 1T vs.\ $30.33~\mathrm{GB/s}$ at 8T on Norm-One) and $64.0$--$88.5~\mathrm{GB/s}$ on M4~Pro (up to $109.9~\mathrm{GB/s}$ with persistent worker threads). Comparing against physical storage and network links makes the roofline unmistakable: a single helper core scans at $29.8~\mathrm{GB/s}$ on Zen~5 and $29.7~\mathrm{GB/s}$ on M4~Pro, exceeding a $3.3~\mathrm{GB/s}$ PCIe NVMe SSD by $9\times$, a $0.25~\mathrm{GB/s}$ archival HDD by $119\times$, and a $25~\mathrm{GbE}$ ($3.13~\mathrm{GB/s}$) NIC by $9.5\times$. At the coordinator, even a single Zen~5 server decodes $\mathrm{RS}(20,16)$ at $4.57~\mathrm{GB/s}$ ($36.6~\mathrm{Gbps}$ recovered output, corresponding to $384~\mathrm{Gbps}$ aggregate WAN ingest at $84/8$ ratio), easily saturating 100~GbE links.
+
+\paragraph{Finding 3: SIMD Split-Slice Packing Eliminates Scalar Bit-Unpacking Overhead.}
+Comparing the SIMD rows against the Portable Scalar C11 rows in Tables~\ref{tab:zen5-results}--\ref{tab:m4-results} reveals a sharp reversal. Without SIMD, scalar full-symbol lookup tables ($1.75~\mathrm{GB/s}$ Zen~5 $\mathrm{RS}(20,16)$; $1.10~\mathrm{GB/s}$ Norm-One P1) beat scalar trace unpacking ($0.35~\mathrm{GB/s}$ and $0.31~\mathrm{GB/s}$) by $3.5\times$--$5.0\times$ because sub-byte extraction and shifting saturate scalar ALU issue slots. Adding split-slice \texttt{VGF2P8AFFINEQB} / \texttt{vqtbl1q\_u8} kernels accelerates trace decode by \textbf{13.1$\times$ on Zen~5} ($\mathrm{RS}(20,16)$) and \textbf{21.8$\times$ on M4~Pro}, flipping trace repair from compute-bound to DRAM-bound and faster than full-symbol decode.
+
+\paragraph{Note on Variance, Tail Latency, and Thread Spawning.}
+On the dedicated Linux Zen~5 server, trial-to-trial variance is tightly bounded (standard deviation $< 2\%$ of mean on nearly all single-shard workloads; e.g., $7.58~\mathrm{ms}$ p50 vs.\ $7.94~\mathrm{ms}$ p99 on Norm-One P1). On Norm-One 4-cycle completion, trace 4C achieves slightly higher mean throughput ($3.74$ vs.\ $3.68~\mathrm{GB/s}$, $1.02\times$) and lower p50 ($17.64$ vs.\ $18.13~\mathrm{ms}$) but exhibits a modestly heavier p99 tail ($21.53$ vs.\ $18.96~\mathrm{ms}$) due to extra Phase-2 wire buffer fetches. On macOS M4~Pro, higher variance ($\sim 20\%$ SD) reflects P/E-core migration and per-trial \texttt{pthread\_create} latency inside short $1.6$--$6.4~\mathrm{ms}$ trials; persistent worker pools in storage daemons eliminate this spawn jitter (raising M4~Pro Norm-One 4C decode to $13.42$--$14.13~\mathrm{GB/s}$ and helper scan to $109.9~\mathrm{GB/s}$).
+
+\subsection{Same-Box Head-to-Head Bakeoff vs.\ \texttt{vignesh07/rs-repair}}
+\label{sec:bakeoff}
+
+Because \nolinkurl{vignesh07/rs-repair}~\cite{Vignesh2026} already ships an AVX-512+GFNI C library (\nolinkurl{lib/rsrepair.c}) for deployed Reed--Solomon codes ($n - k \in \{2,3,4\}$, $n \le 16$, plus $\mathrm{RS}(20,17)$), we conduct a controlled same-box head-to-head bakeoff on both our AMD Zen~5 server and Apple M4~Pro using identical GCC/Clang flags (\texttt{-O3 -std=c11 -march=native}), identical $16~\mathrm{MiB}$ ISA-L Cauchy shards, and 30 trials at $1\text{T}$ and $8\text{T}$/$10\text{T}$. We translate \nolinkurl{rsrepair.c}'s exact Node-0 dual schemes for $\mathrm{RS}(14,10)$ ($49$b WAN vs.\ $80$b full-symbol) and $\mathrm{RS}(16,12)$ ($57$b WAN vs.\ $96$b full-symbol) into \ltr{} so all three engines (full-symbol SIMD, \nolinkurl{rsrepair.c}, and \ltr{}) produce bit-exact identical output. We also verify \texttt{rsr\_supported(20, 16) == 0}: \nolinkurl{rsrepair.c} does not support $\mathrm{RS}(20,16)$, 3-site MR-LRCs, Norm-One MR grids, or ARM64 NEON (falling back to portable scalar on M4~Pro). Table~\ref{tab:bakeoff} reports the measured results.
+
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Platform / Code (Node 0, $16~\mathrm{MiB}$) & Threads & Full-Sym.\ SIMD & \nolinkurl{rsrepair.c} Rebuild & \ltr{} Rebuild & \ltr{} vs.\ \nolinkurl{rsrepair.c} & \nolinkurl{rsrepair.c} Extract & \ltr{} Extract \\
+\midrule
+Zen~5 GFNI: $\mathrm{RS}(14,10)$ ($49$b) & 1T & $4.31 \pm 0.10$ ($4.41$) & $\mathbf{5.19 \pm 0.04}$ ($3.36$) & $3.72 \pm 0.18$ ($5.24$) & $0.72\times$ & $29.10 \pm 0.27$ & $29.34 \pm 0.18$ \\
+Zen~5 GFNI: $\mathrm{RS}(14,10)$ ($49$b) & 8T & $5.36 \pm 0.16$ ($3.32$) & $7.24 \pm 0.45$ ($2.96$) & $\mathbf{9.12 \pm 0.17}$ ($1.95$) & $\mathbf{1.26\times}$ & $29.91 \pm 0.69$ & $28.27 \pm 0.52$ \\
+Zen~5 GFNI: $\mathrm{RS}(16,12)$ ($57$b) & 1T & $3.65 \pm 0.12$ ($5.48$) & $\mathbf{5.03 \pm 0.17}$ ($3.81$) & $3.36 \pm 0.03$ ($5.11$) & $0.67\times$ & $28.64 \pm 0.43$ & $28.82 \pm 0.47$ \\
+Zen~5 GFNI: $\mathrm{RS}(16,12)$ ($57$b) & 8T & $4.51 \pm 0.04$ ($3.89$) & $6.07 \pm 0.24$ ($3.02$) & $\mathbf{7.72 \pm 0.29}$ ($2.65$) & $\mathbf{1.27\times}$ & $29.41 \pm 0.61$ & $28.35 \pm 0.21$ \\
+Zen~5 GFNI: $\mathrm{RS}(20,16)$ ($84$b) & 8T & $2.99 \pm 0.07$ ($6.11$) & \textit{unsupported} & $\mathbf{4.57 \pm 0.37}$ ($4.02$) & -- & \textit{unsupported} & $26.27 \pm 0.37$ \\
+\midrule
+M4~Pro ARM64: $\mathrm{RS}(14,10)$ ($49$b) & 1T & $3.80 \pm 0.39$ ($5.27$) & $1.39 \pm 0.05$ ($13.15$) & $\mathbf{3.61 \pm 0.25}$ ($5.39$) & $\mathbf{2.60\times}$ & $3.74 \pm 0.08$ & $\mathbf{32.70 \pm 1.99}$ \\
+M4~Pro ARM64: $\mathrm{RS}(14,10)$ ($49$b) & 10T & $12.67 \pm 3.79$ ($3.56$) & $9.16 \pm 1.82$ ($2.60$) & $\mathbf{17.40 \pm 4.67}$ ($1.68$) & $\mathbf{1.90\times}$ & $26.54 \pm 2.58$ & $\mathbf{85.23 \pm 18.33}$ \\
+M4~Pro ARM64: $\mathrm{RS}(16,12)$ ($57$b) & 1T & $3.16 \pm 0.34$ ($6.55$) & $1.28 \pm 0.04$ ($13.80$) & $\mathbf{3.10 \pm 0.19}$ ($6.23$) & $\mathbf{2.42\times}$ & $3.74 \pm 0.07$ & $\mathbf{33.05 \pm 1.93}$ \\
+M4~Pro ARM64: $\mathrm{RS}(16,12)$ ($57$b) & 10T & $11.27 \pm 3.04$ ($2.47$) & $8.36 \pm 1.65$ ($2.98$) & $\mathbf{15.73 \pm 4.07}$ ($2.40$) & $\mathbf{1.88\times}$ & $27.29 \pm 2.19$ & $\mathbf{86.48 \pm 17.41}$ \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Same-box head-to-head bakeoff of \ltr{} vs.\ \nolinkurl{vignesh07/rs-repair} (\nolinkurl{lib/rsrepair.c}) and full-symbol SIMD on identical $16~\mathrm{MiB}$ ISA-L Cauchy shards (30 trials; throughput in $\mathrm{GB/s}$ mean $\pm$ SD, with p99 latency in $\mathrm{ms}$ in parentheses). On Zen~5 AVX-512, \nolinkurl{rsrepair.c} wins 1T via bit-plane XOR, whereas \ltr{} wins 8T by $+26\%$--$27\%$ via L2-resident tiling, wins ARM64 M4~Pro by $1.9\times$--$8.8\times$ via native NEON, and extends to $\mathrm{RS}(20,16)$, MR-LRC, and Norm-One grids.}
+\label{tab:bakeoff}
+\end{table*}
+
+Table~\ref{tab:bakeoff} reveals an instructive microarchitectural trade-off:
+\begin{itemize}
+\item \textbf{Single-core x86\_64 (1T):} \nolinkurl{rsrepair.c} wins at 1T on Zen~5 ($5.19$ vs.\ $3.72~\mathrm{GB/s}$ on $\mathrm{RS}(14,10)$; $5.03$ vs.\ $3.36~\mathrm{GB/s}$ on $\mathrm{RS}(16,12)$) because its bit-plane wire format accumulates helper planes using pure 512-bit \texttt{VPXORD} instructions and applies \texttt{VGF2P8AFFINEQB} only once on the final output byte, reducing single-core instruction count relative to per-helper split-slice affine maps.
+\item \textbf{Multi-core x86\_64 (8T):} At 8 threads, \ltr{} overtakes \nolinkurl{rsrepair.c} by \textbf{+26.0\%} on $\mathrm{RS}(14,10)$ ($9.12$ vs.\ $7.24~\mathrm{GB/s}$; p99 $1.95$ vs.\ $2.96~\mathrm{ms}$) and \textbf{+27.2\%} on $\mathrm{RS}(16,12)$ ($7.72$ vs.\ $6.07~\mathrm{GB/s}$; p99 $2.65$ vs.\ $3.02~\mathrm{ms}$), because our $512~\mathrm{KiB}$ outer tile loop keeps each thread's output slice strictly resident inside per-core L2 cache across all helper passes. Helper extraction is memory-bandwidth tied on Zen~5 ($28.3$--$29.9~\mathrm{GB/s}$ for both).
+\item \textbf{ARM64 servers and workstations (M4~Pro):} Because \nolinkurl{rsrepair.c} lacks a NEON backend and falls back to portable scalar, \ltr{}'s \texttt{vqtbl1q\_u8} backend delivers \textbf{2.4$\times$--2.6$\times$} faster 1T rebuild, \textbf{1.9$\times$} faster 10T rebuild ($17.40$ vs.\ $9.16~\mathrm{GB/s}$), and \textbf{8.7$\times$--8.8$\times$} faster 1T helper extraction ($32.7$--$33.1$ vs.\ $3.74~\mathrm{GB/s}$).
+\end{itemize}
+
+\section{The Bandwidth--I/O--Seek Trilemma}
+\label{sec:trilemma}
+
+Having shown that split-slice SIMD trace decoding runs faster than full-symbol SIMD ($2.06$--$10.79~\mathrm{GB/s}$) and well above typical WAN link rates, we turn to the second systems objection: trace repair scans 100\% of every helper shard ($r_j = \alpha$) in one contiguous I/O ($s_j = 1$), whereas optimal-access MSR array codes (such as Clay~\cite{Vajha2018}) read only $r_j = \beta = \alpha/r$ of each helper shard. When does reading a full shard contiguously outperform reading a $1/r$ fraction via scattered sub-chunks?
+
+To answer this rigorously, we analyze the exact structural trade-off among \emph{repair bandwidth} ($\beta$), \emph{disk read volume} ($r_j$), and \emph{disk seek count} ($s_{i,j}$, the number of maximal contiguous runs read from helper $j$ during repair of node $i$).
+
+\subsection{Formal Model and Established Subspace Alignment}
+Consider an $[n,k]$ linear MDS array code over a field $\F$ with parity count $r = n - k$, sub-packetization $\alpha$, and exact MSR repair bandwidth $\beta = \alpha/r$ using $d = n - 1$ helpers. Each helper $j \in \{1,\dots,n\}$ stores its vector $c_j \in \F^\alpha$ in an arbitrary fixed linear order on disk (which may differ from node to node). To repair failed node $i$, helper $j$ transmits $S_{i,j} c_j \in \F^\beta$ for a $\beta \times \alpha$ matrix $S_{i,j}$ with row space $V_{i,j} \le \F^\alpha$. Helper $j$ must read the coordinate support $R_{i,j} \subseteq \{1,\dots,\alpha\}$ of $V_{i,j}$, which decomposes into $s_{i,j}$ maximal contiguous intervals (runs) on helper $j$'s disk layout. A code has \emph{optimal access} if $|R_{i,j}| = \beta$ for all $i \neq j$ (forcing $V_{i,j}$ to equal the coordinate subspace spanned by $R_{i,j}$).
+
+The foundation of the trilemma is the subspace-alignment and intersection-decay mechanism established by Balaji, Vajha, and Kumar~\cite{Balaji2017}:
+
+\begin{lemma}[Alignment and Intersection Decay~\cite{Balaji2017}]
+\label{lem:decay}
+Fix any information set $K$ ($|K|=k$) and parity set $P = \{1,\dots,n\} \setminus K$, writing $c_p = \sum_{l \in K} A_{p,l} c_l$ with each $A_{p,l} \in \mathrm{GL}(\alpha, \F)$ invertible by the MDS property. If every node $i \in K$ is repaired linearly at exact MSR bandwidth $\beta = \alpha/r$ from all $n-1$ helpers, then:
+\begin{enumerate}
+\item[(a)] $\bigoplus_{p \in P} V_{i,p} A_{p,i} = \F^\alpha$ (direct sum), and $V_{i,p} A_{p,l} = V_{i,l}$ for every $p \in P$ and $l \in K \setminus \{i\}$.
+\item[(b)] For every helper $p \in P$ and every subset $Q \subseteq K$ with $1 \le |Q| \le k-1$,
+\begin{equation}
+\dim\Bigl(\bigcap_{i \in Q} V_{i,p}\Bigr) \le \frac{\alpha}{r^{|Q|}}.
+\label{eq:decay}
+\end{equation}
+\end{enumerate}
+If all $n$ nodes are repaired at exact MSR bandwidth, then~\eqref{eq:decay} holds at every helper $j$ for every subset $Q \subseteq \{1,\dots,n\} \setminus \{j\}$ of size $1 \le |Q| \le k-1$ (by choosing an information set $K \supseteq Q$ excluding $j$). Under optimal access, $\dim(\bigcap_{i \in Q} V_{i,j}) = |\bigcap_{i \in Q} R_{i,j}| \le \alpha / r^{|Q|}$.
+\end{lemma}
+
+\begin{proof}[Proof sketch]
+Linear repair yields $c_i = \sum_{h \neq i} G_h S_{i,h} c_h$ identically in the free coordinates $\{c_l : l \in K\}$. Matching coefficients of $c_i$ gives $GM = I_\alpha$, where $M$ stacks the $r\beta = \alpha$ rows of $S_{i,p} A_{p,i}$ ($p \in P$); since both matrices are square, $M$ and $G$ are invertible, giving the direct sum in (a). Matching coefficients of $c_l$ ($l \neq i$) gives $G [S_{i,p} A_{p,l}]_{p \in P} = -G_l S_{i,l}$; multiplying by $G^{-1}$ gives $V_{i,p} A_{p,l} \subseteq V_{i,l}$, and invertibility of $A_{p,l}$ with $\dim V_{i,p} = \beta \ge \dim V_{i,l}$ forces equality. For (b), set $g(Q) := \dim \bigcap_{i \in Q} V_{i,p}$. For any $l \in K \setminus Q$, part (a) shows $g(Q)$ is independent of $p$ via the automorphism $A_{p,l}$. Setting $U_p = V_{l,p} A_{p,l}$ (which form a direct sum) and $W = \bigcap_{i \in Q} V_{i,l} = (\bigcap_{i \in Q} V_{i,p}) A_{p,l}$, we obtain $\sum_{p \in P} \dim(V_{l,p} \cap \bigcap_{i \in Q} V_{i,p}) = \sum_{p \in P} \dim(U_p \cap W) = \dim(\bigoplus_p (U_p \cap W)) \le \dim W = g(Q)$. Whenever $|Q \cup \{l\}| \le k-1$, every summand equals $g(Q \cup \{l\})$, yielding $r \cdot g(Q \cup \{l\}) \le g(Q)$, and induction from $g(\{i\}) = \beta = \alpha/r$ completes the proof.
+\end{proof}
+
+As an immediate consequence, Balaji, Vajha, and Kumar~\cite[Thm.~III.1]{Balaji2017} established the sub-packetization lower bound for all-node optimal-access MSR codes:
+\begin{equation}
+\alpha \ge r^{\min(k-1,\,\lceil (n-1)/r \rceil)}
+\label{eq:bvk}
+\end{equation}
+(for example, $\alpha \ge 8$ for $[6,4]$ and $\alpha \ge 256$ for $[14,10]$; for $k \ge 2, r \ge 2$ with integral $\beta$, $\alpha=2$ admits only $[4,2]$ and $\alpha=4$ admits only $[4,2], [5,3], [6,2]$). Note that the cap at $k-1$ cannot be dropped, as shown next.
+
+\subsection{Sharpness of $k \ge 3$: An Explicit $[4,2]$ XOR Counterexample}
+Before stating the trilemma theorems, we prove that $k \ge 3$ and $r \ge 2$ are both strictly necessary. For $r = 1$, a single-parity $[k+1,k]$ code repairs every node by reading every helper's entire contiguous block (exact MSR bandwidth, optimal access, 1 seek). For $k = 2$, $r = 2$, the following XOR-only $[4,2]$ code over $\F_2$ at $\alpha = 2, \beta = 1$ achieves exact MSR bandwidth, optimal access, and 1 seek simultaneously:
+\begin{align*}
+c_1 &= (x_1,\, x_2), \qquad c_2 = (x_3,\, x_3 \oplus x_4), \\
+c_3 &= (x_1 \oplus x_3,\, x_1 \oplus x_2 \oplus x_3 \oplus x_4), \\
+c_4 &= (x_1 \oplus x_3 \oplus x_4,\, x_1 \oplus x_2 \oplus x_4).
+\end{align*}
+All $\binom{4}{2} = 6$ pairs of nodes have full rank $4$ over $\F_2$, and all four single-node repairs read exactly one symbol per helper (1 contiguous run):
+\begin{itemize}
+\item Repair $c_1$: read $(c_{2,2}, c_{3,2}, c_{4,1})$; $x_1 = c_{2,2} \oplus c_{4,1}$, $x_2 = c_{3,2} \oplus c_{4,1}$.
+\item Repair $c_2$: read $(c_{1,1}, c_{3,1}, c_{4,1})$; $x_3 = c_{1,1} \oplus c_{3,1}$, $x_4 = c_{3,1} \oplus c_{4,1}$.
+\item Repair $c_3$: read $(c_{1,1}, c_{2,1}, c_{4,2})$; $c_{3,1} = c_{1,1} \oplus c_{2,1}$, $c_{3,2} = c_{2,1} \oplus c_{4,2}$.
+\item Repair $c_4$: read $(c_{1,2}, c_{2,1}, c_{3,2})$; $c_{4,1} = c_{1,2} \oplus c_{3,2}$, $c_{4,2} = c_{2,1} \oplus c_{3,2}$.
+\end{itemize}
+Here, failed nodes $1$ and $4$ both read coordinate $2$ of helper $3$ (giving intersection size $1 > 2/2^2$), showing that read sets at a helper do \emph{not} need to be separated until $|Q|=2 \le k-1$, i.e., $k \ge 3$. (For $k=1$, replication provides further counterexamples.)
+
+\subsection{Trilemma Theorems for $k \ge 3$ and $r \ge 2$}
+
+We now prove that for all practical storage parameters ($k \ge 3, r \ge 2$), exact MSR bandwidth, optimal disk read, and single-seek contiguous access are mutually incompatible, and quantify the exact penalty of relaxing either seeks (Theorem~\ref{thm:seek-explosion}) or read volume (Theorem~\ref{thm:single-seek-read}).
+
+\begin{proposition}[Single-Seek Impossibility under Optimal Access]
+\label{prop:one-seek}
+Assume $k \ge 3$, $r \ge 2$, and all-node optimal-access exact-MSR repair. At every helper $j$ and under any disk layout, at most $r + 1$ of the $n - 1$ repairs can be served with a single contiguous run ($s_{i,j} = 1$). Consequently, at least $k - 2 \ge 1$ repairs at every helper require two or more runs; in particular, it is impossible for all $n - 1$ repairs to be single-run.
+\end{proposition}
+
+\begin{proof}
+Let $m$ be the number of repairs at helper $j$ whose read sets $R_{i,j}$ are single contiguous intervals of length $\beta = \alpha/r$. Sort these $m$ intervals by their left endpoints $a_1 \le a_2 \le \dots \le a_m$. Because $k \ge 3$, Lemma~\ref{lem:decay} applies to every pair ($|Q| = 2 \le k - 1$), giving $|R_{i,j} \cap R_{i',j}| \le \alpha/r^2 = \beta/r$. Thus consecutive left endpoints satisfy $a_{t+1} - a_t \ge \beta - \beta/r = (r-1)\beta/r$. Summing over $t = 1, \dots, m - 1$ yields
+\[
+(m - 1)\frac{(r-1)\beta}{r} \le a_m - a_1 \le \alpha - \beta = (r-1)\beta.
+\]
+Since $r \ge 2$, dividing by $(r-1)\beta > 0$ gives $m - 1 \le r$, hence $m \le r + 1$. Thus at least $(n - 1) - (r + 1) = k - 2$ repairs require $s_{i,j} \ge 2$ runs.
+\end{proof}
+
+Proposition~\ref{prop:one-seek} rules out single-seek optimal access, but leaves open whether 2 seeks suffice for large codes. Our next theorem proves that under optimal access, total disk runs grow \emph{exponentially} in $k$ for fixed $r$, independent of $\alpha$ and independent of disk layout.
+
+\begin{theorem}[Exponential Seek Explosion under Optimal Access]
+\label{thm:seek-explosion}
+Assume $k \ge 3$, $r \ge 2$, and all-node optimal-access exact-MSR repair at any sub-packetization $\alpha$ and any per-helper disk layout. Let $N = n - 1$, $h = k - 1$, and define
+\begin{equation}
+\mu := \frac{N}{r} - r \cdot \min\!\left(1,\, \binom{N}{h} r^{-h}\right).
+\label{eq:mu}
+\end{equation}
+Then at every helper $j$, the number $B_j$ of distinct position-membership signatures in $\{0,1\}^N$ satisfies $B_j \ge \lceil r^\mu \rceil$, and the total number of contiguous disk runs across all $N$ repairs obeys
+\begin{equation}
+\sum_{i \neq j} s_{i,j} \ge \left\lceil \frac{B_j - 1}{2} \right\rceil \ge \left\lceil \frac{\lceil r^\mu \rceil - 1}{2} \right\rceil.
+\label{eq:seek-lb}
+\end{equation}
+In particular, if every repair uses at most $c$ runs, then $c \ge (r^\mu - 1) / (2N)$, which grows exponentially in $k$ as $\Omega(r^{k/r}/k)$ for fixed $r$.
+\end{theorem}
+
+\begin{proof}
+Fix helper $j$ and assign each disk position $p \in \{1,\dots,\alpha\}$ its membership signature $\sigma(p) \in \{0,1\}^N$, where coordinate $i$ is $1$ iff $p \in R_{i,j}$. Let $B_j$ be the number of distinct signatures appearing across $\{1,\dots,\alpha\}$.
+
+\emph{Step 1 (Boundary counting).} As $p$ sweeps from $1$ to $\alpha$, there are at least $B_j - 1$ transitions where $\sigma(p+1) \neq \sigma(p)$. Every such transition is an entry or exit boundary of at least one read set $R_{i,j}$. A read set consisting of $s_{i,j}$ maximal contiguous runs has at most $2 s_{i,j}$ internal transitions (one left boundary and one right boundary per run). Therefore $B_j - 1 \le \sum_{i \neq j} 2 s_{i,j}$, giving $\sum_{i \neq j} s_{i,j} \ge (B_j - 1)/2$.
+
+\emph{Step 2 (Jensen lower bound on $B_j$).} Choose a disk position $P \in \{1,\dots,\alpha\}$ uniformly at random, let $W = |\sigma(P)|$ be its signature Hamming weight, and let $T = \min(W, h)$. For each realized signature $s$ with probability $p_s = \Pr(\sigma(P) = s) > 0$, all positions carrying signature $s$ belong to the intersection of any $\min(|s|, h)$ read sets in the support of $s$. By Lemma~\ref{lem:decay}, $p_s \le r^{-\min(|s|, h)}$. Summing over all $B_j$ realized signatures and applying Jensen's inequality to the convex function $x \mapsto r^x$ yields
+\[
+B_j = \sum_{s : p_s > 0} 1 \ge \sum_{s : p_s > 0} p_s\, r^{\min(|s|, h)} = \mathbb{E}\bigl[r^T\bigr] \ge r^{\mathbb{E}[T]}.
+\]
+Under optimal access, each of the $N$ read sets covers exactly $\alpha/r$ positions, so $\mathbb{E}[W] = N/r$. Moreover, since $W \le N = h + r$, we have $W - T = (W - h)_+ \le r \cdot \mathbf{1}_{\{W \ge h\}}$. By a union bound over all $\binom{N}{h}$ subsets $Q$ of size $h = k - 1$ and Lemma~\ref{lem:decay} ($\Pr(P \in \bigcap_{i \in Q} R_{i,j}) \le r^{-h}$),
+\[
+\Pr(W \ge h) \le \min\!\left(1,\, \binom{N}{h} r^{-h}\right).
+\]
+Consequently $\mathbb{E}[T] = \mathbb{E}[W] - \mathbb{E}[W - T] \ge \mu$, whence $B_j \ge \lceil r^\mu \rceil$ and~\eqref{eq:seek-lb} follows. For fixed $r$, $\binom{N}{k-1} r^{-(k-1)} = O(k^r r^{-k}) \to 0$ as $k \to \infty$, so $\mu = (k+r-1)/r - o(1)$ and $r^\mu / (2N) = \Omega(r^{k/r}/k)$.
+\end{proof}
+
+\paragraph{Concrete Impact on $[14,10]$ Deployments.}
+Evaluating Theorem~\ref{thm:seek-explosion} for production wide-stripe $[14,10]$ ($N=13, h=9, r=4$) gives $\mu = 13/4 - 4 \cdot \binom{13}{9} 4^{-9} = 3.2391$ and $4^\mu = 89.15$, forcing $B_j \ge 90$ distinct signatures, \textbf{at least 45 total disk runs} across the 13 repairs at every helper, and at least one repair requiring $\ge 4$ runs in \emph{any} optimal-access $[14,10]$ code regardless of $\alpha$ or disk layout. For standard shortened Clay $[14,10]$ ($\alpha = 256$, column sizes $(4,4,4,2)$), exact enumeration of realized signatures yields $B_j = 128$ on 2 helpers and $B_j = 192$ on 12 helpers, proving universal layout-independent lower bounds of \textbf{$\ge 64$ total runs} on every helper and \textbf{$\ge 96$ total runs} on 12 of the 14 helpers.
+
+What if an operator forces a single contiguous seek ($s_{i,j} = 1$) while insisting on exact MSR network bandwidth ($\beta = \alpha/r$), allowing helpers to over-read ($|R_{i,j}| > \beta$) and discard unneeded symbols in RAM? Theorem~\ref{thm:single-seek-read} proves this nearly doubles the worst-case disk read volume.
+
+\begin{theorem}[Single-Seek Read Penalty at Exact MSR Bandwidth]
+\label{thm:single-seek-read}
+Assume $k \ge 3$, $r \ge 2$, and all-node linear exact-MSR repair ($\beta = \alpha/r$) in which every repair at helper $j$ reads a single contiguous interval $R_{i,j}$ ($s_{i,j} = 1$). Let $L_j := \max_{i \neq j} |R_{i,j}|$ be the worst-case read length at helper $j$. Then for every helper $j$ and any disk layout,
+\begin{equation}
+L_j \ge \rho^* \alpha, \qquad \rho^* := \frac{(n-2)(2r-1) - r^2}{(n-3) r^2}.
+\label{eq:thm-d}
+\end{equation}
+Normalized by the optimal MSR read $\beta = \alpha/r$,
+\begin{equation}
+\frac{L_j}{\beta} \ge \frac{\rho^* \alpha}{\beta} = 2 - \frac{1}{r} - \frac{(r-1)^2}{(n-3)r},
+\label{eq:thm-d-norm}
+\end{equation}
+which approaches $2 - 1/r$ as $n \to \infty$ at fixed $r$, and approaches $1 + R$ as $n \to \infty$ at fixed code rate $k/n \to R \in (0,1)$.
+\end{theorem}
+
+\begin{proof}
+Fix helper $j$. Because the repair subspace $V_{i,j} + V_{l,j}$ is supported entirely on $R_{i,j} \cup R_{l,j}$, Lemma~\ref{lem:decay} ($\dim(V_{i,j} \cap V_{l,j}) \le \alpha/r^2$ for all $i \neq l$) gives
+\[
+|R_{i,j} \cup R_{l,j}| \ge \dim(V_{i,j} + V_{l,j}) = 2\beta - \dim(V_{i,j} \cap V_{l,j}) \ge u,
+\]
+where $u := 2\beta - \alpha/r^2 = (2r-1)\alpha/r^2$. Notice that this union lower bound does not require bounding $|R_{i,j} \cap R_{l,j}|$ directly.
+
+Now extend each single-run interval $R_{i,j}$ inside $\{1,\dots,\alpha\}$ to a contiguous interval $\tilde{R}_{i,j} \supseteq R_{i,j}$ of uniform length $L_j = \max_{i \neq j} |R_{i,j}|$. Clearly $|\tilde{R}_{i,j} \cup \tilde{R}_{l,j}| \ge |R_{i,j} \cup R_{l,j}| \ge u$. Sort the $n - 1$ extended intervals by their left endpoints $a_1 \le a_2 \le \dots \le a_{n-1}$. For any consecutive pair with gap $\delta_t = a_{t+1} - a_t \ge 0$, the union size is $\min(2L_j, L_j + \delta_t) \ge u$, forcing $\delta_t \ge u - L_j$ (which holds trivially even when $u \le L_j$). Summing over the $n - 2$ consecutive gaps yields
+\[
+(n - 2)(u - L_j) \le a_{n-1} - a_1 \le \alpha - L_j.
+\]
+Rearranging gives $(n - 3) L_j \ge (n - 2) u - \alpha$, and dividing by $n - 3 > 0$ (since $k \ge 3, r \ge 2 \implies n \ge 5$) yields $L_j \ge \rho^* \alpha$ with $\rho^*$ as in~\eqref{eq:thm-d}. Multiplying by $r$ yields~\eqref{eq:thm-d-norm}. For fixed $r$, $(r-1)^2/((n-3)r) \to 0$ so $L_j/\beta \to 2 - 1/r$; for fixed rate $k/n \to R$ ($r \sim (1-R)n$), $(r-1)^2/((n-3)r) \to 1 - R$ while $1/r \to 0$, so $L_j/\beta \to 2 - (1-R) = 1 + R$.
+\end{proof}
+
+\subsection{Exact $[6,4]$ Clay Pareto Frontier and Prior-Art Positioning}
+To confirm tightness of Proposition~\ref{prop:one-seek} and Theorem~\ref{thm:single-seek-read}, consider the smallest nontrivial parameter $[6,4]$ ($k=4, r=2$) at its minimal all-node optimal-access sub-packetization $\alpha = 8$ ($\beta = 4$). Index each node by $(x, y) \in \{0,1\} \times \{0,1,2\}$ in the standard Clay code~\cite{Vajha2018}, where helper $j = (x_j, c)$ sends the four planes $z \in \{0,1\}^3$ satisfying $z_y = x$ when repairing $(x, y)$. Let $a, b$ denote the two columns other than $c$.
+
+\begin{itemize}
+\item \textbf{Tailored 1-seek layout (Theorem~\ref{thm:single-seek-read} optimal):} Storing plane $z$ at disk slot $\mathrm{pos}(z) = 4 z_a + 2 z_b + (z_c \oplus z_b \oplus x_j) + 1$ yields the 5 read sets $\{1,2,3,4\}$, $\{5,6,7,8\}$, $\{1,2,5,6\}$, $\{3,4,7,8\}$, and $\{2,3,6,7\}$ (run counts $1, 1, 2, 2, 2$; total $8$ runs). Its worst-case covering interval length is $L_j = 6 = 1.5\beta$, attaining the rounded integer lower bound $\lceil \rho^* \alpha \rceil = \lceil 16/3 \rceil = 6$ from Theorem~\ref{thm:single-seek-read} ($\rho^* = 2/3$, giving $L_j \ge 16/3$).
+\item \textbf{Helper-reflected Gray layout (Proposition~\ref{prop:one-seek} optimal):} Applying the 3-bit reflected Gray order to $(z_a, z_b, z_c \oplus x_j)$ yields repair run counts $(1, 1, 2, 1, 2)$ summing to exactly \textbf{7 total runs} per helper (matching Proposition~\ref{prop:one-seek}'s universal lower bound $3 \cdot 1 + 2 \cdot 2 = 7$), with optimal read $L_j = \beta = 4$ and maximum $2$ runs per repair. Note that the helper-dependent reflection $z_c \oplus x_j$ is necessary (an unreflected Gray order gives 8 runs for one helper type). Exhaustive enumeration over all $8! = 40{,}320$ plane permutations confirms that only 8 permutations per helper achieve 7 total runs, and \emph{every} 7-run layout has maximum covering interval length 8. Thus, the total-run optimum and the 6-symbol single-seek optimum occupy distinct layouts (Figure~\ref{fig:trilemma}(a)).
+\end{itemize}
+
+\paragraph{Relation to Prior Layout and I/O Literature.}
+G-Clay (MSST~2024)~\cite{GClay2024} pioneered Gray-order sub-chunk reorganization for Clay codes in Ceph and proved optimality for its aggregate I/O objective; our $[6,4]$ analysis complements G-Clay by proving helper-dependent layout-independent universal lower bounds (Theorems~\ref{thm:seek-explosion} and~\ref{thm:single-seek-read}) and separating the 7-run total-seek optimum from the 6-read 1-seek optimum. Zero-skip-cost array codes were introduced by Zhang et~al.~\cite{Chee2024} and further bounded by Yuan and Ge~\cite{YuanGe2026} (Dec.~2026), who derive worst-case skip-cost lower bounds and high-rate zero-skip-cost systematic-repair constructions for constant-matrix MDS array families. Our Trilemma Theorems~\ref{thm:seek-explosion} and~\ref{thm:single-seek-read} differ in both metric and scope: whereas skip cost counts skipped coordinate positions inside a specified repair family (coinciding with our model only at zero skip cost), Theorem~\ref{thm:seek-explosion} bounds the \emph{number of disjoint disk runs} across all $n-1$ repairs for arbitrary all-node optimal-access codes under arbitrary per-helper layouts, and Theorem~\ref{thm:single-seek-read} quantifies the exact contiguous over-read penalty ($L_j/\beta \to 2 - 1/r$) when forcing a single seek. Hitchhiker~\cite{Rashmi2014} ($\alpha=2, r=4$) avoids high sub-packetization by operating above the MSR bandwidth line, while LESS (USENIX FAST~2026)~\cite{Cheng2026} designs low-subpacketization extended-RS sub-stripes with unequal helper contributions (reporting $4.64$ average blocks read and 13 seeks at $[14,10], \alpha=4$ vs.\ Clay's $3.25$ blocks), trading away uniform exact-MSR bandwidth and requiring a new on-disk code format rather than zero-migration repair of deployed ISA-L shards. Finally, Dau, Duursma, and Chu~\cite{DDC2018} formalized the distinction between trace download bandwidth and helper disk access.
+
+\subsection{Exact Optimal Balanced Hyperplane Orderings for Clay Grids}
+Before measuring physical disk and WAN scatter penalties, we ask a sharp positive question: given that Clay $[14,10]$ stores $N = r^d = 4^4 = 256$ sub-chunks indexed by $[r]^d = \{0,\dots,r-1\}^d$ (with each repair reading a coordinate hyperplane $H_{c,v} = \{x \in [r]^d : x_c = v\}$ of size $r^{d-1}$), what is the \emph{exact minimum worst-case run count} $S_{\max}(d,r) := \min_{\pi} \max_{c,v} \mathrm{runs}(\pi^{-1}(H_{c,v}))$ over all $N!$ linear disk orderings $\pi$?
+
+\begin{theorem}[Sharp Lower Bound and Balanced Clay Optima]
+\label{thm:balanced-clay}
+For any integers $d \ge 2, r \ge 2$ and any linear ordering $x^{(1)},\dots,x^{(N)}$ of $[r]^d$ ($N = r^d$), let $a_{c,v} := \mathrm{runs}\{t : x^{(t)}_c = v\}$. Then
+\begin{equation}
+\sum_{c=1}^{d}\sum_{v=0}^{r-1} a_{c,v} = d + \sum_{t=1}^{N-1} d_H\!\bigl(x^{(t)}, x^{(t+1)}\bigr) \ge r^d + d - 1,
+\label{eq:run-identity}
+\end{equation}
+and therefore
+\begin{equation}
+S_{\max}(d,r) \ge \left\lceil \frac{r^d + d - 1}{d r} \right\rceil.
+\label{eq:balanced-clay-lb}
+\end{equation}
+Equality in~\eqref{eq:balanced-clay-lb} holds for every $(d,r) \in \{(2,2),\allowbreak (3,2),\allowbreak (4,2),\allowbreak (2,4),\allowbreak (3,4),\allowbreak (4,4)\}$, giving exact optima $S_{\max}(3,4) = 6$ and $S_{\max}(4,4) = 17$, as well as for the two infinite families $S_{\max}(2,r) = \lfloor r/2 \rfloor + 1$ (all $r \ge 2$) and $S_{\max}(d,2) = 2^{d-1}/d + 1$ (all power-of-two $d \ge 2$).
+\end{theorem}
+
+\begin{proof}
+The first vertex $x^{(1)}$ initiates exactly $d$ coordinate-value runs (one per coordinate). At each step $t \to t+1$, every coordinate $c$ where $x^{(t)}_c \neq x^{(t+1)}_c$ terminates one run and initiates exactly one new run for value $x^{(t+1)}_c$, proving the exact identity in~\eqref{eq:run-identity}. Since all $N$ vertices are distinct, $d_H(x^{(t)}, x^{(t+1)}) \ge 1$ at every step, yielding $\sum_{c,v} a_{c,v} \ge r^d + d - 1$; averaging over the $dr$ hyperplanes $(c,v)$ gives~\eqref{eq:balanced-clay-lb}. For $d=2$, identifying grid cells with edges of $K_{r,r}$ and cutting an Euler circuit (adding one auxiliary vertex when $r$ is odd) meets~\eqref{eq:balanced-clay-lb} with equality. For binary alphabets ($r=2$), cutting a balanced cyclic $d$-bit Gray code~\cite{Mutze2023} bounds $S_{\max}(d,2) \le \lceil 2^{d-1}/d \rceil + 1$, which coincides with~\eqref{eq:balanced-clay-lb} whenever $d$ is a power of two. For $[4]^3$ and $[4]^4$, explicit Hamiltonian paths in the Hamming graph verified by \nolinkurl{verify_balanced_clay.py} attain sums $66 = 64+3-1$ (max $6$, mean $5.50$) and $259 = 256+4-1$ (max $17$, mean $16.19$, all $a_{c,v} \in \{14,15,16,17\}$), respectively.
+\end{proof}
+
+\paragraph{Comparison to Lexicographic Order and Prior Gray-Code Work.}
+In standard lexicographic order on $[4]^4$ (used by naive Clay implementations), coordinate run counts are $(1, 4, 16, 64)$ across the four coordinates: worst-case tail repairs suffer $64$ disjoint runs while the mean across all $16$ hyperplanes is $(4\cdot 1 + 4\cdot 4 + 4\cdot 16 + 4\cdot 64)/16 = 21.25$ runs. Our verified balanced Hamiltonian ordering for $[4]^4$ cuts \textbf{worst-case tail runs by $3.76\times$} ($64 \to 17$) and \textbf{mean runs by $1.31\times$} ($21.25 \to 16.19$) without altering Clay's codewords or parity equations. Note carefully that Flahive's $R$-ary balanced Gray-code theorem~\cite{Flahive2008} balances \emph{coordinate transition counts} (how often each coordinate $c$ changes) rather than individual coordinate-value runs $a_{c,v}$ (for $r > 2$, balanced transitions do not automatically balance all $r$ values within coordinate $c$). Thus, while Theorem~\ref{thm:balanced-clay} settles $[4]^3$, $[4]^4$, $d=2$, and binary power-of-two $d$ with equality, universal attainment of~\eqref{eq:balanced-clay-lb} for all $(d,r)$ remains an open combinatorial question.
+
+\subsection{Multi-QD \texttt{io\_uring}+\texttt{O\_DIRECT} NVMe Measurement and Archival HDD Model}
+To test how both deep asynchronous NVMe queuing and our exact 17-run balanced Clay $[4]^4$ ordering perform on real storage hardware, we run our raw-syscall Linux \nolinkurl{io_uring} + \nolinkurl{O_DIRECT} benchmark (\nolinkurl{bench_nvme_qd.c}, 4~KiB-aligned buffers bypassing the OS page cache completely) on our Zen~5 server's enterprise KIOXIA \texttt{KCD8XPUG1T92} PCIe NVMe array (\texttt{ext4} over RAID-0, Linux 6.8). We sweep queue depths $\mathrm{QD} \in \{1, 4, 16, 32\}$ across 30 trials on a $64~\mathrm{MiB}$ shard for all six $[14,10]$ helper read patterns, using the exact 17 intervals of hyperplane $(c=0, v=2)$ from our verified $[4]^4$ balanced certificate ($256~\mathrm{KiB}$ per sub-chunk, $16~\mathrm{MiB}$ total). Table~\ref{tab:disk-bench} and Figure~\ref{fig:trilemma}(b) pair these direct NVMe measurements with an analytical 7200~RPM archival HDD model ($7.0~\mathrm{ms}$ average seek+rotation, $250~\mathrm{MB/s}$ sequential; analytical datasheet model rather than spinning-disk measurement).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_trilemma_frontier.pdf}
+\caption{(a) Exact $[6,4]$ Bandwidth--I/O--Seek Pareto frontier at $\alpha=8, \beta=4$ (Proposition~\ref{prop:one-seek} and Theorem~\ref{thm:single-seek-read}), showing why $(1\text{ seek}, 1.0\beta)$ is impossible for all $k \ge 3, r \ge 2$ (whereas $[4,2]$ XOR achieves it at $k=2$). (b) Direct uncached Linux \nolinkurl{io_uring}+\nolinkurl{O_DIRECT} enterprise KIOXIA NVMe measurements ($\mathrm{QD} = 1, 4, 32$; 30 trials) and analytical archival HDD model ($7~\mathrm{ms}$ seek, $250~\mathrm{MB/s}$) for a $64~\mathrm{MiB}$ shard, comparing exact 17-run balanced Clay $[4]^4$ against 64-run lexicographic Clay, 256-run unoptimized Clay, and a 1-seek $64~\mathrm{MiB}$ trace scan.}
+\label{fig:trilemma}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Helper Read Pattern ($64~\mathrm{MiB}$ shard) & Runs ($s$) & Read Vol. & NVMe QD=1 (ms) & NVMe QD=4 (ms) & NVMe QD=16 (ms) & NVMe QD=32 (ms) & HDD Model (ms) \\
+\midrule
+\textbf{Trace repair 1-seek full shard} & $\mathbf{1}$ & $64.0~\mathrm{MiB}$ & $\mathbf{6.79 \pm 0.29}$ ($7.41$) & $6.75 \pm 0.31$ ($7.09$) & $6.76 \pm 0.37$ ($7.07$) & $6.84 \pm 0.32$ ($7.23$) & $275$ \\
+Thm.~\ref{thm:single-seek-read} 1-seek $[14,10]$ MSR & $1$ & $24.75~\mathrm{MiB}$ & $2.52 \pm 0.06$ ($2.59$) & $2.52 \pm 0.04$ ($2.59$) & $2.33 \pm 0.16$ ($2.98$) & $2.27 \pm 0.04$ ($2.34$) & $111$ \\
+Opt-access $[14,10]$ 4-run (Thm.~\ref{thm:seek-explosion} min) & $4$ & $16.0~\mathrm{MiB}$ & $2.44 \pm 0.03$ ($2.50$) & $1.34 \pm 0.02$ ($1.43$) & $1.34 \pm 0.02$ ($1.36$) & $1.34 \pm 0.01$ ($1.36$) & $95$ \\
+\textbf{Balanced Clay $[4]^4$ (Thm.~\ref{thm:balanced-clay} opt.)} & $\mathbf{17}$ & $16.0~\mathrm{MiB}$ & $\mathbf{3.57 \pm 0.02}$ ($3.62$) & $\mathbf{1.43 \pm 0.06}$ ($1.52$) & $\mathbf{1.26 \pm 0.02}$ ($1.33$) & $\mathbf{1.25 \pm 0.01}$ ($1.28$) & $\mathbf{186}$ \\
+Lexicographic Clay $[4]^4$ worst-case & $64$ & $16.0~\mathrm{MiB}$ & $7.15 \pm 0.03$ ($7.21$) & $2.12 \pm 0.03$ ($2.20$) & $1.40 \pm 0.10$ ($1.67$) & $1.32 \pm 0.08$ ($1.54$) & $515$ \\
+Unoptimized Clay 256-run scatter & $256$ & $16.0~\mathrm{MiB}$ & $23.72 \pm 0.13$ ($24.40$) & $5.71 \pm 0.04$ ($5.83$) & $2.07 \pm 0.03$ ($2.11$) & $1.80 \pm 0.03$ ($1.89$) & $1{,}859$ \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Direct uncached Linux \nolinkurl{io_uring}+\nolinkurl{O_DIRECT} PCIe NVMe read latency (enterprise KIOXIA \texttt{KCD8XPUG1T92} RAID-0 array, 30 trials, mean $\pm$ SD with p99 in parentheses) across queue depths $\mathrm{QD} \in \{1,4,16,32\}$, paired with an analytical 7200~RPM archival HDD model ($7.0~\mathrm{ms}$ seek+rotation, $250~\mathrm{MB/s}$) on a $64~\mathrm{MiB}$ shard. The 17-run row executes the exact disjoint intervals of hyperplane $(c=0,v=2)$ from our verified Theorem~\ref{thm:balanced-clay} $[4]^4$ certificate.}
+\label{tab:disk-bench}
+\end{table*}
+
+Three operational conclusions emerge cleanly from Table~\ref{tab:disk-bench}:
+\begin{enumerate}
+\item \textbf{Balanced Clay $[4]^4$ ($17$ runs) delivers a $2.0\times$ NVMe $\mathrm{QD}=1$ win and $2.77\times$ HDD win over lexicographic Clay.} Replacing lexicographic Clay ($64$ worst-case runs) with our exact balanced ordering ($17$ runs) cuts uncached NVMe $\mathrm{QD}=1$ latency by \textbf{2.00$\times$} ($7.15 \to 3.57~\mathrm{ms}$), NVMe $\mathrm{QD}=4$ latency by \textbf{1.48$\times$} ($2.12 \to 1.43~\mathrm{ms}$), and modeled archival HDD latency by \textbf{2.77$\times$} ($515 \to 186~\mathrm{ms}$, crossing below the $275~\mathrm{ms}$ full-shard HDD scan).
+\item \textbf{Lexicographic ($64$-run) and unoptimized ($256$-run) scatter lose at $\mathrm{QD}=1$ and on HDDs, while deep NVMe queuing ($\mathrm{QD} \ge 16$) hides local scatter.} At $\mathrm{QD}=1$, lexicographic 64-run Clay ($7.15~\mathrm{ms}$, $2.35~\mathrm{GB/s}$) is $5.3\%$ slower than scanning the entire $64~\mathrm{MiB}$ shard contiguously ($6.79~\mathrm{ms}$, $9.91~\mathrm{GB/s}$), and 256-run scatter ($23.72~\mathrm{ms}$) is \textbf{3.5$\times$ slower}. Conversely, at $\mathrm{QD}=16$--$32$, enterprise NVMe die-level parallelism drops 17-run, 64-run, and 256-run latencies to $1.25$--$2.07~\mathrm{ms}$ ($3.3\times$--$5.4\times$ faster than a $64~\mathrm{MiB}$ scan).
+\item \textbf{Local NVMe latency ($1.3$--$6.8~\mathrm{ms}$) is dwarfed by WAN transfer latency ($223$--$3{,}444~\mathrm{ms}$), as measured next.}
+\end{enumerate}
+
+\subsection{Normalized Single-Link WAN HTTP Ranged-GET Microbenchmark}
+\label{sec:wan-bench}
+In stateless cloud object stores (e.g., AWS S3, Cloudflare R2, and HTTP/S3 gateways that do not execute custom server-side scatter-gather coalescing and do not coalesce multi-range HTTP headers into packed binary payloads), every disjoint run $s_{i,j}$ of an erasure-coded helper shard translates directly into a separate HTTP \texttt{Range: bytes=start-end} request over the WAN. To isolate this single-link HTTP round-trip access-pattern penalty alongside our local NVMe measurements, we run a \textbf{normalized per-helper / single-link WAN HTTP/1.1 keep-alive ranged-GET transfer microbenchmark} (\nolinkurl{wan_range_server.c} and \nolinkurl{wan_range_client.c}) between two geographically separated AMD Zen~5 bare-metal servers. The server holds a $64~\mathrm{MiB}$ object in RAM and serves \texttt{HTTP/1.1 206 Partial Content} over persistent \texttt{TCP\_NODELAY} keep-alive connections; the client pre-warms 8 TCP connections, measures baseline keep-alive HTTP RTT (\textbf{$104.64 \pm 0.04~\mathrm{ms}$}, p99 $104.66~\mathrm{ms}$ over 20 probes), and fetches normalized prefix or multi-range byte slices ($64.0$, $42.5$, $32.0$, $24.75$, and $16.0~\mathrm{MiB}$) at sequential ($c=1$) and parallel ($c=8$ keep-alive connections) concurrency.
+
+\paragraph{Byte-Denominator Scope.}
+This two-node experiment is strictly a \emph{normalized single-link payload and access-pattern transfer microbenchmark}: the client fetches raw byte ranges from RAM without performing trace extraction or multi-helper repair assembly. For an actual $64~\mathrm{MiB}$ failed shard, aggregate repair download across all surviving helpers scales by the helper count: from $1{,}024~\mathrm{MiB}$ ($16 \times 64~\mathrm{MiB}$) to $680~\mathrm{MiB}$ ($85/8 \times 64~\mathrm{MiB}$) on $\mathrm{RS}(20,16)$, and from $960~\mathrm{MiB}$ ($15 \times 64~\mathrm{MiB}$) to $480~\mathrm{MiB}$ ($60/8 \times 64~\mathrm{MiB}$) on Norm-One Phase-1 (whereas a single helper in Clay $[14,10]$ transmits $16~\mathrm{MiB}$ across $s_{i,j}$ ranges, totaling $208~\mathrm{MiB}$ across 13 helpers). Here, the $42.5~\mathrm{MiB}$ ($85/128$ of $64~\mathrm{MiB}$) and $32.0~\mathrm{MiB}$ ($60/120$ of $64~\mathrm{MiB}$) single-GET payloads represent normalized per-helper transfer sizes matching each code's relative wire ratio on a $64~\mathrm{MiB}$ reference object, isolating the HTTP RTT penalty of $1$-GET vs.\ $17$/$64$/$256$-GET access patterns on one WAN link rather than measuring aggregate multi-helper repair latency. Table~\ref{tab:wan-bench} reports the measured single-link transfer times.
+
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Normalized Single-Link HTTP Fetch Pattern ($104.6~\mathrm{ms}$ RTT) & GETs & Payload & Concurrency ($c$) & Latency (ms, mean $\pm$ SD) & p99 (ms) & Eff.\ Goodput \\
+\midrule
+Full-shard reference contiguous 1-GET & $1$ & $64.0~\mathrm{MiB}$ & $1$ ($n=15$) & $413.4 \pm 17.5$ & $418.8$ & $1{,}301~\mathrm{Mbps}$ \\
+\textbf{Normalized $\mathrm{RS}(20,16)$ ratio ($85/128$) 1-GET} & $\mathbf{1}$ & $\mathbf{42.5~\mathrm{MiB}}$ & $1$ ($n=15$) & $\mathbf{312.2 \pm 0.1}$ & $\mathbf{312.4}$ & $1{,}142~\mathrm{Mbps}$ \\
+\textbf{Normalized Norm-One P1 ratio ($60/120$) 1-GET} & $\mathbf{1}$ & $\mathbf{32.0~\mathrm{MiB}}$ & $1$ ($n=15$) & $\mathbf{261.3 \pm 0.1}$ & $\mathbf{261.5}$ & $1{,}027~\mathrm{Mbps}$ \\
+Thm.~\ref{thm:single-seek-read} 1-seek $[14,10]$ MSR per-helper 1-GET & $1$ & $24.75~\mathrm{MiB}$ & $1$ ($n=15$) & $223.3 \pm 0.0$ & $223.3$ & $930~\mathrm{Mbps}$ \\
+\midrule
+\textbf{Balanced Clay $[4]^4$ per-helper 17-GET (Thm.~\ref{thm:balanced-clay})} & $\mathbf{17}$ & $16.0~\mathrm{MiB}$ & $1$ ($n=12$) & $1{,}850.9 \pm 4.7$ & $1{,}855.8$ & $72.5~\mathrm{Mbps}$ \\
+\textbf{Balanced Clay $[4]^4$ per-helper 17-GET (Thm.~\ref{thm:balanced-clay})} & $\mathbf{17}$ & $16.0~\mathrm{MiB}$ & $\mathbf{8}$ ($n=15$) & $\mathbf{318.4 \pm 0.6}$ & $\mathbf{320.4}$ & $421.6~\mathrm{Mbps}$ \\
+Lexicographic Clay $[4]^4$ per-helper 64-GET (worst-case) & $64$ & $16.0~\mathrm{MiB}$ & $1$ ($n=5$) & $6{,}733.6 \pm 2.7$ & $6{,}736.7$ & $19.9~\mathrm{Mbps}$ \\
+Lexicographic Clay $[4]^4$ per-helper 64-GET (worst-case) & $64$ & $16.0~\mathrm{MiB}$ & $8$ ($n=15$) & $921.8 \pm 0.4$ & $922.3$ & $145.6~\mathrm{Mbps}$ \\
+Unoptimized Clay per-helper 256-GET & $256$ & $16.0~\mathrm{MiB}$ & $1$ ($n=2$) & $26{,}703.5 \pm 7.2$ & $26{,}708.6$ & $5.0~\mathrm{Mbps}$ \\
+Unoptimized Clay per-helper 256-GET & $256$ & $16.0~\mathrm{MiB}$ & $8$ ($n=10$) & $3{,}443.7 \pm 1.5$ & $3{,}446.3$ & $39.0~\mathrm{Mbps}$ \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Normalized single-link WAN HTTP/1.1 keep-alive ranged-GET transfer microbenchmark between two geographically separated Zen~5 bare-metal servers (measured HTTP keep-alive RTT $104.64 \pm 0.04~\mathrm{ms}$; no synthetic \texttt{netem} shaping; RAM-backed HTTP server with no trace extraction or multi-helper repair assembly). Single-GET rows use normalized payloads matching the per-helper wire ratios ($1.00$, $85/128$, $60/120$, and $1.55/4$) on a $64~\mathrm{MiB}$ shard reference, whereas multi-GET rows fetch the exact $16~\mathrm{MiB}$ Clay helper slice across $17$, $64$, or $256$ byte ranges.}
+\label{tab:wan-bench}
+\end{table*}
+
+Table~\ref{tab:wan-bench} isolates two single-link transport effects on stateless HTTP object stores:
+\begin{itemize}
+\item \textbf{RTT multiplication dominates fragmented ranged GETs even at $c=8$:} Although a Clay helper transfers $4\times$ fewer bytes ($16~\mathrm{MiB}$) than a full $64~\mathrm{MiB}$ shard, lexicographic 64-GET Clay requires $8$ sequential RTT waves across $c=8$ TCP connections, taking \textbf{$921.8~\mathrm{ms}$} ($2.23\times$ slower on a single link than fetching the full $64~\mathrm{MiB}$ shard in one GET at $413.4~\mathrm{ms}$). Unoptimized 256-GET Clay takes \textbf{$3{,}443.7~\mathrm{ms}$} at $c=8$ ($8.33\times$ slower than one $64~\mathrm{MiB}$ GET) and $26.7~\mathrm{s}$ at $c=1$.
+\item \textbf{Single-GET contiguous transfers and 17-GET balanced Clay both avoid the 64-GET RTT cliff:} On this normalized single-link basis, 1-GET contiguous fetches of $42.5~\mathrm{MiB}$ and $32.0~\mathrm{MiB}$ complete in \textbf{$312.2~\mathrm{ms}$} ($-24.5\%$ vs.\ $64~\mathrm{MiB}$) and \textbf{$261.3~\mathrm{ms}$} ($-36.8\%$ vs.\ $64~\mathrm{MiB}$), completing $2.95\times$--$3.53\times$ faster than 64-GET lexicographic Clay ($921.8~\mathrm{ms}$ at $c=8$) and matching or slightly beating $c=8$ balanced 17-GET Clay ($318.4~\mathrm{ms}$). In a full multi-helper repair, total wall time also reflects aggregate download volume across all helpers ($680~\mathrm{MiB}$ for $\mathrm{RS}(20,16)$ and $480~\mathrm{MiB}$ for Norm-One P1 vs.\ $208~\mathrm{MiB}$ across 13 helpers for Clay $[14,10]$) and concurrent helper parallelism; these single-link measurements specifically isolate per-helper HTTP RTT overhead. For deployments that adopt Clay over stateless HTTP object APIs, our Theorem~\ref{thm:balanced-clay} balanced ordering cuts single-helper WAN fetch time by \textbf{$3.64\times$} at $c=1$ ($6{,}734 \to 1{,}851~\mathrm{ms}$) and \textbf{$2.90\times$} at $c=8$ ($921.8 \to 318.4~\mathrm{ms}$). (Conversely, custom storage daemons such as Ceph OSDs that gather and pack disjoint local runs server-side into one RPC eliminate WAN RTT multiplication, leaving only the local disk trade-off of Table~\ref{tab:disk-bench}.)
+\end{itemize}
+
+\section{End-to-End Cloud Economics and Deployment Guide}
+\label{sec:deploy}
+
+To translate bits-per-byte and GB/s microbenchmarks into concrete cloud infrastructure impact, Table~\ref{tab:cloud-econ} evaluates end-to-end single-stripe repair time and cross-AZ egress cost across three representative production deployments (using $64~\mathrm{MiB}$ shards, AWS/GCP/Azure standard inter-AZ egress pricing of \$0.01/GiB per direction, and a $25~\mathrm{GbE}$ / $3.13~\mathrm{GB/s}$ cross-AZ link per coordinator):
+
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Deployment Scenario & Code / Scheme & Egress / $1~\mathrm{PB}$ Target Length $L$ & Egress / $1~\mathrm{PB}$ Reconstructed$^\dagger$ & Modeled Savings at \$0.01/GiB$^*$ & Migration Cost \\
+\midrule
+Wide-stripe AI / R2 / Ceph & ISA-L $\mathrm{RS}(20,16)$ Full-Sym.\ ($128$b) & $16.00~\mathrm{PB}$ & $16.00~\mathrm{PB}$ (1 shard) & Baseline & -- \\
+Wide-stripe AI / R2 / Ceph & \ltr{} $\mathrm{RS}(20,16)$ ($85.00$b) & $\mathbf{10.63~\mathrm{PB}}$ & $\mathbf{10.63~\mathrm{PB}}$ (1 shard) & $\mathbf{-33.6\%}$ (\$50.1k/PB; \$56.4k/PiB) & \textbf{0\% (drop-in)} \\
+\midrule
+3-AZ Cloud Object Store & MR-LRC $T_{3\times 12}$ Exact 2g ($168$b) & $21.00~\mathrm{PB}$ ($24.00~\mathrm{PB}$ naive) & $10.50~\mathrm{PB}$ (2 shards) & Baseline & -- \\
+3-AZ Cloud Object Store & \ltr{} MR-LRC ($110$b all sites) & $\mathbf{13.75~\mathrm{PB}}$ & $\mathbf{6.88~\mathrm{PB}}$ (2 shards) & $\mathbf{-34.5\%}$ (\$33.8k/PB rec.$^\dagger$) & \textbf{0\% (drop-in)} \\
+\midrule
+3-Site Geo Archive / Filecoin & Norm-One $T_{3\times 17}$ Full-Sym.\ ($120$b) & $15.00~\mathrm{PB}$ (P1 / 4C) & $15.00~\mathrm{PB}$ (P1) / $3.75~\mathrm{PB}$ (4C) & Baseline & -- \\
+3-Site Geo Archive / Filecoin & \ltr{} Norm-One P1 ($60$b) / 4C ($68$b) & $\mathbf{7.50~\mathrm{PB}}$ (P1) / $\mathbf{8.50~\mathrm{PB}}$ (4C) & $\mathbf{7.50~\mathrm{PB}}$ (P1) / $\mathbf{2.13~\mathrm{PB}}$ (4C) & $\mathbf{-50.0\%}$ (\$69.8k) / $\mathbf{-43.3\%}$ (\$15.1k/PB rec.$^\dagger$) & \textbf{0\% (drop-in)} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Modeled cross-AZ/WAN egress volume per $1~\mathrm{PB}$ (decimal $10^{15}~\mathrm{B}$) of target-shard length $L$ and per $1~\mathrm{PB}$ of total reconstructed data. $^\dagger$Multi-shard completions reconstruct $2L$ total bytes for an MR-LRC site double failure (second shard via local XOR, $0$ extra WAN; saving $3.625~\mathrm{PB}$ per PB reconstructed, or $7.25~\mathrm{PB}$ per PB of target length $L$, and $-42.7\%$ vs.\ naive $192$b) and $4L$ total bytes for a Norm-One 4-cycle completion (saving $1.625~\mathrm{PB}$ per PB of total 4-shard reconstructed data, or $6.50~\mathrm{PB}$ per PB of single-shard length $L$). $^*$At \$0.01/GiB ($2^{30}~\mathrm{B}$), $1~\mathrm{PB} = 10^{15}~\mathrm{B}$ costs \$9,313.23/PB and $1~\mathrm{PiB} = 2^{50}~\mathrm{B}$ costs \$10,485.76/PiB; dollar figures report savings per $1~\mathrm{PB}$ of total reconstructed data (and per $1~\mathrm{PiB}$ for $\mathrm{RS}(20,16)$). Inter-region transfers (\$0.05--\$0.09/GiB) scale modeled dollar savings by $5\times$--$9\times$.}
+\label{tab:cloud-econ}
+\end{table*}
+
+\paragraph{Drop-In Integration Pattern.}
+Integrating \ltr{} into Ceph, MinIO, S3-compatible gateways, or Filecoin storage providers touches only the repair RPC handler, leaving the write path, encoding matrix, scrub checksums, and on-disk shard layout unchanged:
+\begin{enumerate}
+\item \textbf{Control-plane dispatch:} On shard loss, the coordinator selects the precomputed plan (\nolinkurl{ltr_rs2016_init_plan}, \nolinkurl{ltr_mrlrc_init_plan}, or \nolinkurl{ltr_normone_init_plan}) and attaches each helper's 17-byte spec $(b_j, \beta_{j,0..b_j-1}, w_{j,0..b_j-1})$ to the chunk-read RPC.
+\item \textbf{Helper streaming pipeline:} Each helper reads its shard sequentially in $512~\mathrm{KiB}$ chunks ($s_j = 1$ contiguous disk I/O), calls \nolinkurl{ltr_extract_blocks()} in RAM at $23$--$89~\mathrm{GB/s}$ ($<0.05~\mathrm{ms}$ per $1~\mathrm{MiB}$), and streams the packed $b_j / 8$ wire buffer directly into the TCP/RDMA socket.
+\item \textbf{Coordinator pipelined decode:} As packed wire blocks arrive, the coordinator calls \nolinkurl{ltr_reconstruct_blocks()} over L2-resident $512~\mathrm{KiB}$ tiles at $2.1$--$10.8~\mathrm{GB/s}$ and verifies the recovered shard against its existing SHA-256 or CRC32C checksum.
+\end{enumerate}
+
+\section{Limitations and Threats to Validity}
+\label{sec:limits}
+
+We highlight four engineering boundaries of our study:
+\begin{enumerate}
+\item \textbf{Helper Disk Read Volume on Deep-QD All-NVMe Fleets:} As Table~\ref{tab:disk-bench} shows, while single-seek full-shard trace repair beats lexicographic 64-run and 256-run Clay at $\mathrm{QD}=1$ and under HDD modeling, our balanced 17-run Clay ordering ($3.57~\mathrm{ms}$ at $\mathrm{QD}=1$, $186~\mathrm{ms}$ HDD) and deep async \nolinkurl{io_uring} queuing ($\mathrm{QD}=16$--$32$, $1.25$--$2.07~\mathrm{ms}$ vs.\ $6.76~\mathrm{ms}$ for a $64~\mathrm{MiB}$ scan) neutralize local NVMe scatter. Thus, trace repair yields its largest end-to-end win when WAN egress, cross-AZ NIC bandwidth, stateless HTTP ranged-GET RTTs (Table~\ref{tab:wan-bench}), or zero-migration compatibility is the primary constraint, whereas single-AZ all-NVMe clusters with deep \nolinkurl{io_uring} queues and custom server-side scatter-gather daemons may prefer balanced Clay or LESS~\cite{Cheng2026}.
+\item \textbf{Exact-MSR Scope of Trilemma Theorems:} Theorems~\ref{thm:seek-explosion} and~\ref{thm:single-seek-read} cover linear codes operating at exact MSR bandwidth $\beta = \alpha/r$ with $d = n-1$ helpers (for $d < n-1$, puncturing to a repair-closed $(d+1)$-node subset applies with $n' = d+1, r' = d-k+1$). Extending these bounds to near-MSR bandwidth $\beta = (1+\varepsilon)\alpha/r$ or nonlinear codes, and settling universal attainment of Theorem~\ref{thm:balanced-clay}'s grid lower bound for all $(d,r)$, remain open.
+\item \textbf{Helper Fan-Out:} Direct-helper trace repair on $\mathrm{RS}(20,16)$ contacts all $d = 19$ surviving nodes (vs.\ $k = 16$ for full-symbol repair), increasing RPC fan-out by $+18.8\%$. Similarly, $T_{3\times 12}(0,1,2)$ contacts 24 remote helpers vs.\ 21 exact-minimum full-symbol helpers ($+14.3\%$). Because each helper sends 34\%--50\% fewer bytes, straggler tail latency should be managed with standard hedged reads or fallback to full-symbol decode if a helper is unreachable.
+\item \textbf{Normalized Single-Link WAN Microbenchmark vs.\ Full Multi-Site Cluster Deployment:} Section~\ref{sec:wan-bench} measures normalized single-link WAN HTTP/1.1 ranged-GET transfers from a RAM-backed server over a real $104.6~\mathrm{ms}$-RTT inter-host link (isolating per-link access-pattern RTT overhead without trace extraction or multi-helper assembly, complementing our isolated SIMD and NVMe \nolinkurl{io_uring} measurements). We have not yet benchmarked a full $20$-node or $3$-site distributed cluster under concurrent multi-stripe repair traffic; end-to-end integration as a Ceph erasure-code plugin or MinIO healing module is direct future engineering work built on \ltr{}.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Trace Repair and Practical RS Repair.}
+Guruswami and Wootters~\cite{GW2017} introduced $\F_q$-linear trace repair for Reed--Solomon codes, followed by integral bounds~\cite{DM2017}, subspace-polynomial constructions~\cite{BBDST2022}, and practical $\GF{256}$ schemes for deployed ISA-L Cauchy codes by Dinh et~al.~\cite{Dinh2022} and \texttt{vignesh07/rs-repair}~\cite{Vignesh2026}. In particular, \texttt{vignesh07/rs-repair} (Nov.~2026) already ships an AVX-512+GFNI C library (\texttt{lib/rsrepair.c}) for deployed RS codes that outperforms Intel ISA-L by $1.1\times$--$2.2\times$ on $1$--$16~\mathrm{MiB}$ chunks. Our \ltr{} builds on and extends that SIMD direction in four ways: (i) a zero-dependency MIT single-header C11 architecture spanning \emph{both} x86\_64 AVX-512 GFNI and ARM64 NEON (\texttt{vqtbl1q\_u8}) plus portable scalar fallback; (ii) unified codecs beyond RS covering multi-site Norm-One MR grids $T_{3\times 17}(1,1,2)$ (both semilinear orbits across all 408 4-cycles with buffer isolation) and 3-site MR-LRCs $T_{3\times 12}(0,1,2)$ (uniform $110/110/110$b across all sites) alongside combined $S_Y{+}\texttt{sa3}$ ISA-L $\mathrm{RS}(20,16)$ ($85.00$b avg); (iii) end-to-end FIPS 180-4 SHA-256 verification with 1-bit WAN corruption negative controls; and (iv) integrated Bandwidth--I/O--Seek Trilemma analysis and uncached NVMe seek benchmarking. Our companion theory paper~\cite{Kurz2026} proves the underlying exact $\F_2$-linear lower bounds for Norm-One Baer-subline grids, generalized $(q,\ell,z)$ anchor bounds for shortened RS codes, and Baer-coset bounds plus uniform $110/110/110$b witnesses for 3-site MR-LRCs.
+
+\paragraph{MSR Codes, Disk Layouts, and Production Storage Erasure Coding.}
+Regenerating codes~\cite{Dimakis2010} culminated in explicit MSR constructions~\cite{YeBarg2017} and Clay~\cite{Vajha2018}, whose exponential sub-packetization was proved unavoidable under optimal access by Balaji, Vajha, and Kumar~\cite{Balaji2017}. Recent systems and coding work attacks Clay's disk-seek overhead via Gray-order sub-chunk reorganization in Ceph (G-Clay~\cite{GClay2024}), zero-skip-cost and skip-cost-bounded array codes~\cite{Chee2024,YuanGe2026}, low-subpacketization non-MSR codes (Hitchhiker~\cite{Rashmi2014}, LESS~\cite{Cheng2026}), and wide-stripe LRC/MR-LRC cloud deployments~\cite{Huang2012,Muralidhar2014,Gopalan2014,Kadekodi2023}. Our Trilemma Theorems~\ref{thm:seek-explosion} and~\ref{thm:single-seek-read} complement G-Clay, Yuan--Ge, and LESS by proving layout-independent disjoint-run explosion and single-seek over-read lower bounds for all-node exact-MSR codes, motivating zero-migration single-seek trace repair.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Direct-helper trace repair resolves a long-standing tension in cloud and archival storage systems: cutting cross-AZ and WAN repair egress by 33.6\%--50.0\% without re-encoding petabyte datasets, without introducing intra-site linear aggregation relays, and without incurring multi-seek disk or multi-GET WAN fragmentation. Through \ltr{}, we demonstrated that dyadic split-slice SIMD packing (\texttt{VGF2P8AFFINEQB} on AMD Zen~5 and \texttt{vqtbl1q\_u8} on Apple M4~Pro) achieves 1.02$\times$--1.53$\times$ full-symbol $\GF{256}$ SIMD throughput while saturating memory bandwidth at helpers ($23$--$89~\mathrm{GB/s}$); whereas \nolinkurl{vignesh07/rs-repair} (\nolinkurl{rsrepair.c}) leads at 1T on Zen~5 ($5.19$ vs.\ $3.72~\mathrm{GB/s}$ on $\mathrm{RS}(14,10)$), \ltr{} outperforms it by 26\%--27\% at 8T on Zen~5 via L2 tiling and by 1.9$\times$--8.8$\times$ on ARM64 via native NEON. Paired with our Bandwidth--I/O--Seek Trilemma theorems, our exact balanced Clay $[4]^4$ ordering ($64 \to 17$ max runs, cutting NVMe $\mathrm{QD}=1$ read time $2.0\times$ and single-link WAN HTTP fetch time $2.9\times$), multi-QD Linux \nolinkurl{io_uring}+\nolinkurl{O_DIRECT} NVMe measurements, and normalized single-link $104.6~\mathrm{ms}$-RTT WAN HTTP ranged-GET transfer microbenchmarks, these results establish zero-migration trace repair as a practical drop-in upgrade for wide-stripe RS, multi-AZ MR-LRC, and geo-distributed storage fleets.
+
+\section*{Reproducibility Artifact}
+The MIT-licensed artifact bundles \ltr{}, \nolinkurl{test_libtrace_repair.c}, \nolinkurl{bench_bakeoff_rsrepair.c}, \nolinkurl{bench_nvme_qd.c}, \nolinkurl{wan_range_server.c}, \nolinkurl{wan_range_client.c}, \nolinkurl{verify_balanced_clay.py}, \nolinkurl{balanced_clay_witnesses.md}, all multi-trial JSON receipts (\nolinkurl{zen5_gfni_receipt.json}, \nolinkurl{m4pro_neon_receipt.json}, \nolinkurl{zen5_bakeoff_receipt.json}, \nolinkurl{m4pro_bakeoff_receipt.json}, \nolinkurl{zen5_nvme_qd_receipt.json}, \nolinkurl{two_node_wan_http_receipt.json}, and scalar receipts), and figure scripts, compiling cleanly with \texttt{-Wall -Wextra -Werror -std=c11 -O3}.
+
+\begin{thebibliography}{24}
+\footnotesize
+\setlength{\itemsep}{0.4pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{Balaji2017}
+S.~B. Balaji, M.~Vajha, and P.~V. Kumar.
+\newblock Lower bounds on the sub-packetization level of MSR codes and characterizing optimal-access MSR codes achieving the bound.
+\newblock \emph{IEEE Trans.\ Inf.\ Theory}, 68(10):6452--6471, 2022 (\texttt{arXiv:1710.05876}).
+
+\bibitem{BBDST2022}
+A.~Berman, S.~Buzaglo, A.~Dor, Y.~Shany, and I.~Tamo.
+\newblock Repairing Reed--Solomon codes evaluated on subspaces.
+\newblock \emph{IEEE Trans.\ Inf.\ Theory}, 68(10):6505--6515, Oct.\ 2022.
+
+\bibitem{Cheng2026}
+K.~Cheng, G.~Li, X.~Li, S.~Hu, and P.~P.~C. Lee.
+\newblock LESS is more for I/O-efficient repairs in erasure-coded storage.
+\newblock In \emph{Proc.\ USENIX FAST}, 2026.
+
+\bibitem{DDC2018}
+H.~Dau, I.~Duursma, and H.~Chu.
+\newblock On the I/O costs of some repair schemes for full-length Reed--Solomon codes.
+\newblock In \emph{Proc.\ IEEE ISIT}, pages 1700--1704, 2018.
+
+\bibitem{DM2017}
+H.~Dau and O.~Milenkovic.
+\newblock Optimal repair schemes for some families of full-length Reed--Solomon codes.
+\newblock In \emph{Proc.\ IEEE ISIT}, pages 346--350, 2017.
+
+\bibitem{Dimakis2010}
+A.~G. Dimakis, P.~B. Godfrey, Y.~Wu, M.~J. Wainwright, and K.~Ramchandran.
+\newblock Network coding for distributed storage systems.
+\newblock \emph{IEEE Trans.\ Inf.\ Theory}, 56(9):4539--4551, 2010.
+
+\bibitem{Dinh2022}
+T.~X. Dinh, L.~Y.~N. Nguyen, L.~J. Mohan, S.~Boztas, T.~T. Luong, and S.~H. Dau.
+\newblock Practical considerations in repairing Reed--Solomon codes.
+\newblock In \emph{Proc.\ IEEE ISIT}, pages 2607--2612, 2022 (\texttt{arXiv:2205.11015}).
+
+\bibitem{Flahive2008}
+M.~Flahive.
+\newblock Balancing cyclic $R$-ary Gray codes.
+\newblock \emph{Electron.\ J.\ Combin.}, 15(1):R128, 2008.
+
+\bibitem{Gopalan2014}
+P.~Gopalan, C.~Huang, B.~Jenkins, and S.~Yekhanin.
+\newblock Explicit maximally recoverable codes with locality.
+\newblock \emph{IEEE Trans.\ Inf.\ Theory}, 60(9):5245--5256, 2014.
+
+\bibitem{GW2017}
+V.~Guruswami and M.~Wootters.
+\newblock Repairing Reed--Solomon codes.
+\newblock \emph{IEEE Trans.\ Inf.\ Theory}, 63(9):5684--5698, 2017.
+
+\bibitem{Hou2019}
+H.~Hou, P.~P.~C. Lee, K.~W. Shum, and Y.~Hu.
+\newblock Rack-aware regenerating codes for data centers.
+\newblock \emph{IEEE Trans.\ Inf.\ Theory}, 65(8):4730--4745, 2019.
+
+\bibitem{Hu2017}
+Y.~Hu, X.~Li, M.~Zhang, P.~P.~C. Lee, X.~Zhang, P.~Zhou, and D.~Feng.
+\newblock Optimal repair layering for erasure-coded data centers: From theory to practice.
+\newblock \emph{ACM Trans.\ Storage}, 13(4), 2017.
+
+\bibitem{Huang2012}
+C.~Huang, H.~Simitci, Y.~Xu, A.~Ogus, B.~Calder, P.~Gopalan, J.~Li, and S.~Yekhanin.
+\newblock Erasure coding in Windows Azure Storage.
+\newblock In \emph{Proc.\ USENIX ATC}, pages 15--26, 2012.
+
+\bibitem{Kadekodi2023}
+S.~Kadekodi, S.~Silas, D.~Clausen, and A.~Merchant.
+\newblock Practical design considerations for wide locally recoverable codes (LRCs).
+\newblock In \emph{Proc.\ USENIX FAST}, 2023.
+
+\bibitem{Kurz2026}
+J.~Kurz.
+\newblock Exact bit-level trace-repair bandwidth on a Baer subline, with applications to multi-site Maximally Recoverable grid codes.
+\newblock Preprint (Version 3), Filecoin Foundation, Zenodo DOI: \href{https://doi.org/10.5281/zenodo.25509271}{\texttt{10.5281/zenodo.25509271}}, Dec.\ 2026.
+
+\bibitem{GClay2024}
+B.~Ma, Y.~Hu, D.~Feng, R.~Wu, and K.~Zhang.
+\newblock Repair I/O optimization for Clay codes via Gray-code based sub-chunk reorganization in Ceph.
+\newblock In \emph{Proc.\ 38th MSST}, 2024.
+
+\bibitem{Muralidhar2014}
+S.~Muralidhar et~al.
+\newblock f4: Facebook's warm BLOB storage system.
+\newblock In \emph{Proc.\ USENIX OSDI}, pages 383--398, 2014.
+
+\bibitem{Mutze2023}
+T.~M{\"u}tze.
+\newblock Combinatorial Gray codes: An updated survey.
+\newblock \emph{Electron.\ J.\ Combin.}, Dynamic Survey DS26, 2023.
+
+\bibitem{Rashmi2014}
+K.~V. Rashmi, N.~B. Shah, D.~Gu, H.~Kuang, D.~Borthakur, and K.~Ramchandran.
+\newblock A ``Hitchhiker's'' guide to fast and efficient data reconstruction in erasure-coded data centers.
+\newblock In \emph{Proc.\ ACM SIGCOMM}, pages 331--342, 2014.
+
+\bibitem{Vajha2018}
+M.~Vajha, V.~Ramkumar, B.~Puranik, G.~Kini, E.~Lobo, B.~Sasidharan, P.~V. Kumar, A.~Barg, M.~Ye, S.~Narayanamurthy, S.~Hussain, and S.~Nandi.
+\newblock Clay codes: Moulding MDS codes to yield an MSR code.
+\newblock In \emph{Proc.\ 16th USENIX Conf.\ File and Storage Technologies (FAST~'18)}, pages 139--154, 2018.
+
+\bibitem{Vignesh2026}
+\texttt{vignesh07/rs-repair}.
+\newblock Lower repair bandwidth for deployed Reed--Solomon codes (including AVX-512+GFNI C library \texttt{lib/rsrepair.c}).
+\newblock GitHub repository, Nov.\ 2026 (unrefereed), \url{https://github.com/vignesh07/rs-repair}.
+
+\bibitem{YeBarg2017}
+M.~Ye and A.~Barg.
+\newblock Explicit constructions of high-rate MDS array codes with optimal repair bandwidth.
+\newblock \emph{IEEE Trans.\ Inf.\ Theory}, 63(4):2001--2014, 2017.
+
+\bibitem{YuanGe2026}
+Z.~Yuan and G.~Ge.
+\newblock Skip cost in MDS array codes: Lower bounds and high-rate zero-skip-cost repair.
+\newblock \texttt{arXiv:2612.12421}, Dec.\ 2026.
+
+\bibitem{Chee2024}
+W.~Zhang, Y.~M. Chee, S.~H. Dau, T.~Etzion, H.~M. Kiah, and Y.~Luo.
+\newblock Repairing with zero skip cost.
+\newblock In \emph{Proc.\ IEEE ISIT}, 2024 (\texttt{arXiv:2405.03614}).
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,711 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  citecolor=blue!50!black,
+  urlcolor=blue!50!black,
+  pdftitle={Strongly History-Independent Approximate Nearest Neighbor Search},
+  pdfauthor={James Kurz}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\ID}{\operatorname{ID}}
+\newcommand{\Rep}{\operatorname{Rep}}
+\newcommand{\GreedyMIS}{\operatorname{GreedyMIS}}
+\newcommand{\topL}{\operatorname{top}}
+\newcommand{\topne}{\operatorname{top\_ne}}
+\newcommand{\prevne}{\operatorname{prev\_ne\_le}}
+\newcommand{\mask}{\operatorname{mask}}
+\newcommand{\Adv}{\operatorname{Adv}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prb}{\Pr}
+\newcommand{\symdiff}{\triangle}
+\newcommand{\ctz}{\operatorname{ctz}}
+\newcommand{\clz}{\operatorname{clz}}
+
+\title{\textbf{Strongly History-Independent\\
+Approximate Nearest Neighbor Search:\\[2pt]
+\large Navigating Nets, Opaque-Handle Separations, and Cryptographically Auditable Erasure}}
+
+\author{James Kurz\\
+Filecoin Foundation\\
+\texttt{james@fil.org}}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Dynamic approximate nearest neighbor (ANN) indexes retain structural traces of deleted vectors, enabling forensic reconstruction and violating verifiable erasure. We present a theoretical and empirical study of strongly history-independent (SHI) dynamic ANN search. First, we construct \emph{keyed layered-rank nested nets} in doubling dimension $D$ with aspect ratio $\Delta$, achieving perfect physical SHI, $O(32^D n)$ space ($2m < C < 8m$ table slots for $m \ge 1$ records), $(1+\varepsilon)$-ANN queries in $2^{O(D)}(1+\log\Delta)+\varepsilon^{-O(D)}$ worst-case logical operations (expected physical time over dictionary randomness), and $2^{O(D)}(1+\log\Delta)$ expected updates via a zero-sort, old-view-retaining three-phase schedule. Second, we show random-rank nets suffer $\Omega(n)$ adaptive recourse under memory exposure, and eliminate this via an elementary deterministic LOCAL MIS hierarchy running in $2^{O(D^2)}(\log^* U)^{O(D)}(1+\log\Delta)$ worst-case simulation time. Third, we prove tight model separations: in an opaque-handle atom model, SHI requires $\Omega(n)$ amortized cell writes on $\mathbb{R}$ ($\Delta=n-1$), while Weak HI matches $2^{O(D)}(1+\log\Delta)$ expected time; we also prove pure metric-oracle impossibility and a degree-free readable-coordinate tradeoff $n \le (Q+T^2)(2QT+1)$. Finally, for high-dimensional embeddings ($128$d--$768$d), we build \emph{CanonVamana} with outward-rounded 8-bit exact pruning and a set-determined SHI Merkle Treap CID, verifying bit-exact 256-bit root invariance, physical slot zero-wiping, sub-millisecond audit updates, and $\approx 2$\,KB standalone deletion proofs up to $1{,}000{,}000$ vectors.
+\end{abstract}
+
+\section{Introduction and Summary of Results}
+\label{sec:intro}
+
+Approximate nearest neighbor (ANN) search over dense vector embeddings underpins retrieval-augmented generation, semantic search, and multimodal databases. Deployed dynamic graph indexes such as HNSW~\cite{malkov2020hnsw} and DiskANN (Vamana)~\cite{subramanya2019diskann} rely on order-dependent heuristic edge pruning and lazy deletion tombstones. Recent security analyses demonstrate that deleted items leave persistent graph-topological residue even after logical removal, enabling membership inference and geometric reconstruction of erased records~\cite{ghostvectors2026}. In regulated settings requiring verifiable right-to-erasure or decentralized storage networks requiring reproducible content identifiers (CIDs), an index should satisfy \emph{strong history independence} (SHI)~\cite{naor2001anti,hartline2005characterizing}: the joint distribution of physical memory snapshots across arbitrary inspection points depends solely on the sequence of logical point sets, revealing nothing about past insertions, deletions, or update order.
+
+Achieving SHI for dynamic ANN raises three fundamental questions spanning algorithms, lower bounds, and systems engineering:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{Metric-space algorithms:} Can a dynamic $(1+\varepsilon)$-ANN structure in doubling dimension $D$ achieve perfect physical SHI without asymptotically sacrificing the $2^{O(D)}(1+\log\Delta)$ space, query, and update bounds of non-history-independent navigating nets~\cite{krauthgamer2004navigating,cole2006searching}? What happens against an adaptive adversary who observes memory?
+\item \emph{When is SHI strictly harder than Weak HI?} In word-RAM models with hashable point identities, randomized canonical hashing removes history dependence cleanly~\cite{blelloch2007strongly,blelloch2008strongly}. What exact computational resource separates SHI from Weak HI (single-snapshot privacy) in metric search?
+\item \emph{High-dimensional practice and deletion audits:} Because navigating-net constants scale exponentially in $D$, how can a practical high-dimensional graph index ($128$d--$768$d) achieve bit-exact canonical state, physical erasure, competitive equal-recall latency, and succinct cryptographic proofs of non-membership at million-vector scale?
+\end{enumerate}
+
+\subsection{Overview of Contributions}
+
+We answer all three questions with matching upper bounds, lower bounds, executable reference verification, and native-C empirical systems.
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+\item \textbf{Keyed Layered-Rank Nested Nets (Sections~\ref{sec:prelim}--\ref{sec:nested}).}
+We first establish that beam descent in flat navigating nets needs no nesting and pinpoint the exact threshold constants $(\gamma,c)=(3/2,1)$ and $(1,2)$ (Theorems~\ref{thm:flat2a}--\ref{thm:flat2b} and Proposition~\ref{prop:tightness}), together with active-level compression to $7\cdot 16^D n$ entries (Lemmas~\ref{lem:inactive}--\ref{lem:activecount}). Although a single-point update changes at most $1$ expected vertex of $\GreedyMIS$ in any graph (Theorem~\ref{thm:fkg}, proved self-contained via the FKG inequality on the interleaving lattice), we show that flat neighbourhood scanning still incurs $\Omega(n)$ expected time per update. We overcome this with \emph{keyed layered-rank nested nets} (Theorem~\ref{thm:main}): independent keyed ranks $\pi_i$ per scale $i \in \mathbb{Z}$ define $Y_i := \GreedyMIS(G_i[Y_{i-1}], \pi_i)$ with bounded degree $< 8^D$. Stored inside a Blelloch--Golovin canonical hash table with three independent randomness streams $(K_{\text{rank}}, K_{\text{thresh}}, K_{\text{hash}})$ and capacity $2m < C < 8m$, the structure achieves perfect physical SHI, $\le 6\cdot 32^D n$ logical list entries, $(1+\varepsilon)$-ANN queries in $2^{O(D)}(1+\log\Delta)+\varepsilon^{-O(D)}$ worst-case logical operations (expected physical time over $K_{\text{hash}}$), and $2^{O(D)}(1+\log\Delta)$ expected update time via a zero-sort, old-view-retaining three-phase schedule with exact singleton stopping and $+\infty$ root-sentinel finalization. An executable Python reference implementation independently verifies every algorithmic invariant against from-scratch reconstruction across $1{,}932$ randomized updates (including $731$ root changes) and $4{,}057$ queries.
+
+\item \textbf{Adaptive-Safe Deterministic LOCAL Nets (Section~\ref{sec:adaptive}).}
+We prove that random-rank nets fail catastrophically if an adaptive adversary observes memory: under independent ranks on fresh identities with rank reuse, the adversary builds a monotone-rank path on $\mathbb{R}$ ($\Delta=O(n)$) in $O(n^2)$ expected updates, after which toggling a single endpoint flips $n+1$ net memberships per update (Proposition~\ref{prop:adaptivecollapse}). Replacing $\GreedyMIS$ with an explicit elementary deterministic LOCAL MIS algorithm (parallel Cole--Vishkin $6$-coloring on $g-1$ oriented forests followed by sequential forest merging, $T = O(64^D + \log^* U)$ rounds at $O(g)$ word operations per vertex per round) simulated via an old-view-bridged $2T$-hop cone eliminates rank randomness completely and runs in $2^{O(D^2)}(\log^* U)^{O(D)}(1+\log\Delta)$ worst-case word-RAM simulation work per update (Theorem~\ref{thm:local}).
+
+\item \textbf{Model Separations: Opaque Handles, Pure Metric Oracles, and Point-Anchored Graphs (Section~\ref{sec:separations}).}
+To pinpoint the exact resource enabling sublinear SHI, we prove three complementary lower-bound results:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Opaque-handle SHI vs.\ WHI separation (Theorems~\ref{thm:opaque-lb} and~\ref{thm:opaque-ub}):} When points are indivisible opaque handles supporting only copying, total-order comparison $<$, and distance $d(\cdot,\cdot)$, any SHI $c$-ANN structure requires $\Omega(n)$ amortized cell writes per update even on $\mathbb{R}$ with $\Delta=n-1$. In the exact same model, a slot-keyed layered-rank net achieves unconditional perfect Weak HI, $2^{O(D)}(1+\log\Delta)$ expected update time under ideal ranks, and explicit finite-seed PRF update time using conservative aggregate work $W_{\max}=C_D N_{\max}^2 \log_2(2N_{\max})(1+\log\Delta_{\max})$, seed length $\kappa \ge 5\log_2(2N_{\max}) + 2\log_2(1+\log\Delta_{\max}) + \omega(1)$, and $\varepsilon=1/2$ distance-zero deletion lookup.
+\item \emph{Pure metric-oracle impossibility (Theorem~\ref{thm:pure-oracle}):} Without a total order on handles, SHI forces isometry equivariance for every fixed seed, ruling out ordered-field/RAM SHI even at $n=2$, ruling out unordered cells of size $<n$ on prime cycles $C_n$, and forcing $\ge n$ directed edge additions on the binary ultrametric ($D=1$, $\Delta=n/2$), whereas WHI escapes unconditionally.
+\item \emph{Point-anchored readable-coordinate tradeoff (Theorem~\ref{thm:point-anchored}):} Extending Andersson--Ottmann~\cite{andersson1995new} to arbitrary coordinate dependence and unrestricted non-root out-degree, any deterministic canonical directed graph on $S \times \Lambda$ ($S \subset \mathbb{R}$, finite tag set $\Lambda$) with root out-degree $\le Q$, hop distance $\le Q$, and amortized edge flips $\le T$ satisfies $n \le (Q+T^2)(2QT+1)$, forcing $Q \ge (n/6)^{2/5}$ or $T \ge (n/(6Q))^{1/3}$ on infinitely many point sets.
+\end{itemize}
+
+\item \textbf{High-Dimensional CanonVamana + Certified Int8 Pruning + SHI Merkle Treap CID (Sections~\ref{sec:canonvamana}--\ref{sec:eval}).}
+Keeping a strict architectural boundary between our low-doubling-dimension theoretical navigating nets and practical high-dimensional indexes, we engineer \emph{CanonVamana} in native C (ARM64 NEON and x86-64 AVX-512 VNNI): canonical exact top-$L$ neighbor sets, canonical RobustPrune, zero-slack deletion with explicit physical zero-wiping (\texttt{memset 0}), and a per-vector SHI orthogonalized 8-bit exact pruning certificate (\texttt{Int8-Cert}) using outward-rounded IEEE-754 bounds (\texttt{0} false prunes across $14.1\text{M}$ FP64-audited pairs; $>99.5\%$ exact FP32 pruning). We pair CanonVamana with a set-determined \emph{SHI Merkle Treap CID} over canonical little-endian vertex adjacency records, supporting $O(\log N)$ standalone serialized-bytes inclusion and non-membership deletion-audit proofs verified with zero access to live index memory. We evaluate both matched-operation neural embedding workloads (WikiText-20.5K 384d, Cohere-100K 768d on Apple M4 Pro) and a $20\text{K}\to 1\text{M}$ scale-out benchmark on real SIFT-1M (AMD EPYC 4245P Zen 5), verifying bit-exact 256-bit Merkle root invariance across random insert/delete orders all the way to $1{,}000{,}000$ vectors.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Comparison with prior history-independent data structures and dynamic ANN indexes. Logical query and update bounds for navigating nets suppress $O(1)$ expected dictionary overhead over independent $K_{\text{hash}}$.}
+\label{tab:priorwork}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}l l l l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Work} & \textbf{Setting} & \textbf{HI Level} & \textbf{Query} & \textbf{Update} & \textbf{Key Distinction} \\
+\midrule
+Andersson--Ottmann~\cite{andersson1995new} & 1D dict. & Det.\ SHI & $O(Q)$ hops & $\Omega(n^{1/3})$ flips & Bounded out-degree; comparisons \\
+Hartline et al.~\cite{hartline2005characterizing} & General & SHI char. & Model-dep. & Model-dep. & Proves SHI $\iff$ canonical state \\
+Cole--Gottlieb~\cite{cole2006searching} & Dim.\ $D$ & None & $2^{O(D)}\log n{+}\varepsilon^{-O(D)}$ & $2^{O(D)}\log n$ & Dynamic nets; not HI \\
+Blelloch--Golovin~\cite{blelloch2007strongly} & Hash tbl. & Rand.\ SHI & $O(1)$ exp. & $O(1)$ exp. & Canonical open-addressed table \\
+Blelloch et al.~\cite{blelloch2008strongly} & Geometry & Rand.\ SHI & $O(\log n)$ & $O(\log n)$ & Order/geom.\ HI; no metric ANN \\
+Censor-Hillel et al.~\cite{censorhillel2016optimal} & Dyn.\ MIS & Oblivious & N/A & $\le 1$ exp.\ flip & $\GreedyMIS$ recourse; not ANN \\
+DiskANN/Vamana~\cite{subramanya2019diskann} & High-$d$ & None & Beam & Lazy/heur. & High recall; order-dependent \\
+Ghost Vectors~\cite{ghostvectors2026} & HNSW & Attack & N/A & N/A & Soft-deleted bytes reconstructible \\
+PiPNN / II~\cite{pipnn2026,pipnn2_2026} & High-$d$ & Batch only & Beam & Static/batch & Order-indep.\ HashPrune; no dyn.\ SHI \\
+Dolt / 2.0~\cite{tobey2025dolthub} & High-$d$ & Prolly/Merkle & Hier.\ IVF & Dyn.\ chunked & Structural sharing; no graph SHI/erasure proofs \\
+\midrule
+\textbf{This work (\S\ref{sec:nested})} & Dim.\ $D$ & \textbf{Perf.\ SHI} & $2^{O(D)}(1{+}\log\Delta){+}\varepsilon^{-O(D)}$ & $2^{O(D)}(1{+}\log\Delta)$ exp. & Layered-rank nested nets; linear space \\
+\textbf{This work (\S\ref{sec:adaptive})} & Dim.\ $D$ & \textbf{Det.\ SHI} & $2^{O(D)}(1{+}\log\Delta){+}\varepsilon^{-O(D)}$ & $2^{O(D^2)}(\log^*U)^{O(D)}\log\Delta$ & Adaptive-safe elementary LOCAL MIS \\
+\textbf{This work (\S\ref{sec:separations})} & Oracle/$\mathbb{R}$ & \textbf{SHI/WHI} & $c$-ANN / $Q$-hop & $\Omega(n)$ vs.\ $2^{O(D)}\log\Delta$ & Tight separations + degree-free $n^{1/3}$ \\
+\textbf{This work (\S\ref{sec:canonvamana}--\ref{sec:eval})} & $128$--$768$d & \textbf{Canon.\ log./CID} & Equal-recall & Exact zero-slack & CanonVamana + Int8-Cert + CID (1M; logical/CID + wipe) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Related work on batch graphs, version-controlled indexes, and unlearning.}
+Three recent lines of work are closely related yet orthogonal to our contributions. In scalable proximity-graph construction, PiPNN~\cite{pipnn2026} and its November~2026 follow-up PiPNN~II / GPiPNN~\cite{pipnn2_2026} (delivering up to $8\times$ CPU and $43.7\times$--$50\times$ GPU construction speedups) achieve order-independent batch graph building via HashPrune, but remain static batch constructions without dynamic strong history independence or cryptographic erasure proofs. In version-controlled databases, DoltHub's Proximity Map~\cite{tobey2025dolthub} (shipped as beta Prolly-Tree vector indexes in Dolt~2.0 in May~2026) builds a history-independent Merkle (Prolly-Tree) hierarchical IVF index supporting dynamic chunked updates and structural sharing for Git-style branching and diffing; our work is complementary, establishing doubling-dimension graph SHI with worst-case query guarantees, metric-oracle lower bounds, exact zero-slack canonical proximity-graph deletion, and standalone byte-only non-membership erasure-audit proofs. Separately, recent machine-unlearning theory~\cite{cherapanamjeri2025unlearning} characterizes the space complexity of realizability testing under deletions, separating central memory from ticketed memory via eluder dimension and star number; whereas that literature studies statistical realizability and hypothesis unlearning, our results establish physical strong history independence, metric-oracle separations, and auditable deletion for dynamic metric retrieval indexes.
+
+\section{Preliminaries and Canonical Physical Representation}
+\label{sec:prelim}
+
+Let $(X, d)$ be a metric space of doubling dimension $D \ge 1$ with doubling constant $\lambda = 2^D$: every ball of radius $R$ can be covered by at most $\lambda$ balls of radius $R/2$. Let $P \subseteq X$ denote the current finite point set of size $n = |P|$. For a query $q \in X$, let $p^* \in \arg\min_{p \in P} d(q, p)$ and $\delta = d(q, p^*)$. For $|P| \ge 2$, define
+\[
+d_{\min}(P) := \min_{u \neq v \in P} d(u, v), \qquad
+d_{\max}(P) := \max_{u, v \in P} d(u, v), \qquad
+\Delta(P) := \frac{d_{\max}(P)}{d_{\min}(P)} \ge 1,
+\]
+writing $\log \Delta := \log_2 \Delta(P)$ and $1 + \log \Delta$ everywhere so bounds remain valid at $\Delta = 1$ (handling $|P| \in \{0, 1\}$ explicitly). Distance evaluation takes $O(1)$ time. We work in the word-RAM model with word size $w = \Omega\bigl(\log n + \log \Delta + \log(1 + \max_{u \neq v \in P} |\log_2 d(u, v)|)\bigr)$, so point IDs, counts, and every active scale exponent $i = \lfloor \log_2 d(u, v) \rfloor \in \mathbb{Z}$ fit in $O(1)$ words.
+
+\paragraph{Packing fact.}
+An $r$-separated subset of a ball of radius $R$ has at most $\lambda^k = 2^{kD}$ points for any integer $k \ge 0$ with $R / 2^k < r / 2$; in particular, it has size at most $(4R / r)^D$.
+
+\paragraph{Strict proximity graphs.}
+For each scale $i \in \mathbb{Z}$ and subset $V \subseteq P$, define the undirected proximity graph $G_i[V]$ by placing an edge $\{u, v\}$ if and only if $0 < d(u, v) < 2^i$. Under this strict inequality: (i) every independent set of $G_i[V]$ is $2^i$-separated ($d(u, v) \ge 2^i$ for distinct members), (ii) every maximal independent set (MIS) covers $V$ strictly within radius $2^i$ ($\forall v \in V$, $\exists y \in Y_i$ with $d(v, y) < 2^i$), and (iii) $G_i[P]$ is empty iff $2^i \le d_{\min}(P)$.
+
+\begin{theorem}[Canonical Representation Implies Perfect SHI]
+\label{thm:canon-shi}
+Suppose a data structure draws initialization randomness $K$ once at creation (independent of all operations) and after every operation produces a physical memory image that is a deterministic function $\Rep(P, K)$ of the current logical set $P$ and $K$. Then the structure is perfectly strongly history independent (SHI), even if $K$ is exposed in the memory snapshots.
+\end{theorem}
+
+\begin{proof}
+Fix any two operation sequences $\mathcal{S}, \mathcal{S}'$ and any sequence of snapshot times at which both yield identical logical sets $(P_1, \dots, P_t)$. For every fixed realization of $K$, the snapshot tuple under both sequences is deterministically $(\Rep(P_1, K), \dots, \Rep(P_t, K))$. Integrating over $K$ gives identical joint snapshot distributions.
+\end{proof}
+
+Cryptographic PRF security is not needed for SHI itself; it is needed only when replacing ideal random ranks by a finite-seed PRF to preserve expected running-time bounds against computationally bounded oblivious adversaries. To ensure the physical memory image equals $\Rep(P, K)$ with $O(1)$ expected dictionary overhead, we enforce five implementation invariants:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Three independent randomness streams.} Partition $K = (K_{\text{rank}}, K_{\text{thresh}}, K_{\text{hash}})$ into mutually independent streams: $K_{\text{rank}}$ defines levelwise ranks $\pi_i(x) = (F_{K_{\text{rank}}}(i, x), \ID(x))$ (breaking ties canonically by $\ID$); $K_{\text{thresh}} = \{\theta_k\}_{k \ge 0}$ with i.i.d.\ $\theta_k \sim \mathrm{Unif}[0,1)$ defines resize thresholds $t_{-1}:=0$ and $t_k := \lfloor 2^k(1+\theta_k)\rfloor \in \{2^k, \dots, 2^{k+1}-1\}$; and $K_{\text{hash}} = \{h_C\}_{C=2^j, j\ge 1}$ supplies one canonical hash-table seed per power-of-two capacity $C$, reusing the exact same seed $h_C$ whenever capacity $C$ recurs. Independence of $K_{\text{thresh}}, K_{\text{hash}}$ from $K_{\text{rank}}$ ensures that threshold crossings and hash probes remain unbiased even though the logical record count $m = m(P, K_{\text{rank}})$ depends on $K_{\text{rank}}$.
+\item \textbf{Absolute scale indexing.} Index levels by absolute integers $i \in \mathbb{Z}$ ($Y_i = P$ when $2^i \le d_{\min}(P)$; $Y_i = \{r^*\}$ for a unique canonical root $r^*$ when $2^i > d_{\max}(P)$). Avoiding historical scale extrema prevents history leakage and eliminates reindexing when $\Delta(P)$ shifts.
+\item \textbf{Canonical dictionary and logical record count $m$.} Store all logical payload records (point metadata, active-level bitmask words, and list entries keyed by $(y, i, k)$ in canonical $\ID$ order) inside a single uniquely represented open-addressed hash table~\cite{blelloch2007strongly}, where $m$ counts strictly the logical payload records determined by $(P, K_{\text{rank}})$.
+\item \textbf{Canonical empty table and randomized resizing ($2m < C < 8m$).} For $m = 0$, store a fixed canonical empty table of capacity $C_{\text{empty}} = 2$ with zeroed slots and header $(m=0, C=2, r^*=\bot)$. For $m \ge 1$, let $k \ge 0$ be the unique integer with $t_{k-1} < m \le t_k$, and set $C(m, K_{\text{thresh}}) := 2^{k+2}$. Then $m/C \le (2^{k+1}-1)/2^{k+2} < 1/2$ (so $C > 2m$), and physical capacity satisfies strictly $2m < C < 8m$: for $k=0$ ($m \ge 1, C=4$), $C \le 4m < 8m$; for $k \ge 1$ ($m \ge t_{k-1}+1 > 2^{k-1}$), $C = 2^{k+2} = 8 \cdot 2^{k-1} < 8m$. Any single-record change $m \to m \pm 1$ crosses $t_k$ with probability at most $2^{-k}$ (at most $1$ for $k=0$), while rebuilding with seed $h_C$ costs $O(2^k)$ expected time, adding $O(1)$ expected amortized time per record update.
+\item \textbf{Physical memory hygiene.} Place header and table at fixed canonical offsets in a contiguous memory region, and deterministically zero-clear all vacated slots, pre-resize buffers, struct padding bytes, and temporary scratch space before every operation returns.
+\end{enumerate}
+
+\section{Flat Navigating Nets: Beam Descent, Tight Constants, Compression, and Update Obstruction}
+\label{sec:flat}
+
+In the \emph{flat} construction, a single global rank $\pi(x) = (F_{K_{\text{rank}}}(x), \ID(x))$ defines $Y_i := \GreedyMIS(G_i[P], \pi)$ independently at every scale $i \in \mathbb{Z}$. For radius parameter $\gamma \ge 1$, define the level-$i$ navigation list (mapping level $i$ down to level $i-1$) by $L(y, i) := \{z \in Y_{i-1} : d(y, z) < \gamma \cdot 2^i\}$.
+
+\subsection{Beam Descent Without Nesting and Tight Threshold Constants}
+
+For $|P|=0$ return $\bot$; for $|P|=1$ return the sole point. Otherwise maintain a beam $Q_i \subseteq Y_i$ descending from the top singleton level $Y_i = \{r^*\}$:
+\[
+C_{i-1} := \bigcup_{y \in Q_i} L(y, i), \qquad
+b_{i-1} := \min_{z \in C_{i-1}} d(q, z), \qquad
+Q_{i-1} := \bigl\{z \in C_{i-1} : d(q, z) \le b_{i-1} + c \cdot 2^{i-1}\bigr\}.
+\]
+Stop at the first level $i$ with $b_i \ge c \cdot 2^i(1 + 1/\varepsilon)$ or upon reaching a bottom level $2^i \le d_{\min}(P)$, returning $\arg\min_{z \in Q_i} d(q, z)$.
+
+\begin{theorem}[Flat Beam Descent, $\gamma = 3/2, c = 1$]
+\label{thm:flat2a}
+With $(\gamma, c) = (3/2, 1)$, for every level $i \in \mathbb{Z}$, $Q_i$ contains some $y \in Y_i$ with $d(p^*, y) < 2^i$.
+\end{theorem}
+
+\begin{proof}
+At any $i$ with $2^i > d_{\max}(P)$, $Q_i = Y_i = \{r^*\}$ and $d(p^*, r^*) \le d_{\max}(P) < 2^i$. Inductively, given $y \in Q_i$ with $d(p^*, y) < 2^i$, let $z \in Y_{i-1}$ cover $p^*$ ($d(p^*, z) < 2^{i-1}$). By the triangle inequality, $d(y, z) < 2^i + 2^{i-1} = \frac{3}{2} 2^i$, so $z \in L(y, i) \subseteq C_{i-1}$. Since $b_{i-1} \ge \delta$, $d(q, z) \le \delta + d(p^*, z) < b_{i-1} + 2^{i-1}$, so $z \in Q_{i-1}$. Nesting ($y \in Y_{i-1}$) is never used.
+\end{proof}
+
+\begin{theorem}[Flat Beam Descent, $\gamma = 1, c = 2$]
+\label{thm:flat2b}
+With $(\gamma, c) = (1, 2)$, fix any finite bottom level $b \in \mathbb{Z}$ with $2^b \le d_{\min}(P)$ (so $Y_b = P$). Define an ancestor chain upward from $a_b := p^*$ by picking $a_j \in Y_j$ covering $a_{j-1}$ with $d(a_j, a_{j-1}) < 2^j$ for each $j > b$. Then $a_i \in Q_i$ for every $i \ge b$.
+\end{theorem}
+
+\begin{proof}
+For $2^i > d_{\max}(P)$, $a_i = r^* \in Q_i$. For $i \to i-1 \ge b$, $d(a_i, a_{i-1}) < 2^i$ places $a_{i-1} \in L(a_i, i) \subseteq C_{i-1}$, and summing along the finite chain gives $d(p^*, a_{i-1}) \le \sum_{j=b+1}^{i-1} d(a_j, a_{j-1}) < \sum_{j=b+1}^{i-1} 2^j < 2^i = 2 \cdot 2^{i-1}$. Thus $d(q, a_{i-1}) < \delta + 2 \cdot 2^{i-1} \le b_{i-1} + 2 \cdot 2^{i-1}$, so $a_{i-1} \in Q_{i-1}$.
+\end{proof}
+
+\begin{proposition}[Tightness of $\gamma$, $c$, and Beam Search]
+\label{prop:tightness}
+All three parameters in Theorems~\ref{thm:flat2a}--\ref{thm:flat2b} are tight:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \emph{$\gamma < 1$ fails for every list-navigating algorithm:} Fix $\gamma < 1$ and pick $\max(\gamma, 1/2) < s < 1$. On $P = \{0, s\} \subset \mathbb{R}$ with $\pi(0) < \pi(s)$, $Y_{-1} = \{0, s\}$ and $Y_0 = \{0\}$, yet $d(0, s) = s > \gamma \cdot 2^0$ so $s \notin L(0, 0)$. For $i \ge 1$, $Y_{i-1}=\{0\}$, and for $i < 0$, $s > \gamma \cdot 2^i$. Thus $s$ is unreachable from the root via $L(\cdot, \cdot)$.
+\item \emph{$\gamma < 3/2$ fails at $c = 1$:} Fix $\gamma < 3/2$ and $0 < \eta < \min(0.05, (1.5-\gamma)/2)$. On $\mathbb{R}$ with $y=0$, $p^*=1-\eta$, $z=1.5-2\eta$, $w=2.4$, $\pi(y) < \pi(w) < \pi(z) < \pi(p^*)$, and $q = 0.6$, we obtain $Y_0 = \{y, w\}$ and $Y_{-1} = \{y, w, z\}$. At level $0$, $b_0 = 0.6$ and $d(q, w) = 1.8 > 0.6 + 1$, pruning $w$ to $Q_0 = \{y\}$. Since $d(y, z) = 1.5 - 2\eta > \gamma$, $z \notin L(y, 0)$, trapping the beam at $y$ with approximation ratio $0.6/(0.4-\eta) > 1.5$.
+\item \emph{Single-pointer search requires $\gamma = \Omega(1/\varepsilon)$:} For $\varepsilon \in (0, 1/8)$, let $h = 2^i$ be the unique dyadic scale with $2\varepsilon < h \le 4\varepsilon$ (so $h < 1/2$). On $\mathbb{R}$, set $q = 0$, $p = 1$, $z = 1 + \frac{3}{4}h$, $y = -1 - \frac{1}{2}h$ with $\pi(z) < \pi(p) < \pi(y)$. Then $Y_i = \{z, y\}$, the single pointer picks $y$ ($d(q, y) < d(q, z)$), and $p$ enters $Y_{i-1}$ at distance $\ge 2 + \frac{1}{2}h$ from $y$. Unless $\gamma h > 2 + \frac{1}{2}h$ ($\gamma = \Omega(1/\varepsilon)$), the search remains trapped at $y$ with $d(q, y) = 1 + \frac{1}{2}h > (1+\varepsilon)d(q, p)$.
+\end{enumerate}
+\end{proposition}
+
+\paragraph{Query complexity.}
+By Theorem~\ref{thm:flat2a} or~\ref{thm:flat2b}, $b_i < \delta + c \cdot 2^i$ at every visited level. If the stopping test triggers, $\delta > b_i - c \cdot 2^i \ge c \cdot 2^i / \varepsilon$, so $b_i < (1+\varepsilon)\delta$; reaching $2^i \le d_{\min}(P)$ forces $p^* \in Q_i$ directly. For $(\gamma, c) = (1, 2)$ and $\varepsilon \in (0, 1/2]$, packing bounds $|L(y, i)| \le 8^D$, coarse levels ($2^i \ge \delta$) satisfy $|Q_i| \le 16^D$ across $1 + \log \Delta + O(1)$ scales, and fine levels ($2^i < \delta$, where non-termination at $i+1$ implies $s := \delta / 2^i < 6/\varepsilon$) sum to at most $2(120/\varepsilon)^D$ beam elements. Total logical work is $2^{O(D)}(1 + \log \Delta) + \varepsilon^{-O(D)}$.
+
+\subsection{Space Compression and Flat vs.\ Nested Synchronized Traversal}
+
+Uncompressed flat or nested nets use $\Omega(n \log \Delta)$ space (consider $n-1$ points at spacing $2^L$ on $\mathbb{R}$ plus one point at distance $1$ from the first). Call $(y, i)$ with $y \in Y_i$ \emph{active} if $P \cap B(y, 3 \cdot 2^i)$ contains two points at distance $\ge 2^{i-1}$.
+
+\begin{lemma}
+\label{lem:inactive}
+If $(y, i)$ is inactive and $\gamma \le 3$, then $L(y, i) = \{y\}$ and $y \in Y_{i-1} \cap Y_{i+1}$.
+\end{lemma}
+
+\begin{proof}
+$K := P \cap B(y, 3 \cdot 2^i)$ has diameter $< 2^{i-1}$, while every $u \in P \setminus K$ lies at distance $> 2.5 \cdot 2^i > 2^{i+1}$ from $K$. Thus $K$ is an isolated clique in $G_{i-1}, G_i, G_{i+1}$ with unique MIS member $\arg\min_K \pi = y$, and no other point of $Y_{i-1}$ lies within $\gamma \cdot 2^i \le 3 \cdot 2^i$ of $y$.
+\end{proof}
+
+\begin{lemma}
+\label{lem:activecount}
+For every rank order $\pi$, the number of active pairs $(y, i)$ is at most $7 \cdot 16^D n$.
+\end{lemma}
+
+\begin{proof}
+Fix an auxiliary nested net hierarchy $\{N_j\}_{j \in \mathbb{Z}}$ of $P$. For active $(y, i)$, pick $a, b \in P \cap B(y, 3 \cdot 2^i)$ with $d(a, b) \ge 2^{i-1}$ and covers $a', b' \in N_{i-4}$ within $2^{i-4} = \frac{1}{16} 2^i$. Then $\frac{3}{8} 2^i < d(a', b') < 6.125 \cdot 2^i < 2^{i+3}$, so $a', b'$ cannot both belong to $N_{i+3}$; at least one endpoint $v$ satisfies $\operatorname{top}_N(v) \in [i-4, i+2]$. Charging $(y, i)$ to $v$, we have $d(y, v) < 4 \cdot 2^i$. For each of the $7$ levels $i \in [\operatorname{top}_N(v)-2, \operatorname{top}_N(v)+4]$, the $2^i$-separated set of charged $y$ in $B(v, 4 \cdot 2^i)$ has size $\le 16^D$.
+\end{proof}
+
+\paragraph{Flat vs.\ nested event indexing.}
+Store only nontrivial lists $L(y, k) \neq \{y\}$ and each point's event bitmask $I_{\text{flat}}(y) := \{k \in \mathbb{Z} : y \in Y_k \text{ and } L(y, k) \neq \{y\}\}$ anchored at $\topne_{\text{flat}}(y) := \max I_{\text{flat}}(y)$ (span $\le \lceil \log_2 \Delta \rceil + 4 = O(w)$), supporting $\prevne_{\text{flat}}(y, m) := \max\{k \in I_{\text{flat}}(y) : k \le m\}$ in $O(1)$ word operations via $\clz$. In flat traversal, event $k$ indexes $L(\cdot, k)$ (transition $k \to k-1$): from beam $Q_i$, we compute $k^* := \max_{y \in Q_i} \prevne_{\text{flat}}(y, i)$ (inclusive of $i$), check termination at $k^*$, prune to $Q_{k^*}$, and expand $L(\cdot, k^*)$ into level $k^* - 1$. By contrast, in the nested construction of Section~\ref{sec:nested}, stored event $k \in I_{\text{nest}}(y)$ indexes the nonempty radius-$8$ list $H_k(y) \neq \varnothing$, which generates $L(y, k+1)$ (transition $k+1 \to k$); hence nested traversal computes $k^* := \max_{y \in Q_i} \prevne_{\text{nest}}(y, i - 1)$ (strictly below $i$), checks termination at $k^* + 1$, prunes to $Q_{k^*+1}$, and expands $L(\cdot, k^*+1)$ into level $k^*$.
+
+\subsection{Single-Vertex MIS Recourse and the Flat Scanning Obstruction}
+
+\begin{theorem}[Censor-Hillel--Haramaty--Karnin~\cite{censorhillel2016optimal}, Self-Contained FKG Proof]
+\label{thm:fkg}
+For any finite graph $G = (V, E)$, any fixed vertex $v \in V$, and a uniformly random total order $\pi$ on $V$,
+\[
+\E_{\pi}\bigl[\,|\GreedyMIS(G, \pi) \symdiff \GreedyMIS(G - v, \pi|_{V \setminus \{v\}})|\,\bigr] \le 1.
+\]
+\end{theorem}
+
+\begin{proof}
+Let $|V| = n$, $\sigma = \pi|_{V \setminus \{v\}}$, and sample $v$'s rank uniformly among the $n$ slots relative to $\sigma$. Let $M_0(\sigma) := \GreedyMIS(G - v, \sigma)$ and $M_1(\sigma)$ be $\GreedyMIS(G, \sigma')$ when $v$ precedes all of $\sigma$. Set $A(\sigma) := M_0(\sigma) \symdiff (M_1(\sigma) \setminus \{v\})$, $k(\sigma) := |A(\sigma)|$, $B(\sigma) := (V \setminus \{v\}) \setminus A(\sigma)$, and when $k(\sigma) \ge 1$ let $p_1(\sigma) \in \{1, \dots, n-1\}$ be the position in $\sigma$ of the earliest vertex $a_1 \in A(\sigma)$.
+
+\emph{(a) Exact change size.} Let $S := \GreedyMIS(G, \pi) \symdiff M_0(\sigma)$. If $k(\sigma) = 0$, $v$ has no $M_0$-neighbour, so $S = \{v\}$ always. If $k(\sigma) \ge 1$, then $a_1$ must be an $M_0$-neighbour of $v$: placing $v$ after $a_1$ leaves $M_0$ unchanged ($S = \varnothing$), whereas placing $v$ before $a_1$ admits $v$ and reproduces $M_1(\sigma)$ identically (every $u \notin M_1$ preceding $v$ lies in $B(\sigma) \setminus M_0$ and retains an earlier $M_0 \cap B(\sigma) \subseteq M_1$ blocker), giving $|S| = k(\sigma) + 1$. Averaging over the $n$ slots yields $\E[|S| \mid \sigma] = 1$ when $k(\sigma)=0$ and $\frac{k(\sigma)+1}{n} p_1(\sigma)$ when $k(\sigma) \ge 1$.
+
+\emph{(b) Downward closure.} Fix nonempty $A_0 \subseteq V \setminus \{v\}$ of size $k \ge 1$, $B_0 := (V \setminus \{v\}) \setminus A_0$, and internal orders $\sigma_A, \sigma_B$. On the event $E_{A_0, \sigma_A, \sigma_B} := \{\sigma : \sigma|_{A_0}=\sigma_A,\, \sigma|_{B_0}=\sigma_B,\, A(\sigma)=A_0\}$, moving elements of $A_0$ earlier relative to $B_0$ cannot break any blocking relation in $M_0$ or $M_1$: the only potentially broken relation is an excluded $u \in A_0$ previously blocked by an earlier included $w \in B_0$; in $M_0$ (resp.\ $M_1$), $w \in M_0 \cap B_0 \subseteq M_1$ and $u \in A_0 \setminus M_0 \subseteq M_1$ (resp.\ symmetrically in $M_0$) would contradict independence of $M_1$ (resp.\ $M_0$).
+
+\emph{(c) FKG on the interleaving lattice.} Interleavings of $\sigma_A, \sigma_B$ correspond bijectively to sorted position vectors $a = (a_1 < \dots < a_k) \in \binom{[n-1]}{k}$, which form a finite distributive lattice $\mathcal{L}_{n-1,k}$ under coordinatewise $\min/\max$ with uniform (log-supermodular) measure. Since $\mathbf{1}[E_{A_0,\sigma_A,\sigma_B}]$ is decreasing and $p_1 = a_1$ is increasing, the FKG inequality gives $\E[p_1 \mid E_{A_0,\sigma_A,\sigma_B}] \le \E_{\mathcal{L}_{n-1,k}}[a_1] = \frac{n}{k+1}$. Multiplying by $(k+1)/n$ yields $\E[|S| \mid E_{A_0,\sigma_A,\sigma_B}] \le 1$ on every positive-probability fiber, hence $\E[|S|] \le 1$.
+\end{proof}
+
+\paragraph{Flat scanning obstruction.}
+Theorem~\ref{thm:fkg} bounds \emph{changes}, not work. At scale $2^i = 1$ on $\mathbb{R}$, place $x = 0$, a cluster $K$ of $m$ points in $[0.9, 0.91]$, and a cluster $W$ of $100m$ points in $[1.8, 1.81]$ ($n = 101m+1$). With probability $100/101$, the earliest point of $K \cup W$ lies in $W$ and eliminates all of $K$, leaving $x \in Y_i$. Deleting $x$ changes only $x$, yet scanning $B(x, 1)$ inspects all $m = \Omega(n)$ points of $K$. Repeatedly toggling $x$ costs $\Omega(n)$ expected time per update against an oblivious adversary.
+
+\section{Main Construction: Keyed Layered-Rank Nested Nets}
+\label{sec:nested}
+
+To eliminate dense clusters structurally, we nest the nets and assign independent keyed ranks $\pi_i(x) = (F_{K_{\text{rank}}}(i, x), \ID(x))$ at each scale $i \in \mathbb{Z}$: set $Y_i := P$ whenever $2^i \le d_{\min}(P)$ and recursively define
+\[
+Y_i := \GreedyMIS\bigl(G_i[Y_{i-1}],\; \pi_i\bigr).
+\]
+For every key $K$, four invariants hold: (1) $Y_i \subseteq Y_{i-1}$ and $Y_i$ is $2^i$-separated; (2) every $z \in Y_{i-1}$ has a parent in $Y_i$ at distance $< 2^i$; (3) every $x \in P$ has an ancestor in $Y_i$ at distance $< 2^{i+1}$; and (4) every vertex of $G_i[Y_{i-1}]$ has degree strictly less than $g := 8^D$ (by packing on the $2^{i-1}$-separated ball $B(v, 2^i)$).
+
+\paragraph{Stored canonical state.}
+For $y \in Y_i$, define the open and closed radius-$8$ lists $H_i(y) := \{w \in Y_i \setminus \{y\} : d(y, w) < 8 \cdot 2^i\}$ and $\overline{H}_i(y) := \{y\} \cup H_i(y)$. Store in the canonical hash table of Section~\ref{sec:prelim}: (i) only nonempty lists $H_i(y)$ sorted by $\ID$; (ii) for each $y \in P$, $\topL(y) := \max\{i \in \mathbb{Z} : y \in Y_i\} \in \mathbb{Z} \cup \{+\infty\}$ (sentinel $+\infty$ iff $y = r^*$), $\topne(y) := \max I_{\text{nest}}(y) \in \mathbb{Z} \cup \{-\infty\}$ where $I_{\text{nest}}(y) := \{i \le \topL(y) : H_i(y) \neq \varnothing\}$, and the canonical sparse bitmask $\mask(y)$ of $I_{\text{nest}}(y)$ anchored at $\topne(y)$ (span $\le \lceil \log_2 \Delta \rceil + 4 = O(w)$); and (iii) global header $(m, C(m, K_{\text{thresh}}), r^*)$. Navigation lists are derived on the fly as $L(y, i) = \{w \in \overline{H}_{i-1}(y) : d(y, w) < 2^i\}$.
+
+\begin{lemma}[Exact Old-Root Singleton Certificate]
+\label{lem:oldroot}
+For any finite $P$ with $|P| \ge 2$, let $k_{\max} := \max\{j \in \mathbb{Z} : |Y_j| \ge 2\}$. Then $\topne(r^*) = k_{\max}$ identically; in particular, $Y_i = \{r^*\} \iff i \ge \topne(r^*) + 1$.
+\end{lemma}
+
+\begin{proof}
+At $k_{\max}+1$, $Y_{k_{\max}+1}=\{r^*\}$. By parent covering, every $w \in Y_{k_{\max}} \setminus \{r^*\}$ (at least one exists) satisfies $d(r^*, w) < 2^{k_{\max}+1} < 8 \cdot 2^{k_{\max}}$, so $H_{k_{\max}}(r^*) \neq \varnothing$ and $\topne(r^*) \ge k_{\max}$. Conversely, $Y_j = \{r^*\}$ for all $j > k_{\max}$ forces $H_j(r^*) = \varnothing$, so $\topne(r^*) = k_{\max}$.
+\end{proof}
+
+\begin{theorem}[Main Theorem: Keyed Layered-Rank Nested Nets]
+\label{thm:main}
+For keyed layered-rank nested nets:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{(Perfect SHI)} The physical memory image is a deterministic function $\Rep(P, K)$, hence perfectly strongly history independent (even if $K$ is revealed).
+\item \emph{(Linear Space)} For every key $K$, the structure stores at most $6 \cdot 32^D n$ logical list entries plus $O(n)$ metadata words, with physical hash-table capacity $2m < C < 8m$ ($m \ge 1$), giving $O(32^D n)$ total words.
+\item \emph{(Query)} For every rank key $K_{\text{rank}}$ and $\varepsilon \in (0, 1/2]$, a $(1+\varepsilon)$-ANN query performs $2^{O(D)}(1 + \log \Delta) + \varepsilon^{-O(D)}$ worst-case logical operations and dictionary lookups, giving $2^{O(D)}(1 + \log \Delta) + \varepsilon^{-O(D)}$ expected physical query time over independent dictionary randomness $K_{\text{hash}}$.
+\item \emph{(Updates)} Against an oblivious adversary, inserting or deleting a point $x$ changes $\E[|S_i|] \le 1$ net member per scale $i$ and executes in $2^{O(D)}(1 + \log \Delta)$ expected time, where $\Delta := \max(\Delta_{\text{old}}, \Delta_{\text{new}})$ (unconditionally for truly random independent level ranks, and up to $o(1)$ error for a PRF against polynomial-time oblivious adversaries).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\textbf{Part (1) (SHI).} Every logical component ($Y_i, H_i, \topL, \topne, \mask, r^*, m$) is a deterministic function of $(P, K_{\text{rank}})$. Combined with Section~\ref{sec:prelim}'s independent streams and memory hygiene, Theorem~\ref{thm:canon-shi} applies.
+
+\textbf{Part (2) (Space).} Any unordered pair $\{y, w\}$ appearing in $H_i(y), H_i(w)$ has $d(y, w) < 8 \cdot 2^i = 2^{i+3}$, so $y, w$ cannot both belong to $Y_{i+3}$. By nesting, at least one endpoint $y$ satisfies $\topL(y) \in \{i, i+1, i+2\}$. Charging $\{y, w\}$ to $y$ at level $i$, each $y$ is charged at most at $3$ levels, and at each such level $|H_i(y)| \le (4 \cdot 8)^D = 32^D$ by packing. Since each unordered pair is stored twice, total logical list entries are at most $2 \cdot 3 \cdot 32^D n = 6 \cdot 32^D n$, and Section~\ref{sec:prelim} Invariant~4 guarantees $C < 8m = O(32^D n)$.
+
+\textbf{Part (3) (Query).} Theorem~\ref{thm:flat2b} and Section~\ref{sec:flat} require only parent covering and $2^i$-separation. Starting at $i := \topne(r^*)+1$ with $Q_i=\{r^*\}$ (valid by Lemma~\ref{lem:oldroot}), nested synchronized traversal finds $k^* := \max_{y \in Q_i} \prevne_{\text{nest}}(y, i-1)$, terminates if $k^*=-\infty$ or $b_i \ge 2 \cdot 2^{k^*+1}(1+1/\varepsilon)$, and otherwise prunes $Q_{k^*+1}$ and expands $L(\cdot, k^*+1)$ via $\overline{H}_{k^*}(\cdot)$ into level $k^*$. This executes $2^{O(D)}(1+\log\Delta)+\varepsilon^{-O(D)}$ worst-case logical ops and dictionary lookups ($O(1)$ expected physical cost per lookup over independent $K_{\text{hash}}$).
+
+\textbf{Part (4a) (Zero-sort sequential repair charge $Z_i$).}
+Let $S_i := Y_i^{\text{old}} \symdiff Y_i^{\text{new}} = S_i^- \sqcup S_i^+$, and let $\mathcal{F}_{<i}$ be the $\sigma$-algebra generated by $\{\pi_j : j < i\}$. Conditioned on $\mathcal{F}_{<i}$, level-$(i-1)$ execution never inspects $\pi_i$, so the duplicate-free ordered lists $S_{i-1}^-, S_{i-1}^+$ emitted directly in first-touch order (no ID sorting) are $\mathcal{F}_{<i}$-measurable, while $\pi_i$ is uniform and independent of $\mathcal{F}_{<i}$. Form the $t := |S_{i-1}|$ intermediate vertex sets $V_i^0 = Y_{i-1}^{\text{old}} \to \dots \to V_i^t = Y_{i-1}^{\text{new}}$ by applying all deletions in $S_{i-1}^-$ first and then all insertions in $S_{i-1}^+$ in that emitted order. Every intermediate graph $G_i[V_i^j]$ is an induced subgraph of either $G_i[Y_{i-1}^{\text{old}}]$ or $G_i[Y_{i-1}^{\text{new}}]$, so all degrees remain $< g = 8^D$. Let $M_i^j := \GreedyMIS(G_i[V_i^j], \pi_i)$, $S_i^{(j)} := M_i^{j-1} \symdiff M_i^j$, and $Z_i := \sum_{j=1}^t |S_i^{(j)}|$. Applying Theorem~\ref{thm:fkg} separately to each fixed pair $(V_i^{j-1}, V_i^j)$ under the unconditional uniform law of $\pi_i$ gives $\E[|S_i^{(j)}| \mid \mathcal{F}_{<i}] \le 1$, so by linearity $\E[Z_i \mid \mathcal{F}_{<i}] \le |S_{i-1}|$. Since $|S_i| \le Z_i$ by triangle inequality and $|S_i| = 1$ for $2^i \le d_{\min}$, induction gives $\E[|S_i|] \le \E[Z_i] \le \E[|S_{i-1}|] \le 1$ for every $i \in \mathbb{Z}$.
+
+\textbf{Part (4b) (Heap moment bound eliminating $\log n$).}
+For one single-vertex update $v_j$ with change set $S = S_i^{(j)}$ and degree $< g$, repair via a $\pi_i$-min-heap with an ephemeral \texttt{in\_heap} flag (inserting each vertex at most once). When $u$ is popped, all earlier-ranked neighbours are already settled; if $u$ flips, push its $< g$ later-ranked neighbours. This costs $O(g^2(1+|S|) + g|S|\log(2g|S|))$. Every $u \in S$ must have an earlier-ranked neighbour in $S$ (unless $u=v_j$); stepping backward strictly decreases $\pi_i$ and yields a strictly increasing-rank simple path from $v_j$ to $u$. If $L$ is the longest such path from $v_j$, then $|S| \le 2g^L$ and $\Prb[L \ge \ell \mid \mathcal{F}_{<i}] \le g^\ell / \ell! \le (eg/\ell)^\ell$. Splitting at $\ell_0 := \lceil 4eg^2 \rceil$, small $L \le \ell_0$ contributes $O(g^2 \log g) \cdot \E[|S| \mid \mathcal{F}_{<i}] = O(g^2 \log g)$, while large $L > \ell_0$ satisfies $g^\ell (eg/\ell)^\ell < 4^{-\ell}$ and sums to $O(\log g)$. Thus expected repair work per step $j$ is $O(g^3 \log g) = 2^{O(D)}$, giving $2^{O(D)} \E[|S_{i-1}|] = 2^{O(D)}$ per level.
+
+\textbf{Part (4c) (Complete non-circular three-phase schedule).}
+Handle $|P_{\text{old}}|=0$ (insert creates root $x$, $\topL(x)=+\infty$) and $|P_{\text{old}}|=1$ (delete resets to empty table) in $O(1)$ time.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \emph{Phase 1 (Read-only bottom level $i_{\text{lo}}$):} On \emph{insertion}, define $N_i := Y_i^{\text{old}} \cap B(x, 8 \cdot 2^i)$ (so $N_{i-1} \subseteq \bigcup_{y \in N_i} \overline{H}_{i-1}^{\text{old}}(y)$). Start at $i_{\text{top}} := \max(\topne^{\text{old}}(r_{\text{old}}^*)+1,\, \lfloor \log_2(d(x, r_{\text{old}}^*)/8)\rfloor + 2)$ (or the second term if $|P_{\text{old}}|=1$), where $N_i = \{r_{\text{old}}^*\}$ for all $i \ge i_{\text{top}}$ by Lemma~\ref{lem:oldroot}. Descend via synchronized skipping using $k_1 := \max_{y \in N_i} \prevne_{\text{nest}}^{\text{old}}(y, i-1)$ and $k_2 := \lfloor \log_2(\min_{y \in N_i} d(x, y)/8)\rfloor$ until the first empty level $i_{\text{empty}}$ ($N_{i_{\text{empty}}}=\varnothing$), setting $i_{\text{lo}} := i_{\text{empty}}+1$. By old ancestor covering, $N_{i_{\text{empty}}}=\varnothing$ certifies $d(x, P_{\text{old}}) \ge 4 \cdot 2^{i_{\text{empty}}} = 2 \cdot 2^{i_{\text{lo}}} > 2^{i_{\text{lo}}}$, so $S_j^+=\{x\}$ and $H_j^{\text{new}}(x)=\varnothing$ for all $j < i_{\text{lo}}$. On \emph{deletion} ($|P_{\text{old}}| \ge 2$), read $i_{\text{lo}} := \min I_{\text{nest}}^{\text{old}}(x)$ directly from $\mask^{\text{old}}(x)$ in $O(1)$ word ops; $H_j^{\text{old}}(x) = \varnothing$ for all $j < i_{\text{lo}}$ certifies $x$ is isolated in $G_j[Y_{j-1}^{\text{old}}]$ for all $j \le i_{\text{lo}}$.
+\item \emph{Phase 2 (Bottom-up repair and staging overlay, old views read-only):} Keep $(H^{\text{old}}, \topL^{\text{old}}, r_{\text{old}}^*)$ strictly read-only while staging deltas $(\Delta H, \Delta \topL)$. Set $i_{\text{stop\_min}} := i_{\text{lo}}$ if $|P_{\text{old}}|=1$, else $\max(i_{\text{lo}}, \topne^{\text{old}}(r_{\text{old}}^*)+1)$. For $i = i_{\text{lo}}, i_{\text{lo}}+1, \dots$:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \emph{MIS repair (zero sort):} Run deletions in $S_{i-1}^-$ using $H_{i-1}^{\text{old}}$, then insertions in $S_{i-1}^+$ using $H_{i-1}^{\text{new}}$ (overlay with old fallback), recording every vertex on first status write in \texttt{touched\_order}; scan \texttt{touched\_order} once in $O(Z_i)$ time to emit duplicate-free ordered lists $S_i^-, S_i^+$.
+\item \emph{Non-circular old-ancestor pointers:} For each $u \in S_i^+ \setminus \{x\}$, start from $a := u$ if $\topL^{\text{old}}(u) \ge i-1$, else $a := \hat{a}_{i-1}(u) \in Y_{i-1}^{\text{old}}$ (already computed at level $i-1$ with $d(u, a) < 2^i$). Take two old-parent steps via $\overline{H}_{i-1}^{\text{old}}(a)$ and $\overline{H}_i^{\text{old}}(\hat{a}_i(u))$ to obtain $\hat{a}_i(u) \in Y_i^{\text{old}}$ ($d(u, \hat{a}_i(u)) < 2^{i+1}$) and $\hat{a}_{i+1}(u) \in Y_{i+1}^{\text{old}}$ ($d(u, \hat{a}_{i+1}(u)) < 2^{i+2}$).
+\item \emph{Staging $H_i^{\text{new}}$ and finite $\Delta \topL$:} Remove $u \in S_i^-$ from surviving $w \in H_i^{\text{old}}(u)$. Bucket $u \in S_i^+ \setminus \{x\}$ by $\hat{a}_{i+1}(u)$ (bucket size $\le 16^D$ by packing). Every surviving old partner $w \in Y_i^{\text{old}}$ within $8 \cdot 2^i$ of $u$ has old parent $w^+ \in \overline{H}_{i+1}^{\text{old}}(\hat{a}_{i+1}(u))$ (since $(2+4+1)2^{i+1} < 8 \cdot 2^{i+1}$), and every new partner $w \in S_i^+ \setminus \{x\}$ has $\hat{a}_{i+1}(w) \in \overline{H}_{i+1}^{\text{old}}(\hat{a}_{i+1}(u))$ (since $(2+4+2)2^{i+1} = 8 \cdot 2^{i+1}$, strict inequality), found in $2^{O(D)}$ time per addition. Partners of $x$ come from $N_i \setminus S_i^-$ and one pass over $S_i^+$. Stage $\Delta \topL(u) \leftarrow i-1$ for $u \in S_i^- \setminus S_{i-1}^-$ (excluding deleted $x$, automatically demoting $r_{\text{old}}^*$ if it loses root status) and $\Delta \topL(u) \leftarrow i$ for $u \in S_i^+$.
+\item \emph{Exact singleton stopping and $+\infty$ sentinel finalization:} For every $i \ge i_{\text{stop\_min}}$, Lemma~\ref{lem:oldroot} gives $Y_i^{\text{old}} = \{r_{\text{old}}^*\}$ directly from the header, so $Y_i^{\text{new}} = (\{r_{\text{old}}^*\} \setminus S_i^-) \cup S_i^+$ is computed in $O(1+|S_i|)$ time. At the first level $i_{\text{hi}} \ge i_{\text{stop\_min}}$ with $|Y_{i_{\text{hi}}}^{\text{new}}| = 1$, let $r_{\text{new}}^*$ be its sole element, explicitly finalize $\Delta \topL(r_{\text{new}}^*) \leftarrow +\infty$ and $r^* \leftarrow r_{\text{new}}^*$, and terminate Phase 2. The active band satisfies $i_{\text{hi}} - i_{\text{lo}} + 1 \le \log_2 \Delta + 5$.
+\end{enumerate}
+\item \emph{Phase 3 (Commit and zero-clear):} Sort each modified $H_i^{\text{new}}(y)$ in ID order ($O(D \cdot 32^D)$ per changed list), commit $(\Delta H, \Delta \topL, r^*)$ into the canonical hash table (resizing at thresholds $t_k$), and deterministically zero-clear all ephemeral staging structures.
+\end{itemize}
+Summing expected work $2^{O(D)}(1 + \E[|S_{i-1}|] + \E[Z_i^{\text{heap}}] + \E[Z_i] + \E[|S_i|]) = 2^{O(D)}$ over $O(1+\log\Delta)$ levels yields total expected update time $2^{O(D)}(1+\log\Delta)$.
+\end{proof}
+
+\paragraph{Executable reference verification.}
+We implemented the complete flat traversal (Section~\ref{sec:flat}), all three tightness counterexamples (Proposition~\ref{prop:tightness}), the full three-phase nested update schedule (Theorem~\ref{thm:main}), and the LOCAL simulation cone (Section~\ref{sec:adaptive}) in an executable Python reference suite (\texttt{verify\_hi\_nested\_net.py}). Across $125{,}000$ randomized hash-table capacity checks ($2m < C < 8m$), $2{,}500$ flat synchronized queries, $1{,}932$ randomized nested insertions and deletions (including $731$ root replacements and $16$ extreme aspect-ratio scale-gap operations), $1{,}557$ nested queries, and $200$ LOCAL cone checks, every single test matched from-scratch reconstruction with $0$ discrepancies.
+
+\section{Adaptive-Safe Deterministic Nets via Elementary LOCAL MIS}
+\label{sec:adaptive}
+
+If an adaptive adversary observes the physical memory image (and hence infers $K_{\text{rank}}$ or observed point priorities), random-rank nets lose their sublinear update guarantee.
+
+\begin{proposition}[Adaptive Collapse of Random-Rank Nets]
+\label{prop:adaptivecollapse}
+Suppose level-$1$ ranks are sufficiently independent across adaptively chosen fresh point identities and reinserting an identity reuses its rank. An adaptive adversary observing memory can, in $O(n^2)$ expected updates on $\mathbb{R}$ with $\Delta = O(n)$, construct an $(n+1)$-point configuration on which toggling a single point $p_0$ flips all $n+1$ level-$1$ net memberships on every subsequent update.
+\end{proposition}
+
+\begin{proof}
+For slots $j = 0, \dots, n$, choose positions $\frac{3}{2}j + \delta_j$ with $|\delta_j| \le 1/8$. Adjacent slots lie at distance in $[1.25, 1.75] < 2$, while non-adjacent slots lie at distance $\ge 2.75 > 2$, so $G_1$ is identically a path $p_0 - p_1 - \dots - p_n$ with $\Delta = O(n)$. For each slot $j$, insert points with fresh $\delta_j$ (deleting failures) until the observed level-$1$ rank falls in $[j/(n+1), (j+1)/(n+1))$; each slot requires $n+1$ expected trials, totaling $O(n^2)$ expected updates. Ranks now increase strictly along the path, so $\GreedyMIS$ alternates $\{p_0, p_2, \dots\}$ when $p_0$ is present and $\{p_1, p_3, \dots\}$ when $p_0$ is absent. Toggling $p_0$ flips all $n+1$ vertices on every update.
+\end{proof}
+
+Replacing $\GreedyMIS$ with an explicit, elementary deterministic LOCAL MIS algorithm removes rank randomness entirely and achieves worst-case update time against every adaptive adversary, with every word-RAM operation and memory access accounted for.
+
+\begin{theorem}[Deterministic Adaptive-Safe Layered Nets]
+\label{thm:local}
+Fix global constants $g := 8^D$ and ID universe size $U$ (independent of $P$ and $n$). Define the deterministic LOCAL MIS algorithm $\mathcal{A}_{g, U}$ on graphs of maximum degree $< g$ with unique IDs in $\{0, \dots, U-1\}$:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \emph{Round 1 (Forest orientation):} Each vertex learns its $< g$ incident edges, orients every edge from higher to lower ID, sorts its $\le g-1$ outgoing neighbours by ID ($O(g \log g)$ word ops), and assigns the $j$-th outgoing edge $(v \to u_j)$ to rooted forest $F_j$ ($1 \le j \le g-1$).
+\item \emph{Round 2 (Forest-index exchange):} Each vertex sends index $j$ along $(v \to u_j)$ ($O(g)$ word ops).
+\item \emph{$T_{\text{CV}}(U) = O(\log^* U)$ rounds (Parallel Cole--Vishkin $6$-coloring on $F_1, \dots, F_{g-1}$):} Initialize $c_j^{(0)}(v) := \ID(v)$. In round $t$, each vertex reads its parent color $c_j^{(t-1)}(p_j(v))$ in $F_j$; roots set $c_j^{(t)}(v) := c_j^{(t-1)}(v) \bmod 2$, while non-roots compute $\mathrm{idx} := \ctz(c_j^{(t-1)}(v) \oplus c_j^{(t-1)}(p_j(v)))$ and set $c_j^{(t)}(v) := 2\cdot\mathrm{idx} + \operatorname{bit}_{\mathrm{idx}}(c_j^{(t-1)}(v))$ ($O(g)$ word ops/vertex/round), reaching a proper $6$-coloring $c_{F_j}$ of every $F_j$.
+\item \emph{$5(g-1)(g+1)$ rounds (Sequential forest merging):} Starting from $H_0 = (V, \varnothing)$ colored $0$, for $r = 1, \dots, g-1$ set $H_r := H_{r-1} \cup F_r$, form the product $6(g+1)$-coloring $c(v) := 6 \cdot c_{H_{r-1}}(v) + c_{F_r}(v)$, and run $5(g+1)$ greedy recoloring rounds from color $s = 6(g+1)-1$ down to $g+1$, recoloring class-$s$ vertices to the smallest color in $\{0, \dots, g\}$ absent among their $< g$ neighbours in $H_r$ ($O(g)$ word ops/vertex/round).
+\item \emph{$g+1$ rounds (Greedy MIS by color class):} For $s = 0, \dots, g$, vertices of color $s$ join the MIS iff no neighbour has already joined ($O(g)$ word ops/vertex/round).
+\end{enumerate}
+Let $T := 2 + T_{\text{CV}}(U) + 5(g-1)(g+1) + (g+1) = O(64^D + \log^* U)$, and define $Y_i := \mathcal{A}_{g, U}(G_i[Y_{i-1}])$. Then: (1) $\{Y_i\}$ is a deterministic function of $P$ alone (perfectly SHI and structurally immune to adaptive adversaries); (2) space and query bounds of Theorem~\ref{thm:main} hold unchanged; (3) for every (even fully adaptive) single-point update $x$, at every level $i \in \mathbb{Z}$, $S_i \subseteq B(x, 2T \cdot 2^i)$ and $|S_i| \le 2(8T)^D = 2^{O(D^2)}(\log^* U)^D$; and (4) sequential update simulation runs in $2^{O(D^2)}(\log^* U)^{O(D)}(1+\log\Delta)$ worst-case word-RAM time (modulo $O(1)$ expected dictionary lookups while $K_{\text{hash}}, K_{\text{thresh}}$ remain hidden).
+\end{theorem}
+
+\begin{proof}
+Properness of Cole--Vishkin on each $F_j$, color reduction in Step~4 (each color class is independent and degree $< g$), and MIS validity in Step~5 are immediate. Since $\mathcal{A}_{g,U}$ depends only on fixed $(g, U)$ and includes neighbour discovery in Round~1, a vertex's output at level $i$ depends solely on its $T$-hop ball in $G_i[Y_{i-1}]$ (metric radius $< T \cdot 2^i$). Inductively, if $S_{i-1} \subseteq B(x, R_{i-1})$, every $u \in S_i$ lies within $T \cdot 2^i$ of $S_{i-1}$, giving $R_i \le \sum_{j \le i} T \cdot 2^j = 2T \cdot 2^i$ and $|S_i| \le 2(8T)^D$ by packing.
+
+For sequential simulation using unmodified old views $H_{i-1}^{\text{old}}$ alongside the staged overlay $H_{i-1}^{\text{new}}$, removed seeds $s \in S_{i-1}^-$ expose their surviving old neighbours via
+\[
+F_0 := S_{i-1}^+ \cup \bigcup_{s \in S_{i-1}^-} \bigl\{w \in H_{i-1}^{\text{old}}(s) \setminus S_{i-1}^- : d(s, w) < 2^i\bigr\}.
+\]
+Any surviving $u \in Y_{i-1}^{\text{new}}$ connected to $S_{i-1}$ by a $\le T$-hop path in $G_i[Y_{i-1}^{\text{old}}]$ has a suffix after the last $S_{i-1}^-$-vertex lying entirely in $G_i[Y_{i-1}^{\text{new}}]$ starting at a vertex of $F_0$. Running a $2T$-hop BFS from $F_0$ in $G_i[Y_{i-1}^{\text{new}}]$ produces affected set $A_i = B_{G_i[Y_{i-1}^{\text{new}}]}(F_0, T)$ and simulation cone $C_i = B_{G_i[Y_{i-1}^{\text{new}}]}(F_0, 2T) \subseteq B(x, 4T \cdot 2^i)$. By packing on $2^{i-1}$-separated $C_i$, $|C_i| \le (32T)^D$. Simulating $T$ rounds of $\mathcal{A}_{g,U}$ on $G_i[C_i]$ executes $O(|C_i| \cdot (g\log g + Tg)) = 2^{O(D^2)}(\log^* U)^{O(D)}$ word operations per level, correctly determining every $u \in A_i$ and matching $Y_i^{\text{old}}$ outside $A_i$. Staging $H_i^{\text{new}}$ and summing over $O(1+\log\Delta)$ levels yields the claimed worst-case bound.
+\end{proof}
+
+\section{Opaque-Handle, Pure Metric-Oracle, and Point-Anchored Separations}
+\label{sec:separations}
+
+Theorem~\ref{thm:main} shows that hashing point IDs in the word-RAM model removes any asymptotic gap between SHI and non-HI navigating nets. We now isolate the exact model boundaries where SHI separates from Weak HI or from randomized structures.
+
+\subsection{Strong vs.\ Weak HI in the Opaque-Handle Metric Atom Model}
+
+In the \emph{opaque-handle metric atom model}: (1) points are indivisible opaque handles from an infinite universe $\mathcal{U}$ stored in addressed memory cells holding at most $b = O(1)$ handles plus arbitrary auxiliary words; (2) algorithms may copy handles, compare handles under a total order $<$, and evaluate $d(h_1, h_2)$, but cannot inspect handle bits, hash handles, or synthesize handles; (3) initialization and program code contain no distinguished handles; (4) every \texttt{Query(q)} returns a handle $h \in P$ with $d(q, h) \le c \cdot d(q, p^*)$ with probability $1$ (zero-error $c$-ANN, finite $c \ge 1$); and (5) full memory contents form the snapshot state.
+
+\begin{theorem}[Opaque-Handle SHI Lower Bound]
+\label{thm:opaque-lb}
+In the opaque-handle metric atom model, any SHI structure supporting \texttt{Insert}, \texttt{Delete}, and $c$-ANN (for any finite $c \ge 1$) requires $\Omega(n)$ amortized cell writes per update, even on $\mathbb{R}$ ($D=1$) with $\Delta = n-1$.
+\end{theorem}
+
+\begin{proof}
+\emph{Step 1 (Canonicity, after~\cite{hartline2005characterizing}).} Fix initial state $m_0$ at $P = \varnothing$. Comparing two consecutive snapshots at $P$ against two snapshots separated by a loop $P \to \dots \to P$, SHI forces any loop to restore the exact same memory state almost surely. Running $\varnothing \xrightarrow{S_1} P \to \varnothing \xrightarrow{S_2} P$ with independent coins yields conditionally independent states $M_1, M_2$ given $m_0$ that satisfy $M_1 = M_2$ almost surely, so there is a deterministic canonical state $M(P)$ determined by $(P, m_0)$.
+
+\emph{Step 2 (Shift equivariance).} Let $p_1 < p_2 < \dots$ be unit-spaced points on $\mathbb{R}$ and $W_t := \{p_t, \dots, p_{t+n-1}\}$ ($D=1, \Delta=n-1$). The shift $\phi(p_j) := p_{j+1}$ preserves both $<$ and $d(\cdot,\cdot)$. Since code and $m_0$ contain no distinguished handles and no operation inspects handle bits, left-to-right insertion of $W_t$ vs.\ $W_{t+1}$ executes identical control flow and cell addresses with every handle shifted by $\phi$. By canonicity, $M(W_{t+1})$ equals $M(W_t)$ with every stored handle $p_j$ replaced by $p_{j+1}$ at the same cell address.
+
+\emph{Step 3 (Counting writes).} For any $p_j \in W_t$, a query $q$ at distance $\eta < 1/(c+1)$ from $p_j$ forces zero-error $c$-ANN to return $p_j$. Since handles cannot be synthesized and each cell holds $\le b$ handles, at least $n/b$ cells of $M(W_t)$ contain handles. Transitioning $W_t \to W_{t+1}$ via \texttt{Delete(p\_t)} and \texttt{Insert(p\_{t+n})} strictly modifies the handle contents of every occupied cell (as $p_j \neq p_{j+1}$), forcing $\ge n/b = \Omega(n)$ cell writes per two updates.
+\end{proof}
+
+\begin{theorem}[Matching Weak-HI Upper Bound in the Opaque-Handle Model]
+\label{thm:opaque-ub}
+In the same opaque-handle metric atom model, the slot-keyed layered-rank nested net uses $O(32^D n)$ space and answers $(1+\varepsilon)$-ANN queries ($\varepsilon \in (0, 1/2]$) in $2^{O(D)}(1+\log\Delta)+\varepsilon^{-O(D)}$ worst-case logical operations ($O(1)$ expected dictionary lookup overhead over independent $K_{\text{hash}}$), with cleanly separated security and update-time guarantees:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item[\textbf{(a)}] \emph{Unconditional Perfect Weak HI:} For any fixed (oblivious) operation sequence, any fixed per-point seed length $\kappa \ge 1$ chosen at initialization, and any deterministic keyed rank map $\pi_i(x) = (F_{K_{\text{rank}}}(i, s_x), x)$, the single-snapshot memory distribution depends solely on $P$, with zero cryptographic assumptions.
+\item[\textbf{(b)}] \emph{Ideal-Randomness Update Time:} Under mutually independent uniformly random per-level rank permutations on live points, every \texttt{Insert} and \texttt{Delete} executes in $2^{O(D)}(1+\log\Delta)$ expected physical time ($O(\log n)$ on Theorem~\ref{thm:opaque-lb}'s line instance).
+\item[\textbf{(c)}] \emph{Finite-Seed PRF Instantiation:} Fix initialization bounds $(N_{\max}, \Delta_{\max})$ over an oblivious execution of length $Q_{\text{ops}}$ (with $n \le N_{\max}$, $\Delta \le \Delta_{\max}$ throughout), and let $W_{\max}(N_{\max}, \Delta_{\max}) := C_D N_{\max}^2 \log_2(2N_{\max})(1+\log\Delta_{\max})$ bound the aggregate worst-case logical work of any update across all sequential repairs. Instantiate fixed-length seeds $s_x \in \{0,1\}^\kappa$ with
+\[
+\kappa \ge 5 \log_2(2N_{\max}) + 2 \log_2(1 + \log\Delta_{\max}) + \omega(1)
+\]
+and a keyed PRF $F_{K_{\text{rank}}} : \mathbb{Z} \times \{0,1\}^\kappa \to \{0,1\}^\kappa$ with $\Adv_F^{\text{PRF}}(Q_{\text{ops}} \cdot W_{\max}) \le o(1 / W_{\max})$ (automatic for any $\operatorname{negl}(\kappa)$-secure PRF when $Q_{\text{ops}}, N_{\max}, \log\Delta_{\max} = \operatorname{poly}(\kappa)$ at fixed $D$). Then the concrete implementation preserves unconditional perfect Weak HI from (a) and achieves $2^{O(D)}(1+\log\Delta)$ expected physical update time.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Maintain active points in \texttt{Slot[1..n]} storing $(x, s_x)$ under a uniformly random bijection $\sigma : P \to \{1, \dots, n\}$ (with independent randomized capacity $C_{\text{slot}}(n, K_{\text{thresh}}')$), and run the Section~\ref{sec:nested} construction keyed by slot index $\sigma(y)$ with adjacency lists sorted by $<$. On \texttt{Insert(x)}, draw uniform $j \in \{1, \dots, n+1\}$; if $j \le n$, relocate slot $j$'s occupant $(y, s_y)$ to slot $n+1$ (preserving $s_y$ and renaming $y$'s references across $\le 2^{O(D)}(1+\log\Delta)$ records), place $(x, s_x)$ with fresh uniform $s_x \in \{0,1\}^\kappa$ in slot $j$, and run Section~\ref{sec:nested} \texttt{Insert}. On \texttt{Delete(x)}, locate $j = \sigma(x)$ without hashing handles by invoking a $(1+\varepsilon)$-ANN query at $q = x$ with $\varepsilon = 1/2$ (since $\delta = d(x, x) = 0$, any $(1+1/2)$-ANN must return $x$ itself in $2^{O(D)}(1+\log\Delta)$ logical ops!), run Section~\ref{sec:nested} \texttt{Delete}, swap slot $n$'s occupant into slot $j$ if $j < n$ (preserving its seed and renaming its references), and zero-clear slot $n$ and all scratch.
+
+\emph{Part (a):} By induction on any oblivious sequence, $\sigma$ is uniform on $n!$ bijections, live seeds $\{s_x\}_{x \in P}$ are i.i.d.\ uniform in $\{0,1\}^\kappa$ independent of $(\sigma, K)$, and conditioned on $(P, \sigma, \{s_x\}, K)$ the memory image is canonical, proving unconditional perfect Weak HI. \emph{Part (b):} Independent continuous priorities induce independent uniform level permutations, so Theorem~\ref{thm:main} applies verbatim. \emph{Part (c):} Under arbitrary degenerate ranks, Phase~2 performs $\le n$ sequential repairs per active level, each with a separate min-heap costing $2^{O(D)} n \log_2(2n)$, giving aggregate worst-case logical work $W_{\max} \le C_D N_{\max}^2 \log_2(2N_{\max})(1+\log\Delta_{\max})$ across $L_{\text{act}} = O(1+\log\Delta_{\max})$ levels (and $O(W)$ expected physical cost over independent $K_{\text{hash}}, K_{\text{thresh}}, K_{\text{thresh}}'$). A hybrid replacing $F_{K_{\text{rank}}}$ by a random function $R$ changes $\E[W]$ by at most $W_{\max} \cdot \Adv_F^{\text{PRF}}(Q_{\text{ops}} W_{\max}) = o(1)$. Under $R$, live seed collision has probability $\Prb[\mathcal{E}_{\text{coll}}] \le N_{\max}^2 / 2^{\kappa+1}$ and levelwise output collision given $\neg \mathcal{E}_{\text{coll}}$ has probability $\Prb[\mathcal{E}_{\text{out}} \mid \neg \mathcal{E}_{\text{coll}}] \le L_{\text{act}} N_{\max}^2 / 2^{\kappa+1}$. Conditioned on $\neg\mathcal{E}_{\text{coll}} \wedge \neg\mathcal{E}_{\text{out}}$, level ranks are identically distributed to (b); the bad events contribute at most $W_{\max} \cdot O((1+\log\Delta_{\max}) N_{\max}^2 / 2^\kappa) = o(1)$ by our choice of $\kappa$.
+\end{proof}
+
+\subsection{Pure Metric-Oracle Impossibility and Point-Anchored Tradeoffs}
+
+Removing even the total order $<$ on handles yields a strictly stronger separation where \emph{identity access}, not randomness, governs SHI.
+
+\begin{theorem}[Pure Metric-Oracle Equivariance and Impossibility]
+\label{thm:pure-oracle}
+Consider a pure metric-oracle pointer machine whose cells hold fewer than $w$ pointers and handles, supporting only copying, handle equality, and $d(\cdot,\cdot)$ (with canonicity required only up to root- and handle-fixing graph isomorphism). Fix any seed $r$.
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item[\textbf{(a)}] \emph{Equivariance:} For every isometry $\phi$ of $S$, the canonical memory graph $M(S)$ has a root-fixing automorphism $\alpha$ acting on handles as $\phi$.
+\item[\textbf{(b)}] \emph{Ordered fields / RAM:} With ordered pointer fields or RAM addresses, no SHI $(1+\varepsilon)$-ANN structure exists even for $n = 2$, deterministic or seeded.
+\item[\textbf{(c)}] \emph{Unordered cells on prime cycles:} With unordered fields and arbitrary anonymous auxiliary cells, let $C_n$ be $n$ equally spaced points on a circle ($n$ prime, $D < 2, \Delta = \lfloor n/2 \rfloor$). No SHI $(1+\varepsilon)$-ANN structure with cell capacity $w \le n$ exists, regardless of update time.
+\item[\textbf{(d)}] \emph{Binary ultrametric recourse:} Any deterministic isometry-invariant strongly connected directed graph $G(S)$ on the points incurs at least $n$ newly incident directed edges when inserting $x$ into $S' \setminus \{x\}$, where $S'$ is the $n = 2^h$-leaf binary ultrametric ($d(p,q) = 2^{\operatorname{height}(\operatorname{lca})-1}$, $D=1, \Delta=n/2$).
+\end{enumerate}
+Conversely, Weak HI escapes all three obstructions unconditionally by drawing a fresh random rank per insertion and storing it with the point.
+\end{theorem}
+
+\begin{proof}
+(a) Running the algorithm on insertion order $\sigma$ and on $\phi(\sigma)$ produces identical oracle and equality answers, so $M(\phi\sigma)$ is $M(\sigma)$ with handles renamed by $\phi$; composing with the SHI isomorphism $M(\phi\sigma) \cong M(\sigma)$ gives $\alpha$.
+(b) Every reachable cell is uniquely named by a field path from the root and thus fixed by $\alpha$, forcing the swap of $S=\{a, b\}$ to fix $a$ and $b$, a contradiction.
+(c) Let $\phi$ be rotation by $1$, let $\alpha$ have order $n^a m$ ($n \nmid m$) on reachable cells, and set $\beta := \alpha^m$, whose orbits have size $1$ or $\ge n$. The root is fixed by $\beta$; inductively, any fixed cell's set of $< n$ out-neighbours is $\beta$-invariant and hence fixed pointwise, so every reachable cell is fixed and its set of $< n$ handles must be empty (since rotation by $m \not\equiv 0 \pmod n$ has no invariant nonempty proper subset), making no handle reachable.
+(d) $\operatorname{Aut}(S')$ acts transitively on ordered pairs at each fixed distance. Strong connectivity forces some cross-edge across the top split; invariance forces all $n/2$ outgoing and $n/2$ incoming cross-edges incident to $x$, none of which exist in $G(S' \setminus \{x\})$.
+\end{proof}
+
+Finally, even when point coordinates in $\mathbb{R}$ are \emph{fully readable}, deterministic SHI imposes a polynomial tradeoff in the point-anchored directed-graph model, extending Andersson--Ottmann's~\cite{andersson1995new} bounded-outdegree comparison bound by removing non-root out-degree restrictions and permitting arbitrary coordinate dependence.
+
+\begin{theorem}[Point-Anchored Readable-Coordinate Tradeoff on $\mathbb{R}$]
+\label{thm:point-anchored}
+Let $\Lambda$ be any finite tag set, and let $G(S)$ be any deterministic canonical directed graph on $S \times \Lambda$ plus a root for $S \subset \mathbb{R}$ ($|S| = n$), where $G(S)$ may depend arbitrarily on coordinates. Suppose the root has out-degree $\le Q$, every point is reachable within $Q$ hops, and updates incur at most $T$ amortized edge flips. Then for infinitely many $n$-point sets $S \subset \mathbb{R}$,
+\[
+n \le (Q + T^2)(2QT + 1),
+\]
+so either $Q \ge (n/6)^{2/5}$ or $T \ge (n/(6Q))^{1/3}$. (Non-root out-degree and $|\Lambda|$ are unrestricted.)
+\end{theorem}
+
+\begin{proof}
+\emph{Step 1 (Ramsey removes coordinates).} Color every $n$-subset of $\mathbb{N}$ by its canonical graph with points replaced by ranks $\{1, \dots, n\}$. Since $\Lambda$ is finite, there are finitely many colors, so Ramsey's theorem yields $Y = \{y_1 < \dots < y_{n+1}\}$ whose $n$-subsets all share the same rank graph with edge sets $E_{\lambda\mu} \subseteq [n]^2$.
+\emph{Step 2 (Amortization).} Set $C_x := Y \setminus \{y_x\}$ and $A := C_{n+1}$. Cycling $A \to C_x \to A$ (four updates) flips at least $2|G(A) \symdiff G(C_x)|$ edges by canonicity, so $|G(A) \symdiff G(C_x)| \le 2T$ for all $x \in [n+1]$.
+\emph{Step 3 (Shifting, $x=1$).} In $Y$-indices, $G(C_1)$ has edge set $E + (1,1)$. Partitioning each $E_{\lambda\mu}$ into maximal diagonal runs $\{(i, i+\ell) : a \le i \le b\}$, each run contributes exactly $2$ to $|E \symdiff (E+(1,1))|$, giving at most $T$ runs in total.
+\emph{Step 4 (Cutting, general $x$).} For fixed $(\lambda, \mu)$ and $i < x$, let $J := \{j \ge x : (i, j) \in E_{\lambda\mu}\}$. Targets of $i$ in $[x, n+1]$ are $J$ in $G(A)$ and $J+1$ in $G(C_x)$; whenever $J \neq \varnothing$, $|J \symdiff (J+1)| \ge 2$, so at most $T$ sources $i < x$ cross $x$ (and symmetrically for leftward edges). For any run of shift $\ell > 0$ and length $R$ starting at $a$, setting $x = a + \min(\ell, R)$ makes all $\min(\ell, R)$ sources $a, \dots, x-1$ cross $x$, forcing $\min(|\ell|, R) \le T$.
+\emph{Step 5 (Counting).} Call an edge \emph{long} if $|\ell| > T$; long edges lie in runs of length $R \le T$, giving at most $T^2$ long edges. Every point is reached via a root edge or last long edge (at most $Q+T^2$ landing ranks) followed by at most $Q$ short edges moving $\le T$ ranks each, covering at most $2QT+1$ ranks per landing point. Thus $n \le (Q+T^2)(2QT+1)$. Since $T \ge 1$ gives $2QT+1 \le 3QT$, $T^2 \ge Q$ yields $n \le 6QT^3$ and $T^2 < Q$ yields $n < 6Q^{5/2}$.
+\end{proof}
+
+\begin{remark}[Scope of Theorem~\ref{thm:point-anchored}]
+Theorem~\ref{thm:point-anchored} is a combinatorial tradeoff on \emph{point-anchored graph edge flips} for a fixed finite tag set $\Lambda$. Translating it to an unrestricted word-RAM lower bound would require ruling out anonymous shared cells (which can redirect many paths with one write) and unbounded coordinate-dependent tag sets.
+\end{remark}
+
+\section{High-Dimensional Practice: CanonVamana, Certified Int8 Pruning, and Set-Determined Merkle Treap CID}
+\label{sec:canonvamana}
+
+\paragraph{Architectural distinction.}
+The $8^D$--$32^D$ constants of Section~\ref{sec:nested} make Navigating Nets a low-doubling-dimension theoretical construction. High-dimensional neural embeddings ($128$d--$768$d) have large intrinsic dimension and require an orthogonal graph architecture. We therefore build \emph{CanonVamana}, a native-C canonical graph index whose logical graph, $\operatorname{Top}_L$ sets, canonical serialized state, and Merkle Treap CID depend solely on the current surviving point set $P$ and secret tie-breaking key $K = (k_0, k_1)$, paired with explicit physical zero-wiping (\texttt{memset 0}) of deleted slots. We explicitly distinguish this canonical logical/serialized state and cryptographic-audit invariance from complete physical-memory/allocator SHI: our high-throughput C implementation (\texttt{canon\_vamana\_x86.c} and the ARM64 backend) copies input-order vector arrays directly into preallocated slot arrays and retains slot/allocation history across deletions, whereas full physical-memory SHI would additionally place all live records inside a canonical hash table as in Section~\ref{sec:nested}. Our empirical evaluation in Section~\ref{sec:eval} benchmarks CanonVamana in high dimensions and does \emph{not} claim to benchmark Section~\ref{sec:nested}'s navigating-net algorithm.
+
+\subsection{Canonical Exact Top-$L$ Graph, Zero-Slack Deletion, and Physical Zero-Wipe}
+
+Given unit-norm float32 vectors $v_u \in \mathbb{R}^d$ with distinct 64-bit external IDs $\ID(u)$, assign each point a canonical keyed priority $\pi(u) := \operatorname{SipHash}_{K}(\ID(u))$ and order candidates relative to $u$ by $(d_{\text{sq}}(u, v), \pi(v), \ID(v))$, where $d_{\text{sq}}(u, v) := \max(0, 2 - 2\langle v_u, v_v\rangle)$ uses a fixed deterministic SIMD reduction order.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Canonical Top-$L$ and RobustPrune:} For every $u \in P$, let $\operatorname{Top}_L(u)$ be the exact $L$ closest surviving points in $P \setminus \{u\}$ under the canonical order, and compute $u$'s out-neighborhood $N^+(u)$ ($|N^+(u)| \le R$) by running deterministic DiskANN RobustPrune~\cite{subramanya2019diskann} ($\alpha = 1.2$) over $\operatorname{Top}_L(u)$ in canonical order. Canonical entry points are either the unique canonical medoid or the $E$ surviving vertices of minimum $(\pi(u), \ID(u))$.
+\item \textbf{Exact zero-slack deletion and physical zero-wipe:} Maintain exact reverse top-$L$ lists $\operatorname{Rev}_L(x) := \{p \in P : x \in \operatorname{Top}_L(p)\}$. When deleting $x$: (1) remove $x$ from $\operatorname{Top}_L(p)$ for every $p \in \operatorname{Rev}_L(x)$; (2) refill the single vacated $L$-th slot of each affected $p$ by finding its exact canonical minimum surviving vector in $P \setminus (\{p\} \cup \operatorname{Top}_L(p))$; (3) rerun canonical RobustPrune for every affected $p$ (using an incremental fast path when $x \notin N^+(p)$); (4) update canonical entry points if needed; and (5) explicitly zero-wipe (\texttt{memset 0}) all erased vector floats, adjacency entries, $\operatorname{Top}_L$ entries, reverse lists, quantized certificate tiles, scalar bounds, $\ID(x)$, and $\pi(x)$ for the deleted slot before returning.
+\end{itemize}
+Because every vertex's $\operatorname{Top}_L(u)$, $N^+(u)$, and canonical entry set depend solely on $(P, K)$, the resulting logical graph and canonical serialized state are 100\% invariant to insertion and deletion order.
+
+\subsection{Per-Vector SHI Certified Int8 Exact Pruning (\texttt{Int8-Cert})}
+
+Refilling the $L$-th slot of affected vertices $p \in \operatorname{Rev}_L(x)$ scans surviving vectors $v \in P$. To accelerate this exact scan without breaking SHI or introducing false negatives, we store a strictly \emph{per-vector} quantized certificate computed independently from $(v_i, K)$ with zero cross-vector statistics (no corpus-dependent k-means or PCA, which would couple vectors across deletions):
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item Apply a fixed key-derived orthogonal randomized Hadamard transform $H_K$ in FP64 (smoothing coordinate outliers) to obtain $r_i = H_K v_i$ ($\|r_i\|_2 = \|v_i\|_2$).
+\item Quantize $r_i$ using a fixed global scalar $S = \frac{c_{\text{rad}}}{127 \sqrt{d}}$ ($c_{\text{rad}} = 4.4$, independent of $P$) to $q_i \in [-127, 127]^d$, storing exact integer sum $\sum_j q_{i,j}$ and outward-rounded FP32 bounds $\varepsilon_i \ge \|r_i - S q_i\|_2$, $\hat{\nu}_i \ge \|S q_i\|_2$, and $\nu_i \ge \|r_i\|_2$ (inflated by $(1+10^{-5})$, plus $10^{-7}$ for $\varepsilon_i$, in FP64 before casting to FP32).
+\item By orthogonality of $H_K$ and Cauchy--Schwarz, for any pair $(u, v)$:
+\[
+\langle v_u, v_v \rangle = \langle r_u, r_v \rangle \le S^2 \langle q_u, q_v \rangle + \hat{\nu}_u \varepsilon_v + \varepsilon_u \nu_v + \delta_{\text{fp}},
+\]
+where $\delta_{\text{fp}} = 5 \times 10^{-5}$ absorbs IEEE-754 float32 rounding (\texttt{-fno-fast-math}). Grouping corpus vectors into 32-vector tiles with tile maxima $(\max_v \varepsilon_v, \max_v \nu_v)$ turns the Stage-1 filter into a single integer dot-product threshold $\langle q_u, q_v \rangle \ge i_\tau$ (subtracting $2$ after truncation toward zero to absorb truncation and FP32 threshold scaling), executed with ARM64 \texttt{vdotq\_s32} or x86-64 AVX-512 VNNI \texttt{\_mm512\_dpbusd\_epi32}. Only candidates passing both Stage-1 and the per-vector upper bound trigger exact FP32 distance evaluation.
+\end{enumerate}
+
+\paragraph{Analytical IEEE-754 rounding bound ($d \le 768$).}
+Let $u_{64} = 2^{-53} \approx 1.11 \times 10^{-16}$ and $u_{32} = 2^{-24} \approx 5.96 \times 10^{-8}$ denote IEEE-754 binary64 and binary32 unit roundoffs under round-to-nearest-even (\texttt{-fno-fast-math}), with unit-L2 vectors ($\|v_i\|_2 \le 1 + 10^{-5}$) across supported dimensions $d \le 768$. First, the two-round FP64 WHT plus block Householder mix preserves inner products and norms up to $O(d u_{64}) < 10^{-12}$, and casting FP64 norms to FP32 incurs relative error $\le u_{32} < 6 \times 10^{-8}$; hence inflating $\varepsilon_i, \hat{\nu}_i, \nu_i$ by $(1 + 10^{-5})$ (plus $10^{-7}$ on $\varepsilon_i$) in FP64 before casting strictly dominates both transform and cast errors by $> 160\times$. Second, $|\langle q_u, q_v \rangle| \le 127^2 d \le 1.24 \times 10^7 < 2^{24}$ for all $d \le 768$, so the \texttt{int32\_t} dot product is exact and converts to binary32 with zero rounding. Third, by Higham's inner-product error bound, the evaluated FP32 dot product in \texttt{canon\_sqdist} differs from exact $\langle v_u, v_v \rangle$ by at most $\gamma_k \|v_u\|_2 \|v_v\|_2$ where $\gamma_k := k u_{32}/(1 - k u_{32})$ and $k$ is the reduction depth: for our SIMD accumulators, $k \le d/4 + 2 \le 194$ (NEON, $\gamma_{194} \approx 1.16 \times 10^{-5}$) and $k \le d/32 + 5 \le 29$ (AVX-512, $\gamma_{29} \approx 1.73 \times 10^{-6}$), while even worst-case sequential summation ($k = d \le 768$) satisfies $\gamma_{768} \approx 4.58 \times 10^{-5}$. Adding at most $10^{-6}$ for the three FP32 multiply-adds in the upper bound and $\tau = 1 - \frac{1}{2} d_{\text{sq}}$ yields total worst-case discrepancy $\le 1.3 \times 10^{-5} < 5 \times 10^{-5} = \delta_{\text{fp}}$ on our SIMD paths (and $\le 4.7 \times 10^{-5} < \delta_{\text{fp}}$ even sequentially), complementing the $14.1\text{M}$-pair FP64 audit in Section~\ref{sec:eval}.
+
+\subsection{Set-Determined SHI Merkle Treap CID and Standalone Deletion Audits}
+
+To bind the canonical CanonVamana graph to a single reproducible 256-bit cryptographic Content Identifier (CID) supporting succinct deletion audits, we maintain a \emph{set-determined Merkle Treap} over all surviving vertices:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Canonical treap topology:} Each surviving vertex $u \in P$ is a treap node with binary search tree (BST) key $\ID(u)$ (strictly ascending) and unique min-heap priority $(\pi(u), \ID(u))$. Because all keys and priorities are unique and set-determined, the treap topology is uniquely determined by $(P, K)$ regardless of update order~\cite{aragon1989randomized,blelloch2007strongly}.
+\item \textbf{Domain-separated little-endian SHA-256 digests:} All integers and IEEE-754 binary32 floats use explicit canonical little-endian wire encoding. For each node $u$, define:
+\begin{align*}
+h_{\text{vec}}(u) &:= \mathrm{SHA256}\bigl(\texttt{0x03} \,\|\, \operatorname{le32}(d) \,\|\, \operatorname{le32\_bits}(v_u[0..d-1])\bigr),\\
+h_{\text{pay}}(u) &:= \mathrm{SHA256}\bigl(\texttt{0x04} \,\|\, \operatorname{le64}(\pi(u)) \,\|\, h_{\text{vec}}(u) \,\|\, \operatorname{le32}(\deg(u)) \,\|\, \operatorname{le64}(\ID(N^+(u)))\bigr),\\
+h_{\text{leaf}}(u) &:= \mathrm{SHA256}\bigl(\texttt{0x00} \,\|\, \operatorname{le64}(\ID(u)) \,\|\, h_{\text{pay}}(u)\bigr),\\
+h_{\text{node}}(u) &:= \mathrm{SHA256}\bigl(\texttt{0x01} \,\|\, h_{\text{leaf}}(u) \,\|\, h_{\text{node}}(\operatorname{left}(u)) \,\|\, h_{\text{node}}(\operatorname{right}(u))\bigr),
+\end{align*}
+with $h_{\text{node}}(\bot) := 0^{32}$. The index commitment $\mathrm{CID}(P, K)$ hashes domain byte $\texttt{0x02}$, the canonical index parameters $(|P|, d, R, L, \text{skip\_r}, E, \alpha)$, the canonical entry IDs, and $h_{\text{node}}(\text{root})$.
+\item \textbf{Incremental update and standalone byte-only verification:} After deleting $x$, we delete $\ID(x)$ from the treap via \texttt{treap\_merge} and update only the $k$ surviving vertices whose canonical adjacency list $N^+(u)$ actually changed (recomputing $O(k \log N)$ ancestor digests in expected time). Inclusion proofs ($\texttt{0x11}$) and non-membership deletion-audit proofs ($\texttt{0x12}$) serialize the authenticated BST path (each step $73$ bytes: $1$-byte direction, $8$-byte ancestor $\ID$, $32$-byte ancestor $h_{\text{pay}}$, $32$-byte sibling hash) into a self-contained opaque byte buffer. Standalone pure-C verifiers take \emph{only} the four inputs \texttt{proof\_bytes}, \texttt{proof\_len}, \texttt{trusted\_root\_cid}, and \texttt{queried\_ext\_id} with zero access to live graph or treap memory, checking strict BST inequality ordering along the path and confirming that climbing to the root reproduces \texttt{trusted\_root\_cid} (with empty child hash $0^{32}$ at the leaf for non-membership).
+\end{itemize}
+
+\paragraph{Privacy and audit scope.}
+Proof size is $O(h)$ where $h$ is treap depth ($O(\log N)$ expected when $K$ is hidden from an oblivious adversary). Non-membership proofs cryptographically certify absence of $\ID(x)$ from the committed canonical treap while hiding all raw surviving neighbor lists ($N^+(u)$); they do expose BST path external IDs, branch directions, ancestor payload digests, and header/entry metadata (they are authenticated data-structure proofs, not zero-knowledge proofs). Removal of $x$ from all surviving adjacency lists follows from canonical RobustPrune, and physical erasure of deleted storage slots is verified by our zero-wipe checker.
+
+\section{Empirical Evaluation (20.5K to 1,000,000 Vectors)}
+\label{sec:eval}
+
+We evaluate CanonVamana + Int8-Cert + SHI Merkle Treap CID against \texttt{hnswlib} ($M=16$, $\text{ef\_construction}=200$, cosine space) across two platforms and three real public corpora: (1) \textbf{WikiText-20.5K} ($N=20{,}500$, $384$d MiniLM embeddings) and \textbf{Cohere-100K} ($N=100{,}000$, $768$d multilingual embeddings) on an Apple M4 Pro (14-core ARM64, compiled with \texttt{clang -O3 -mcpu=apple-m4} and \texttt{-fno-fast-math}), and (2) \textbf{SIFT-1M} ($N \in \{20\text{K}, 100\text{K}, 500\text{K}, 1\text{M}\}$, $128$d unit-L2-normalized descriptors, $500$ held-out queries, disjoint \texttt{sift\_learn} replacements) on an AMD EPYC 4245P (6C/12T Zen 5, AVX-512 VNNI, compiled with \texttt{gcc -O3 -march=native} and \texttt{-fno-fast-math}).
+
+\paragraph{Comparison methodology.}
+Every latency ratio divides strictly matching statistics (mean/mean, p99/p99) and explicitly labels thread counts (\texttt{1T} vs.\ \texttt{1T} matched, plus explicitly labeled multi-thread \texttt{14T}/\texttt{12T}). Because \texttt{hnswlib} supports two distinct deletion modes, we benchmark both separately on the exact same timed index before and after deletions: \textbf{Workload A} (\texttt{mark\_deleted} only, an $O(1)$ tombstone flag with zero graph repair that retains soft-deleted records in place as in the ghost-vector setting~\cite{ghostvectors2026}) and \textbf{Workload B} (\texttt{mark\_deleted} followed by \texttt{add\_items} with \texttt{replace\_deleted=True} using disjoint held-out replacement vectors, which reclaims slots via order-dependent replacement insertion while remaining non-HI). Query comparisons use approximate equal-recall ($\pm 0.50$\,pp) \texttt{1T} operating points across Tables~\ref{tab:m4pro}--\ref{tab:scale1m} (largest Recall@10 gaps: $+0.48$\,pp on Cohere-100K low-ef, $-0.50$\,pp on SIFT-500K \texttt{ef=64}, and $+0.46$\,pp on SIFT-1M \texttt{ef=64}), with both recalls printed explicitly in every table.
+
+\subsection{Neural Embeddings: Matched Workloads, Equal-Recall Queries, and FP64 Audit (Apple M4 Pro)}
+
+Table~\ref{tab:m4pro} summarizes the Apple M4 Pro benchmarks on WikiText-20.5K ($384$d) and Cohere-100K ($768$d), with $R=32, L=64, \alpha=1.2$, zero slack, and $Q=500$ queries.
+
+\begin{table}[t]
+\centering
+\caption{Matched-operation and approximate equal-recall evaluation on Apple M4 Pro (\texttt{clang -O3 -fno-fast-math}). CanonVamana uses zero-slack exact canonical repair and explicit physical zero-wipe. Ratios compare strictly matching statistics.}
+\label{tab:m4pro}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule
+\textbf{Metric / Workload} & \multicolumn{3}{c}{\textbf{WikiText-20.5K ($384$d)}} & \multicolumn{3}{c}{\textbf{Cohere-100K ($768$d)}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & Mean & p50 & p99 & Mean & p50 & p99 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Delete Latency (ms/delete)}} \\
+\texttt{hnswlib} 1T Workload A (pure \texttt{mark\_deleted}, tombstone) & $0.0007$ & $0.0006$ & $0.0036$ & $0.0033$ & $0.0023$ & $0.0123$ \\
+\texttt{hnswlib} 1T Workload B (\texttt{replace\_deleted}, rand) & $6.63$ & $6.18$ & $11.68$ & $7.48$ & $6.16$ & $20.46$ \\
+\texttt{hnswlib} 1T Workload B (\texttt{replace\_deleted}, hub) & $9.71$ & $9.94$ & $13.58$ & $21.55$ & $21.48$ & $26.47$ \\
+CanonVamana 1T (canon.\ zero-slack, rand) & $2.85$ & $2.61$ & $9.03$ & $18.85$ & $7.58$ & $138.22$ \\
+CanonVamana 1T (canon.\ zero-slack, hub) & $9.25$ & $9.23$ & $13.58$ & $1083.15$ & $1056.25$ & $1748.19$ \\
+CanonVamana 14T (canon.\ zero-slack, rand) & $1.18$ & $1.14$ & $2.22$ & $3.65$ & $2.61$ & $15.31$ \\
+CanonVamana 14T (canon.\ zero-slack, hub) & $2.01$ & $1.95$ & $3.27$ & $136.38$ & $117.42$ & $315.85$ \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Incremental SHI Merkle Treap CID Update ($\mu$s/delete) \& Standalone Audit Proofs}} \\
+Merkle CID update (rand, $\mu$s) & $373.7$ & $333.0$ & $1216.5$ & $439.8$ & $219.0$ & $3157.4$ \\
+Changed leaves / Treap nodes rehashed (rand) & $32.4 / 600.9$ & $30 / 556$ & $89.6 / 1621$ & $33.6 / 714.9$ & $16 / 343$ & $245 / 5100$ \\
+Merkle CID update (hub, $\mu$s) & $1229.9$ & $1139.5$ & $2614.1$ & $12702.0$ & $11024.0$ & $28780.5$ \\
+Inclusion proof wire size (bytes) & $1765.6$ & $1727$ & $2603$ & $1864.1$ & $1873$ & $2620$ \\
+Non-membership deletion proof (bytes) & $1581.3$ & $1582$ & $2312$ & $1642.0$ & $1655$ & $2385$ \\
+Inclusion / Non-membership treap depth & $18.6 / 21.0$ & $18 / 21$ & $30 / 31$ & $20.0 / 21.8$ & $20 / 22$ & $31 / 32$ \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Approximate Equal-Recall ($\pm 0.50$\,pp) 1T Query Latency (Post-Delete Recall@10; ms/query)}} \\
+Low-ef match (\texttt{hnswlib} ef=64 vs.\ CV) & \multicolumn{3}{c}{$99.62\%$ ($0.268$\,ms) vs.\ $99.76\%$ ($0.115$\,ms)} & \multicolumn{3}{c}{$94.34\%$ ($0.854$\,ms) vs.\ $94.82\%$ ($0.647$\,ms)} \\
+High-ef match (\texttt{hnswlib} ef=128 vs.\ CV) & \multicolumn{3}{c}{$99.92\%$ ($0.497$\,ms) vs.\ $99.96\%$ ($0.218$\,ms)} & \multicolumn{3}{c}{$97.64\%$ ($1.395$\,ms) vs.\ $97.56\%$ ($1.413$\,ms)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Key findings on Apple M4 Pro:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Zero-false-prune FP64 certificate audit:} Across $14{,}099{,}700$ vector pairs ($4{,}099{,}800$ on WikiText-20.5K and $9{,}999{,}900$ on Cohere-100K) compared directly against exact FP64 inner products, our outward-rounded Int8-Cert bound produced \textbf{$0$ false prunes} (minimum safety margin $\text{ub} - \langle u,v\rangle_{\text{fp64}} \ge 0.0163$) while pruning \textbf{$99.65\%$--$99.68\%$} of FP32 evaluations on WikiText-20.5K and \textbf{$99.50\%$--$99.59\%$} on Cohere-100K.
+\item \textbf{Canonical logical/serialized invariance, zero-wipe, and tamper resistance:} Across $20/20$ randomized and adversarial top-hub deletion trials (plus $2/2$ \texttt{skip\_r=4} trials), incremental CanonVamana matched fresh shuffled rebuilds on $20/20$ canonicalized live-state SHA-256 digests (hashing live vectors, adjacency lists, and $\operatorname{Top}_L$ fields in canonical priority order, independent of physical slot indices) and $20/20$ Merkle Root CIDs; $5{,}380/5{,}380$ deleted storage slots passed 100\% zero-wipe verification; $2{,}205/2{,}205$ standalone serialized-bytes proofs verified with zero live-memory access; and $1{,}600/1{,}600$ ($100\%$) tampered proof/ID/root inputs were rejected. As noted in Section~\ref{sec:canonvamana}, matching canonicalized digests together with wiped deleted slots verifies logical-state invariance, cryptographic-audit invariance, and deleted-slot erasure rather than full physical-memory/allocator SHI.
+\item \textbf{Hub-deletion cost vs.\ query parity:} On Cohere-100K ($768$d), extreme hub vectors appear in over $1{,}000$ reverse top-$L$ lists (a known high-dimensional hubness phenomenon), making single-threaded exact hub deletion expensive ($1083$\,ms 1T, reduced to $136.4$\,ms at 14T) compared to random deletions ($18.85$\,ms 1T, $3.65$\,ms 14T). Conversely, at approximate equal Recall@10 ($\pm 0.50$\,pp), CanonVamana matches or outperforms \texttt{hnswlib} in 1T query latency ($0.647$\,ms at $94.82\%$ vs.\ $0.854$\,ms at $94.34\%$ [$+0.48$\,pp] and $1.413$\,ms at $97.56\%$ vs.\ $1.395$\,ms at $97.64\%$ [$-0.08$\,pp] on Cohere-100K; $2.2\times$ faster on WikiText-20.5K).
+\end{itemize}
+
+\subsection{Million-Vector Scale-Out Evaluation (SIFT-1M, 20K to 1,000,000 Vectors)}
+
+To evaluate scaling across two orders of magnitude up to one million vectors, we benchmark CanonVamana + Int8-Cert (8-query register-blocked AVX-512 VNNI) + SHI Merkle Treap CID against \texttt{hnswlib} ($M=16$, $\text{ef\_construction}=200$) on real SIFT-1M ($128$d unit-L2-normalized descriptors, $R=32, L=64, \alpha=1.2$, $Q=500$ held-out queries, disjoint \texttt{sift\_learn} replacements) across $N \in \{20\text{K}, 100\text{K}, 500\text{K}, 1\text{M}\}$ on an AMD EPYC 4245P (6C/12T Zen 5). At each scale we perform $100$ random deletions on the exact same index, split as $n=50$ (1T) / $n=50$ (12T) at $N \in \{20\text{K}, 100\text{K}\}$ and $n=20$ (1T) / $n=80$ distinct deletions (12T) at $N \in \{500\text{K}, 1\text{M}\}$; accordingly, all Table~\ref{tab:scale1m} p99 figures are descriptive sample quantiles (not asymptotic tail estimates, particularly for the $n=20$ 1T cells at $500\text{K}$ and $1\text{M}$). At every scale we also verify 100\% physical zero-wiping of every deleted slot, verify $200$ standalone serialized inclusion proofs and all $100$ non-membership deletion-audit proofs alongside $400$ tamper-rejection negative controls, and rebuild a fresh index from scratch on a random permutation of the surviving $N - 100$ vectors to test 256-bit Merkle Root CID invariance.
+
+\begin{table}[t]
+\centering
+\caption{Scale-out evaluation on real SIFT-1M ($128$d) from $N = 20\text{K}$ to $1{,}000{,}000$ vectors on AMD EPYC 4245P (6C/12T Zen 5, AVX-512 VNNI). Per-cell deletion counts are $n=50/50$ (1T/12T) at $20\text{K}$--$100\text{K}$ and $n=20/80$ (1T/12T) at $500\text{K}$--$1\text{M}$; reported p99 values are descriptive sample quantiles. All post-delete Merkle Root CIDs match fresh shuffled rebuilds bit-for-bit ($4/4$ scales up to $1\text{M}$).}
+\label{tab:scale1m}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+\textbf{Metric (SIFT-1M, $128$d, $R=32, L=64$)} & \textbf{$N=20\text{K}$} & \textbf{$N=100\text{K}$} & \textbf{$N=500\text{K}$} & \textbf{$N=1\text{M}$} \\
+\midrule
+CanonVamana exact build (12T, s; +seed prep) & $0.12$ ($+0.23$) & $2.20$ ($+1.91$) & $48.73$ ($+23.71$) & $191.03$ ($+55.56$) \\
+SHI Merkle Treap initial build (12T, ms) & $13.9$ & $71.2$ & $362.9$ & $732.3$ \\
+\midrule
+CanonVamana 1T random delete (mean / sample p99, ms) & $2.41 / 6.62$ & $14.43 / 43.38$ & $59.05 / 128.20$ & $152.86 / 307.05$ \\
+CanonVamana 12T random delete (mean / sample p99, ms) & $0.60 / 1.26$ & $1.81 / 4.89$ & $12.78 / 41.05$ & $34.43 / 139.17$ \\
+Int8-Cert exact FP32 pruning rate (\%) & $99.351\%$ & $99.805\%$ & $99.946\%$ & $99.963\%$ \\
+\texttt{hnswlib} 1T Workload A (\texttt{mark\_deleted}, ms) & $0.0005$ & $0.0008$ & $0.0011$ & $0.0010$ \\
+\texttt{hnswlib} 1T Workload B (\texttt{replace\_deleted}, mean/p99, ms) & $0.51 / 1.07$ & $0.71 / 1.34$ & $0.90 / 1.46$ & $0.89 / 1.50$ \\
+\midrule
+Incremental Merkle CID update (mean / sample p99, $\mu$s) & $262.4 / 573.6$ & $400.6 / 1149.5$ & $471.4 / 1153.3$ & $501.8 / 1752.2$ \\
+Changed leaves / Treap nodes rehashed (mean) & $33.2 / 598.9$ & $37.3 / 777.3$ & $32.1 / 805.8$ & $33.0 / 858.7$ \\
+Inclusion proof wire size (mean B; depth) & $1699$ ($16.4$) & $1886$ ($19.0$) & $2175$ ($22.7$) & $2325$ ($24.8$) \\
+Non-membership proof wire size (mean / p99 B; depth) & $1511 / 1995$ ($18.4$) & $1729 / 2216$ ($21.4$) & $1987 / 2578$ ($24.9$) & $2090 / 2944$ ($26.3$) \\
+\midrule
+Bit-exact Merkle Root CID vs.\ fresh shuffled rebuild & \textbf{Exact match} & \textbf{Exact match} & \textbf{Exact match} & \textbf{Exact match} \\
+Zero-wiped slots / Proofs verified / Tampers rejected & $100/300/400$ & $100/300/400$ & $100/300/400$ & $100/300/400$ \\
+\midrule
+Post-del 1T \texttt{ef=64} latency: \texttt{hnswlib} vs.\ CV (ms) & $0.023$ vs.\ $0.032$ & $0.047$ vs.\ $0.076$ & $0.068$ vs.\ $0.096$ & $0.078$ vs.\ $0.148$ \\
+Post-del 1T \texttt{ef=64} Recall@10: \texttt{hnswlib} vs.\ CV & $99.68\%$ vs.\ $99.72\%$ & $98.64\%$ vs.\ $98.86\%$ & $96.68\%$ vs.\ $96.18\%$ & $95.44\%$ vs.\ $95.90\%$ \\
+Post-del 1T \texttt{ef=128} latency: \texttt{hnswlib} vs.\ CV (ms) & $0.041$ vs.\ $0.064$ & $0.086$ vs.\ $0.232$ & $0.125$ vs.\ $0.237$ & $0.139$ vs.\ $0.356$ \\
+Post-del 1T \texttt{ef=128} Recall@10: \texttt{hnswlib} vs.\ CV & $99.98\%$ vs.\ $99.96\%$ & $99.80\%$ vs.\ $99.74\%$ & $98.94\%$ vs.\ $98.92\%$ & $98.60\%$ vs.\ $98.64\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_scale_1m.pdf}
+\caption{Scaling behavior on real SIFT-1M ($128$d) from $N = 20\text{K}$ to $1{,}000{,}000$ vectors on AMD EPYC 4245P (6C/12T Zen 5). (a) Canonical zero-slack random-delete latency (1T and 12T) vs.\ non-HI \texttt{hnswlib} 1T \texttt{replace\_deleted}. (b) Incremental SHI Merkle Treap CID update latency remains sub-millisecond ($501.8\,\mu\text{s}$ mean at $1\text{M}$) because changed leaves stay flat ($\approx 33$) while treap height grows logarithmically. (c) Standalone serialized inclusion and non-membership deletion-audit proof sizes follow a tight $O(\log_2 N)$ curve, averaging $2{,}090$\,B ($2.04$\,KB) at $N = 1\text{M}$.}
+\label{fig:scale1m}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_query_and_audit.pdf}
+\caption{(a) Approximate equal-recall ($\pm 0.50$\,pp) post-delete 1T query latency comparing CanonVamana (canonical) against \texttt{hnswlib} (non-HI) across WikiText-20.5K ($384$d), Cohere-100K ($768$d), and SIFT-100K/500K/1M ($128$d). (b) Apple M4 Pro random-delete latency breakdown (Int8-Cert exact scan vs.\ canonical RobustPrune vs.\ bookkeeping/zero-wipe) together with exact FP32 pruning rates ($>99.5\%$, $0$ false prunes across $14.1\text{M}$ FP64-audited pairs).}
+\label{fig:queryaudit}
+\end{figure}
+
+Table~\ref{tab:scale1m} and Figures~\ref{fig:scale1m}--\ref{fig:queryaudit} highlight four structural scaling properties up to $N = 1{,}000{,}000$:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Bit-exact 256-bit CID invariance and erasure up to $1\text{M}$ vectors:} Across all four scales ($20\text{K}$, $100\text{K}$, $500\text{K}$, and $1{,}000{,}000$), incremental deletion produced a Merkle Root CID \emph{bit-for-bit identical} to a fresh from-scratch build on a random permutation of the $N - 100$ surviving vectors ($999{,}900$ vectors at the top scale). Every deleted slot ($400/400$) passed full physical zero-wipe verification, every standalone serialized proof ($800/800$ inclusion and $400/400$ non-membership) verified with zero access to live memory, and $1{,}600/1{,}600$ ($100\%$) tampered proofs/IDs/roots were rejected.
+\item \textbf{Sub-millisecond cryptographic audit updates and $2.04$\,KB proofs at $1\text{M}$:} As $N$ increases $50\times$ from $20\text{K}$ to $1\text{M}$, the mean number of surviving vertices whose canonical adjacency list changes remains nearly constant ($33.2 \to 33.0$), so mean treap nodes rehashed grows strictly logarithmically ($598.9 \to 858.7$) and mean incremental CID update time rises only $1.9\times$ ($262.4\,\mu\text{s} \to 501.8\,\mu\text{s}$). Standalone non-membership deletion-audit proofs scale cleanly at $\approx 103$\,B per doubling of $N$, averaging $2{,}090$\,B ($2.04$\,KB, mean depth $26.3$) at $N = 1{,}000{,}000$.
+\item \textbf{Exact Int8-Cert pruning sharpens with scale:} Because tighter $L$-NN neighborhoods raise the exact inner-product cutoff $\tau_u$ as corpus density increases, Int8-Cert AVX-512 VNNI pruning rises monotonically from $99.351\%$ at $20\text{K}$ to \textbf{$99.963\%$} at $1\text{M}$, keeping 12T canonical zero-slack random-delete latency at $34.43$\,ms mean ($152.86$\,ms 1T) at one million vectors. Exact scan work still scales linearly with $N$ in high dimensions, whereas non-HI \texttt{hnswlib} replacement deletion (\texttt{replace\_deleted}) remains sub-millisecond ($0.89$\,ms 1T) by reclaiming slots via order-dependent graph updates without canonical state or deletion-audit proofs (while \texttt{mark\_deleted} alone retains soft-deleted ghost residue).
+\item \textbf{Cross-benchmark query tradeoff:} On SIFT-1M ($128$d, AMD EPYC Zen~5), HNSW's hierarchical upper layers yield a $1.41\times$--$2.71\times$ 1T query advantage at approximate equal Recall@10 ($\pm 0.50$\,pp; spanning from $1.41\times$ at $500\text{K}$ \texttt{ef=64} [$96.68\%$ vs.\ $96.18\%$, $-0.50$\,pp] to $2.71\times$ at $100\text{K}$ \texttt{ef=128} [$0.086$\,ms vs.\ $0.232$\,ms, $99.80\%$ vs.\ $99.74\%$], with $1\text{M}$ at $0.078$\,ms vs.\ $0.148$\,ms [$95.44\%$ vs.\ $95.90\%$, $+0.46$\,pp] and $0.139$\,ms vs.\ $0.356$\,ms [$98.60\%$ vs.\ $98.64\%$, $+0.04$\,pp]). Conversely, on WikiText-20.5K ($384$d) and Cohere-100K ($768$d) on Apple M4 Pro, CanonVamana matches or outperforms \texttt{hnswlib} by up to $2.2\times$ (Figure~\ref{fig:queryaudit}a). Because corpus distribution, vector dimensionality, and hardware platform all vary between Tables~\ref{tab:m4pro} and~\ref{tab:scale1m}, this reversal reflects combined distance-cost, corpus, and platform effects rather than dimension alone.
+\end{enumerate}
+
+\section{Conclusion and Open Problems}
+\label{sec:conclusion}
+
+We have presented an integrated theoretical and empirical study of strongly history-independent approximate nearest neighbor search. In bounded doubling dimension, keyed layered-rank nested nets achieve perfect physical SHI, linear space ($2m < C < 8m$), and $2^{O(D)}(1+\log\Delta)$ expected updates (matching non-HI navigating nets) without sorting or circular dependencies, while an elementary deterministic LOCAL MIS variant provides worst-case adaptive safety. In restricted oracle models, opaque handles and pure distance oracles create sharp $\Omega(n)$-vs.-$O(\log\Delta)$ separations between SHI and Weak HI, and readable-coordinate point-anchored graphs satisfy a degree-free $n \le (Q+T^2)(2QT+1)$ tradeoff. In high dimensions, CanonVamana paired with outward-rounded Int8-Cert pruning and a set-determined SHI Merkle Treap CID delivers bit-exact canonical logical/serialized commitments, verified physical slot zero-wiping, and $\approx 2$\,KB standalone cryptographic deletion-audit proofs up to $1{,}000{,}000$ vectors.
+
+Three open problems remain: (1) whether a single shared rank $\pi$ across nested levels also satisfies $O(1)$ expected changes per level; (2) whether the $\log^* U$ dependence in deterministic adaptive-safe layered nets (Theorem~\ref{thm:local}) can be reduced or matched by a lower bound in doubling metrics; and (3) extending Theorem~\ref{thm:point-anchored}'s degree-free tradeoff from point-anchored graphs to anonymous shared-cell RAM models.
+
+\begin{thebibliography}{16}
+
+\bibitem{andersson1995new}
+A.~Andersson and T.~Ottmann.
+\newblock New tight bounds on uniquely represented dictionaries.
+\newblock \emph{SIAM Journal on Computing}, 24(5):1091--1103, 1995.
+
+\bibitem{aragon1989randomized}
+C.~R. Aragon and R.~Seidel.
+\newblock Randomized search trees.
+\newblock In \emph{Proc.\ 30th IEEE Symposium on Foundations of Computer Science (FOCS)}, pages 540--545, 1989.
+
+\bibitem{blelloch2007strongly}
+G.~E. Blelloch and D.~Golovin.
+\newblock Strongly history-independent hashing with applications.
+\newblock In \emph{Proc.\ 48th IEEE Symposium on Foundations of Computer Science (FOCS)}, pages 272--282, 2007.
+
+\bibitem{blelloch2008strongly}
+G.~E. Blelloch, D.~Golovin, and V.~Vassilevska.
+\newblock Uniquely represented data structures for computational geometry.
+\newblock In \emph{Proc.\ 11th Scandinavian Workshop on Algorithm Theory (SWAT)}, LNCS~5124, pages 17--28. Springer, 2008.
+
+\bibitem{censorhillel2016optimal}
+K.~Censor-Hillel, E.~Haramaty, and Z.~Karnin.
+\newblock Optimal dynamic distributed MIS.
+\newblock In \emph{Proc.\ ACM Symposium on Principles of Distributed Computing (PODC)}, pages 217--226, 2016.
+
+\bibitem{cherapanamjeri2025unlearning}
+Y.~Cherapanamjeri, S.~Garg, N.~Rajaraman, A.~Sekhari, and A.~Shetty.
+\newblock The space complexity of learning-unlearning algorithms.
+\newblock \emph{arXiv preprint arXiv:2506.13048}, 2025.
+
+\bibitem{ghostvectors2026}
+C.~Chakraborttii, J.~G. Alvarado, S.~Abdulofizova, and S.~Dwivedi.
+\newblock Ghost Vectors: Soft-deleted embeddings remain reconstructible in HNSW vector databases.
+\newblock \emph{arXiv preprint arXiv:2606.18497}, 2026.
+
+\bibitem{cole2006searching}
+R.~Cole and L.-A. Gottlieb.
+\newblock Searching dynamic point sets in spaces with bounded doubling dimension.
+\newblock In \emph{Proc.\ 38th ACM Symposium on Theory of Computing (STOC)}, pages 574--583, 2006.
+
+\bibitem{hartline2005characterizing}
+J.~D. Hartline, E.~S. Hong, A.~E. Mohr, W.~R. Pentney, and E.~C. Rocke.
+\newblock Characterizing history independent data structures.
+\newblock \emph{Algorithmica}, 42(1):57--74, 2005.
+
+\bibitem{krauthgamer2004navigating}
+R.~Krauthgamer and J.~R. Lee.
+\newblock Navigating nets: Simple algorithms for proximity search.
+\newblock In \emph{Proc.\ 15th ACM-SIAM Symposium on Discrete Algorithms (SODA)}, pages 798--807, 2004.
+
+\bibitem{malkov2020hnsw}
+Y.~A. Malkov and D.~A. Yashunin.
+\newblock Efficient and robust approximate nearest neighbor search using hierarchical navigable small world graphs.
+\newblock \emph{IEEE Transactions on Pattern Analysis and Machine Intelligence}, 42(4):824--836, 2020.
+
+\bibitem{naor2001anti}
+M.~Naor and V.~Teague.
+\newblock Anti-persistence: History independent data structures.
+\newblock In \emph{Proc.\ 33rd ACM Symposium on Theory of Computing (STOC)}, pages 492--501, 2001.
+
+\bibitem{pipnn2026}
+T.~Rubel, R.~Wen, L.~Dhulipala, L.~Gottesb\"uren, R.~Jayaram, and J.~\L\k{a}cki.
+\newblock PiPNN: Ultra-scalable graph-based nearest neighbor indexing.
+\newblock \emph{arXiv preprint arXiv:2602.21247}, 2026.
+
+\bibitem{pipnn2_2026}
+T.~Rubel, R.~Wen, G.~E. Blelloch, L.~Dhulipala, L.~Gottesb\"uren, J.~\L\k{a}cki, and V.~Mirrokni.
+\newblock Turbocharging PiPNN for proximity and $k$-NN graph building.
+\newblock \emph{arXiv preprint arXiv:2611.05690}, November 2026.
+
+\bibitem{subramanya2019diskann}
+S.~J. Subramanya, F.~Devvrit, H.~V. Simhadri, R.~Krishnaswamy, and R.~Kadekodi.
+\newblock DiskANN: Fast accurate billion-point nearest neighbor search on a single node.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, volume~32, 2019.
+
+\bibitem{tobey2025dolthub}
+N.~Tobey.
+\newblock Version-controlled vector indexes: Achieving structural sharing in nearest-neighbor indexes.
+\newblock \emph{DoltHub Engineering Blog}, June 2025 (beta Prolly-Tree vector indexes shipped in Dolt~2.0, May 2026). Available at \url{https://www.dolthub.com/blog/2025-06-23-vector-index-deep-dive/}.
+
+\end{thebibliography}
+
+\end{document}

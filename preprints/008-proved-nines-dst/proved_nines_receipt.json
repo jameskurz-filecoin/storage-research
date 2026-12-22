@@ -1,0 +1,777 @@
+{
+  "schema_version": "proved_nines_certified_tail_bound_v1.0",
+  "elapsed_sec": 33.818,
+  "certification_method": {
+    "arithmetic": "50-digit directed-rounding Decimal interval arithmetic (ROUND_FLOOR / ROUND_CEILING)",
+    "transcendental_safety_cushion": "1E-44",
+    "quadrature": "Exact monotonic Darboux upper/lower sums on [-12, +12] (4800 cells, exact node at 0)",
+    "normal_mass_enclosure": [
+      "0.998005288598",
+      "1.001994711402"
+    ],
+    "analytic_truncation_tail_certificate": "1.789e-33",
+    "primary_bound_type": "Cascade-renewal upper bound (safe under serialized repair queueing; no 1/r! optimism)",
+    "secondary_bound_type": "Fixed-window parallel declustered binomial tail upper bound"
+  },
+  "empirical_backblaze_inputs": {
+    "source_receipts": [
+      "investigations/moon30-hdd-laws/data/hdd_laws_receipt.json",
+      "investigations/moon22-phantom/data/phantom_durability_receipt.json"
+    ],
+    "total_drive_days": 267446913,
+    "total_failures": 10508,
+    "total_unique_serials": 401772,
+    "empirical_fleet_afr_pct": 1.4351,
+    "aged_ge5yr_ungraded_afr_pct": 2.963,
+    "aged_ge5yr_gradeA_clean_afr_pct": 1.046,
+    "estiba_lognormal_sigma_hat": 0.507,
+    "estiba_frailty_variance_v2_hat": 0.2931,
+    "estiba_batches_n": 102,
+    "estiba_mc_p_value": 0.001,
+    "tremor_mh_irr_lag_1_7d": 3.5882,
+    "tremor_mh_irr_ci95_hi": 3.8823,
+    "base_rebuild_hours": 24.0,
+    "parametric_rebuild_speedup_2_27x": 2.27,
+    "parametric_rebuild_speedup_1_51x": 1.51,
+    "rebuild_speedup_provenance": "parametric scenario assumptions (not measured cluster rebuild benchmarks)",
+    "c21_nic_speedup": 2.27,
+    "c21_unthrottled_speedup": 1.51,
+    "mr_grid_site_outage_rate_per_yr": 0.05,
+    "mr_grid_site_outage_window_hours": 72.0
+  },
+  "single_site_codes": {
+    "RS_12_9": {
+      "S1_naive_iid_24h": {
+        "description": "Naive i.i.d. baseline model (24h rebuild)",
+        "cascade_certified": {
+          "adlp_lo": "1.033430e-11",
+          "adlp_hi": "1.033430e-11",
+          "nines_certified_lower": 10.9857,
+          "nines_upper": 10.9857,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "1.722890e-12",
+          "adlp_hi": "1.722890e-12",
+          "nines_certified_lower": 11.7637,
+          "nines_upper": 11.7637,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S2_estiba_same_batch_24h": {
+        "description": "Same-batch lognormal frailty only (sigma=0.507, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "4.777626e-11",
+          "adlp_hi": "4.875849e-11",
+          "nines_certified_lower": 10.3119,
+          "nines_upper": 10.3208,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "7.969253e-12",
+          "adlp_hi": "8.133126e-12",
+          "nines_certified_lower": 11.0897,
+          "nines_upper": 11.0986,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S3_tremor_same_pod_24h": {
+        "description": "Same-pod post-failure excitation only (IRR=3.5882, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "4.767037e-10",
+          "adlp_hi": "4.767037e-10",
+          "nines_certified_lower": 9.3218,
+          "nines_upper": 9.3218,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "7.953465e-11",
+          "adlp_hi": "7.953465e-11",
+          "nines_certified_lower": 10.0994,
+          "nines_upper": 10.0994,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S4_correlated_fleet_24h": {
+        "description": "Correlated fleet: same-batch frailty + same-pod excitation (24h)",
+        "cascade_certified": {
+          "adlp_lo": "2.197847e-9",
+          "adlp_hi": "2.242985e-9",
+          "nines_certified_lower": 8.6492,
+          "nines_upper": 8.658,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "3.673875e-10",
+          "adlp_hi": "3.749382e-10",
+          "nines_certified_lower": 9.426,
+          "nines_upper": 9.4349,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4b_correlated_ci95_hi_24h": {
+        "description": "Correlated fleet upper-95%-CI excitation (IRR=3.8823, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "2.782438e-9",
+          "adlp_hi": "2.839575e-9",
+          "nines_certified_lower": 8.5467,
+          "nines_upper": 8.5556,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "4.652184e-10",
+          "adlp_hi": "4.747792e-10",
+          "nines_certified_lower": 9.3235,
+          "nines_upper": 9.3323,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4c_correlated_aged5yr_24h": {
+        "description": "Correlated aged >=5yr ungraded fleet (AFR=2.963%, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "3.969324e-8",
+          "adlp_hi": "4.050716e-8",
+          "nines_certified_lower": 7.3925,
+          "nines_upper": 7.4013,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "6.655775e-9",
+          "adlp_hi": "6.792460e-9",
+          "nines_certified_lower": 8.168,
+          "nines_upper": 8.1768,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4d_correlated_72h_slow": {
+        "description": "Correlated fleet under 72h slow rebuild",
+        "cascade_certified": {
+          "adlp_lo": "5.864954e-8",
+          "adlp_hi": "5.985053e-8",
+          "nines_certified_lower": 7.2229,
+          "nines_upper": 7.2317,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "9.861261e-9",
+          "adlp_hi": "1.006364e-8",
+          "nines_certified_lower": 7.9972,
+          "nines_upper": 8.0061,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S5_forge_diverse_placement_24h": {
+        "description": "Batch-diverse + pod-diverse placement (24h)",
+        "cascade_certified": {
+          "adlp_lo": "1.033430e-11",
+          "adlp_hi": "1.033430e-11",
+          "nines_certified_lower": 10.9857,
+          "nines_upper": 10.9857,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "1.722890e-12",
+          "adlp_hi": "1.722890e-12",
+          "nines_certified_lower": 11.7637,
+          "nines_upper": 11.7637,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6a_forge_diverse_plus_c21_unthrottled": {
+        "description": "Diverse placement + 1.51x parametric rebuild speedup (15.89h)",
+        "cascade_certified": {
+          "adlp_lo": "3.002179e-12",
+          "adlp_hi": "3.002179e-12",
+          "nines_certified_lower": 11.5226,
+          "nines_upper": 11.5226,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "5.004608e-13",
+          "adlp_hi": "5.004608e-13",
+          "nines_certified_lower": 12.3006,
+          "nines_upper": 12.3006,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6b_forge_diverse_plus_c21_nic": {
+        "description": "Diverse placement + 2.27x parametric rebuild speedup (10.57h)",
+        "cascade_certified": {
+          "adlp_lo": "8.837849e-13",
+          "adlp_hi": "8.837849e-13",
+          "nines_certified_lower": 12.0537,
+          "nines_upper": 12.0537,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "1.473166e-13",
+          "adlp_hi": "1.473166e-13",
+          "nines_certified_lower": 12.8317,
+          "nines_upper": 12.8317,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6c_forge_aged_gradeA_diverse_c21": {
+        "description": "Grade-A >=5yr (AFR=1.046%) + diverse + 2.27x parametric speedup (10.57h)",
+        "cascade_certified": {
+          "adlp_lo": "2.494668e-13",
+          "adlp_hi": "2.494668e-13",
+          "nines_certified_lower": 12.603,
+          "nines_upper": 12.603,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "4.158173e-14",
+          "adlp_hi": "4.158173e-14",
+          "nines_certified_lower": 13.3811,
+          "nines_upper": 13.3811,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      }
+    },
+    "RS_14_10": {
+      "S1_naive_iid_24h": {
+        "description": "Naive i.i.d. baseline model (24h rebuild)",
+        "cascade_certified": {
+          "adlp_lo": "8.208350e-15",
+          "adlp_hi": "8.208350e-15",
+          "nines_certified_lower": 14.0857,
+          "nines_upper": 14.0857,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "3.422001e-16",
+          "adlp_hi": "3.422001e-16",
+          "nines_certified_lower": 15.4657,
+          "nines_upper": 15.4657,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S2_estiba_same_batch_24h": {
+        "description": "Same-batch lognormal frailty only (sigma=0.507, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "1.057000e-13",
+          "adlp_hi": "1.084139e-13",
+          "nines_certified_lower": 12.9649,
+          "nines_upper": 12.9759,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "4.412778e-15",
+          "adlp_hi": "4.526123e-15",
+          "nines_certified_lower": 14.3443,
+          "nines_upper": 14.3553,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S3_tremor_same_pod_24h": {
+        "description": "Same-pod post-failure excitation only (IRR=3.5882, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "1.357522e-12",
+          "adlp_hi": "1.357522e-12",
+          "nines_certified_lower": 11.8673,
+          "nines_upper": 11.8673,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "5.667355e-14",
+          "adlp_hi": "5.667355e-14",
+          "nines_certified_lower": 13.2466,
+          "nines_upper": 13.2466,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S4_correlated_fleet_24h": {
+        "description": "Correlated fleet: same-batch frailty + same-pod excitation (24h)",
+        "cascade_certified": {
+          "adlp_lo": "1.737517e-11",
+          "adlp_hi": "1.782053e-11",
+          "nines_certified_lower": 10.7491,
+          "nines_upper": 10.7601,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "7.290459e-13",
+          "adlp_hi": "7.477592e-13",
+          "nines_certified_lower": 12.1262,
+          "nines_upper": 12.1372,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4b_correlated_ci95_hi_24h": {
+        "description": "Correlated fleet upper-95%-CI excitation (IRR=3.8823, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "2.378837e-11",
+          "adlp_hi": "2.439800e-11",
+          "nines_certified_lower": 10.6126,
+          "nines_upper": 10.6236,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "9.987078e-13",
+          "adlp_hi": "1.024341e-12",
+          "nines_certified_lower": 11.9896,
+          "nines_upper": 12.0006,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4c_correlated_aged5yr_24h": {
+        "description": "Correlated aged >=5yr ungraded fleet (AFR=2.963%, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "6.439538e-10",
+          "adlp_hi": "6.604185e-10",
+          "nines_certified_lower": 9.1802,
+          "nines_upper": 9.1911,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "2.722022e-11",
+          "adlp_hi": "2.791822e-11",
+          "nines_certified_lower": 10.5541,
+          "nines_upper": 10.5651,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4d_correlated_72h_slow": {
+        "description": "Correlated fleet under 72h slow rebuild",
+        "cascade_certified": {
+          "adlp_lo": "1.375152e-9",
+          "adlp_hi": "1.410236e-9",
+          "nines_certified_lower": 8.8507,
+          "nines_upper": 8.8616,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "5.850462e-11",
+          "adlp_hi": "6.000350e-11",
+          "nines_certified_lower": 10.2218,
+          "nines_upper": 10.2328,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S5_forge_diverse_placement_24h": {
+        "description": "Batch-diverse + pod-diverse placement (24h)",
+        "cascade_certified": {
+          "adlp_lo": "8.208350e-15",
+          "adlp_hi": "8.208350e-15",
+          "nines_certified_lower": 14.0857,
+          "nines_upper": 14.0857,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "3.422001e-16",
+          "adlp_hi": "3.422001e-16",
+          "nines_certified_lower": 15.4657,
+          "nines_upper": 15.4657,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6a_forge_diverse_plus_c21_unthrottled": {
+        "description": "Diverse placement + 1.51x parametric rebuild speedup (15.89h)",
+        "cascade_certified": {
+          "adlp_lo": "1.579358e-15",
+          "adlp_hi": "1.579358e-15",
+          "nines_certified_lower": 14.8015,
+          "nines_upper": 14.8015,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "6.583023e-17",
+          "adlp_hi": "6.583023e-17",
+          "nines_certified_lower": 16.1816,
+          "nines_upper": 16.1816,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6b_forge_diverse_plus_c21_nic": {
+        "description": "Diverse placement + 2.27x parametric rebuild speedup (10.57h)",
+        "cascade_certified": {
+          "adlp_lo": "3.092944e-16",
+          "adlp_hi": "3.092944e-16",
+          "nines_certified_lower": 15.5096,
+          "nines_upper": 15.5096,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "1.289034e-17",
+          "adlp_hi": "1.289034e-17",
+          "nines_certified_lower": 16.8897,
+          "nines_upper": 16.8897,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6c_forge_aged_gradeA_diverse_c21": {
+        "description": "Grade-A >=5yr (AFR=1.046%) + diverse + 2.27x parametric speedup (10.57h)",
+        "cascade_certified": {
+          "adlp_lo": "6.363754e-17",
+          "adlp_hi": "6.363754e-17",
+          "nines_certified_lower": 16.1963,
+          "nines_upper": 16.1963,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "2.652026e-18",
+          "adlp_hi": "2.652026e-18",
+          "nines_certified_lower": 17.5764,
+          "nines_upper": 17.5764,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      }
+    },
+    "RS_20_16": {
+      "S1_naive_iid_24h": {
+        "description": "Naive i.i.d. baseline model (24h rebuild)",
+        "cascade_certified": {
+          "adlp_lo": "6.353760e-14",
+          "adlp_hi": "6.353760e-14",
+          "nines_certified_lower": 13.197,
+          "nines_upper": 13.197,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "2.649585e-15",
+          "adlp_hi": "2.649585e-15",
+          "nines_certified_lower": 14.5768,
+          "nines_upper": 14.5768,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S2_estiba_same_batch_24h": {
+        "description": "Same-batch lognormal frailty only (sigma=0.507, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "8.171793e-13",
+          "adlp_hi": "8.381536e-13",
+          "nines_certified_lower": 12.0767,
+          "nines_upper": 12.0877,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "3.415046e-14",
+          "adlp_hi": "3.502752e-14",
+          "nines_certified_lower": 13.4556,
+          "nines_upper": 13.4666,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S3_tremor_same_pod_24h": {
+        "description": "Same-pod post-failure excitation only (IRR=3.5882, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "1.049523e-11",
+          "adlp_hi": "1.049523e-11",
+          "nines_certified_lower": 10.979,
+          "nines_upper": 10.979,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "4.385976e-13",
+          "adlp_hi": "4.385976e-13",
+          "nines_certified_lower": 12.3579,
+          "nines_upper": 12.3579,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S4_correlated_fleet_24h": {
+        "description": "Correlated fleet: same-batch frailty + same-pod excitation (24h)",
+        "cascade_certified": {
+          "adlp_lo": "1.337441e-10",
+          "adlp_hi": "1.371680e-10",
+          "nines_certified_lower": 9.8627,
+          "nines_upper": 9.8737,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "5.632184e-12",
+          "adlp_hi": "5.776681e-12",
+          "nines_certified_lower": 11.2383,
+          "nines_upper": 11.2493,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4b_correlated_ci95_hi_24h": {
+        "description": "Correlated fleet upper-95%-CI excitation (IRR=3.8823, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "1.830188e-10",
+          "adlp_hi": "1.877028e-10",
+          "nines_certified_lower": 9.7265,
+          "nines_upper": 9.7375,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "7.713898e-12",
+          "adlp_hi": "7.911779e-12",
+          "nines_certified_lower": 11.1017,
+          "nines_upper": 11.1127,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4c_correlated_aged5yr_24h": {
+        "description": "Correlated aged >=5yr ungraded fleet (AFR=2.963%, 24h)",
+        "cascade_certified": {
+          "adlp_lo": "4.925258e-9",
+          "adlp_hi": "5.050873e-9",
+          "nines_certified_lower": 8.2966,
+          "nines_upper": 8.3076,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "2.097453e-10",
+          "adlp_hi": "2.151182e-10",
+          "nines_certified_lower": 9.6673,
+          "nines_upper": 9.6783,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S4d_correlated_72h_slow": {
+        "description": "Correlated fleet under 72h slow rebuild",
+        "cascade_certified": {
+          "adlp_lo": "1.045968e-8",
+          "adlp_hi": "1.072558e-8",
+          "nines_certified_lower": 7.9696,
+          "nines_upper": 7.9805,
+          "truncation_tail_cert": "1.789e-33"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "4.497897e-10",
+          "adlp_hi": "4.612964e-10",
+          "nines_certified_lower": 9.336,
+          "nines_upper": 9.347,
+          "truncation_tail_cert": "1.789e-33"
+        }
+      },
+      "S5_forge_diverse_placement_24h": {
+        "description": "Batch-diverse + pod-diverse placement (24h)",
+        "cascade_certified": {
+          "adlp_lo": "6.353760e-14",
+          "adlp_hi": "6.353760e-14",
+          "nines_certified_lower": 13.197,
+          "nines_upper": 13.197,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "2.649585e-15",
+          "adlp_hi": "2.649585e-15",
+          "nines_certified_lower": 14.5768,
+          "nines_upper": 14.5768,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6a_forge_diverse_plus_c21_unthrottled": {
+        "description": "Diverse placement + 1.51x parametric rebuild speedup (15.89h)",
+        "cascade_certified": {
+          "adlp_lo": "1.222714e-14",
+          "adlp_hi": "1.222714e-14",
+          "nines_certified_lower": 13.9127,
+          "nines_upper": 13.9127,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "5.097424e-16",
+          "adlp_hi": "5.097424e-16",
+          "nines_certified_lower": 15.2926,
+          "nines_upper": 15.2926,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6b_forge_diverse_plus_c21_nic": {
+        "description": "Diverse placement + 2.27x parametric rebuild speedup (10.57h)",
+        "cascade_certified": {
+          "adlp_lo": "2.394757e-15",
+          "adlp_hi": "2.394757e-15",
+          "nines_certified_lower": 14.6207,
+          "nines_upper": 14.6207,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "9.981783e-17",
+          "adlp_hi": "9.981783e-17",
+          "nines_certified_lower": 16.0008,
+          "nines_upper": 16.0008,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      },
+      "S6c_forge_aged_gradeA_diverse_c21": {
+        "description": "Grade-A >=5yr (AFR=1.046%) + diverse + 2.27x parametric speedup (10.57h)",
+        "cascade_certified": {
+          "adlp_lo": "4.927508e-16",
+          "adlp_hi": "4.927508e-16",
+          "nines_certified_lower": 15.3074,
+          "nines_upper": 15.3074,
+          "truncation_tail_cert": "0.000e+3"
+        },
+        "parallel_binom_certified": {
+          "adlp_lo": "2.053672e-17",
+          "adlp_hi": "2.053672e-17",
+          "nines_certified_lower": 16.6875,
+          "nines_upper": 16.6875,
+          "truncation_tail_cert": "0.000e+3"
+        }
+      }
+    }
+  },
+  "multi_site_mr_grid_3x12": {
+    "S1_naive_iid_24h": {
+      "description": "3x12 MR-grid naive i.i.d. + 0.05/yr 72h site outage",
+      "cascade_certified": {
+        "adlp_lo": "7.035377e-13",
+        "adlp_hi": "7.035377e-13",
+        "nines_certified_lower": 12.1527,
+        "nines_upper": 12.1527,
+        "truncation_tail_cert": "0.000e+3"
+      },
+      "parallel_binom_certified": {
+        "adlp_lo": "7.035377e-13",
+        "adlp_hi": "7.035377e-13",
+        "nines_certified_lower": 12.1527,
+        "nines_upper": 12.1527,
+        "truncation_tail_cert": "0.000e+3"
+      }
+    },
+    "S4_correlated_fleet_24h": {
+      "description": "3x12 MR-grid correlated fleet (batch+pod) + 0.05/yr 72h site outage",
+      "cascade_certified": {
+        "adlp_lo": "1.789916e-10",
+        "adlp_hi": "1.828246e-10",
+        "nines_certified_lower": 9.738,
+        "nines_upper": 9.7472,
+        "truncation_tail_cert": "1.789e-33"
+      },
+      "parallel_binom_certified": {
+        "adlp_lo": "1.789691e-10",
+        "adlp_hi": "1.828012e-10",
+        "nines_certified_lower": 9.738,
+        "nines_upper": 9.7472,
+        "truncation_tail_cert": "1.789e-33"
+      }
+    },
+    "S5_forge_diverse_placement_24h": {
+      "description": "3x12 MR-grid batch/pod-diverse + 0.05/yr 72h exogenous outage",
+      "cascade_certified": {
+        "adlp_lo": "7.035377e-13",
+        "adlp_hi": "7.035377e-13",
+        "nines_certified_lower": 12.1527,
+        "nines_upper": 12.1527,
+        "truncation_tail_cert": "0.000e+3"
+      },
+      "parallel_binom_certified": {
+        "adlp_lo": "7.035377e-13",
+        "adlp_hi": "7.035377e-13",
+        "nines_certified_lower": 12.1527,
+        "nines_upper": 12.1527,
+        "truncation_tail_cert": "0.000e+3"
+      }
+    },
+    "S6b_forge_diverse_plus_c21_nic": {
+      "description": "3x12 MR-grid diverse + 2.27x parametric WAN rebuild (31.7h) on 0.05/yr outage",
+      "cascade_certified": {
+        "adlp_lo": "2.616867e-14",
+        "adlp_hi": "2.616867e-14",
+        "nines_certified_lower": 13.5822,
+        "nines_upper": 13.5822,
+        "truncation_tail_cert": "0.000e+3"
+      },
+      "parallel_binom_certified": {
+        "adlp_lo": "2.616867e-14",
+        "adlp_hi": "2.616867e-14",
+        "nines_certified_lower": 13.5822,
+        "nines_upper": 13.5822,
+        "truncation_tail_cert": "0.000e+3"
+      }
+    },
+    "S7a_pure_3site_correlated": {
+      "description": "3x12 MR-grid correlated fleet (3 sites up, >=8 drive failures, 24h)",
+      "cascade_certified": {
+        "adlp_lo": "2.249034e-14",
+        "adlp_hi": "2.340725e-14",
+        "nines_certified_lower": 13.6306,
+        "nines_upper": 13.648,
+        "truncation_tail_cert": "1.789e-33"
+      },
+      "parallel_binom_certified": {
+        "adlp_lo": "4.882227e-18",
+        "adlp_hi": "5.083534e-18",
+        "nines_certified_lower": 17.2938,
+        "nines_upper": 17.3114,
+        "truncation_tail_cert": "1.789e-33"
+      }
+    },
+    "S7b_pure_3site_diverse_c21": {
+      "description": "3x12 MR-grid diverse + 2.27x parametric speedup (3 sites up, >=8 drive failures)",
+      "cascade_certified": {
+        "adlp_lo": "8.132464e-24",
+        "adlp_hi": "8.132464e-24",
+        "nines_certified_lower": 23.0898,
+        "nines_upper": 23.0898,
+        "truncation_tail_cert": "0.000e+3"
+      },
+      "parallel_binom_certified": {
+        "adlp_lo": "1.615932e-27",
+        "adlp_hi": "1.615932e-27",
+        "nines_certified_lower": 26.7916,
+        "nines_upper": 26.7916,
+        "truncation_tail_cert": "0.000e+3"
+      }
+    }
+  },
+  "certified_intervention_gains": {
+    "RS_12_9": {
+      "nines_lost_to_estiba_same_batch": 0.6738,
+      "nines_lost_to_tremor_same_pod": 1.6639,
+      "total_phantom_nines_gap_iid_minus_correlated": 2.3365,
+      "gain_i_batch_and_pod_diverse_placement_nines": 2.3365,
+      "gain_ii_c21_unthrottled_1_51x_extra_nines": 0.5369,
+      "gain_ii_c21_nic_2_27x_extra_nines": 1.068,
+      "total_single_site_forge_gain_diverse_plus_c21_nines": 3.4045,
+      "gain_iii_mr_grid_3x12_outage_over_correlated_single_site_nines": 1.0888,
+      "gain_iii_mr_grid_3x12_diverse_c21_outage_over_correlated_single_site_nines": 4.933,
+      "gain_iii_mr_grid_3x12_pure_drive_over_correlated_single_site_nines": 4.9814,
+      "gain_iii_mr_grid_3x12_pure_drive_diverse_c21_over_correlated_single_site_nines": 14.4406,
+      "parallel_binom_comparison": {
+        "naive_iid_nines": 11.7637,
+        "correlated_fleet_nines": 9.426,
+        "forge_diverse_nines": 11.7637,
+        "forge_diverse_plus_c21_nines": 12.8317,
+        "total_forge_gain_nines": 3.4057
+      }
+    },
+    "RS_14_10": {
+      "nines_lost_to_estiba_same_batch": 1.1208,
+      "nines_lost_to_tremor_same_pod": 2.2184,
+      "total_phantom_nines_gap_iid_minus_correlated": 3.3366,
+      "gain_i_batch_and_pod_diverse_placement_nines": 3.3366,
+      "gain_ii_c21_unthrottled_1_51x_extra_nines": 0.7158,
+      "gain_ii_c21_nic_2_27x_extra_nines": 1.4239,
+      "total_single_site_forge_gain_diverse_plus_c21_nines": 4.7605,
+      "gain_iii_mr_grid_3x12_outage_over_correlated_single_site_nines": -1.0111,
+      "gain_iii_mr_grid_3x12_diverse_c21_outage_over_correlated_single_site_nines": 2.8331,
+      "gain_iii_mr_grid_3x12_pure_drive_over_correlated_single_site_nines": 2.8815,
+      "gain_iii_mr_grid_3x12_pure_drive_diverse_c21_over_correlated_single_site_nines": 12.3407,
+      "parallel_binom_comparison": {
+        "naive_iid_nines": 15.4657,
+        "correlated_fleet_nines": 12.1262,
+        "forge_diverse_nines": 15.4657,
+        "forge_diverse_plus_c21_nines": 16.8897,
+        "total_forge_gain_nines": 4.7635
+      }
+    },
+    "RS_20_16": {
+      "nines_lost_to_estiba_same_batch": 1.1203,
+      "nines_lost_to_tremor_same_pod": 2.218,
+      "total_phantom_nines_gap_iid_minus_correlated": 3.3343,
+      "gain_i_batch_and_pod_diverse_placement_nines": 3.3343,
+      "gain_ii_c21_unthrottled_1_51x_extra_nines": 0.7157,
+      "gain_ii_c21_nic_2_27x_extra_nines": 1.4237,
+      "total_single_site_forge_gain_diverse_plus_c21_nines": 4.758,
+      "gain_iii_mr_grid_3x12_outage_over_correlated_single_site_nines": -0.1247,
+      "gain_iii_mr_grid_3x12_diverse_c21_outage_over_correlated_single_site_nines": 3.7195,
+      "gain_iii_mr_grid_3x12_pure_drive_over_correlated_single_site_nines": 3.7679,
+      "gain_iii_mr_grid_3x12_pure_drive_diverse_c21_over_correlated_single_site_nines": 13.2271,
+      "parallel_binom_comparison": {
+        "naive_iid_nines": 14.5768,
+        "correlated_fleet_nines": 11.2383,
+        "forge_diverse_nines": 14.5768,
+        "forge_diverse_plus_c21_nines": 16.0008,
+        "total_forge_gain_nines": 4.7625
+      }
+    }
+  }
+}

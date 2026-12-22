@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Storage grid with one repaired cell">
+  <style>
+    .cell { fill: #111318; }
+    .parity { fill: none; stroke: #111318; stroke-width: 2; }
+    .repair { fill: #0066CC; }
+    @media (prefers-color-scheme: dark) {
+      .cell { fill: #F2F4F8; }
+      .parity { stroke: #F2F4F8; }
+      .repair { fill: #4EA8FF; }
+    }
+  </style>
+  <g shape-rendering="crispEdges">
+    <rect class="cell" x="2" y="2" width="8" height="8"/>
+    <rect class="cell" x="12" y="2" width="8" height="8"/>
+    <rect class="parity" x="23" y="3" width="6" height="6"/>
+    <rect class="cell" x="2" y="12" width="8" height="8"/>
+    <rect class="repair" x="12" y="12" width="8" height="8"/>
+    <rect class="cell" x="22" y="12" width="8" height="8"/>
+    <rect class="parity" x="3" y="23" width="6" height="6"/>
+    <rect class="cell" x="12" y="22" width="8" height="8"/>
+    <rect class="cell" x="22" y="22" width="8" height="8"/>
+  </g>
+</svg>

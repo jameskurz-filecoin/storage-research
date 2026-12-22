@@ -1,0 +1,885 @@
+\documentclass[10pt]{article}
+
+\usepackage[left=0.76in,right=0.76in,top=0.72in,bottom=0.74in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amsthm,mathtools}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\titlespacing*{\section}{0pt}{8pt plus 2pt minus 2pt}{4pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{6pt plus 1pt minus 1pt}{3pt plus 1pt}
+\renewcommand{\bibfont}{\footnotesize}
+\setlength{\bibsep}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.75}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\inner}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\abs}[1]{\left| #1 \right|}
+\newcommand{\code}[1]{\texttt{\footnotesize #1}}
+\newcommand{\brk}{\allowbreak}
+
+\title{\textbf{Cert4: Certified 4-Bit Exact Sparse GPU Attention Serving and Single-GPU Billion-Scale Vector Screening}}
+
+\author{
+  James Kurz\\
+  Filecoin Foundation\\
+  \texttt{james@fil.org}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Single-GPU HBM3 capacity limits both concurrent million-token LLM decoding and billion-scale exact vector search. Existing certified GPU screening engines store FP16/INT8 rows (128--304 B per 128d item), exceeding an 80 GB H100 beyond 500M vectors or one 1M-token BF16 session. We present Cert4, a 4-bit orthogonal-residual certified screening engine at exactly 70.0 B/item in HBM3 with deterministic zero-false-dismissal exclusion, host-DRAM exact verification, and Lean 4 proofs of its discrete algebraic inequalities. For long-context LLM decoding, Cert4-Serve diagnoses a 47x--97x survivor collapse of truncated-PCA screening under true continuous 1M-token prefill and eliminates it via a zero-PCA full-128d NF4 layout with exact FP32-mantissa Tensor Core accumulation, hot-window bootstrapping, post-verify threshold compaction, and a 1 KB shared-memory nibble-pair LUT. On one H100, Cert4-Serve runs live 28-layer $B=4\times 1\text{M}$ Qwen2.5-7B-Instruct-1M decoding (12 steps; Sessions 1--3 circularly shifted from Session 0) in 48.67 GB pre-decode (57.82 GB post-decode) VRAM at 6.771 aggregate tok/s with 0 BF16 ULP error vs.\ the defined sparse top-$k$ operator (not dense attention) on the final-step Layer-14 FP64 oracle, beats FlashInfer 0.7.8 BF16 on 6/10 strided 1M layers on device, and outperforms libcertex 0.1.0 by 4.35x--29.36x per layer. We also introduce Cert4-DenseEq for segment mean-value compensation and closed-loop fallback, with algebraic bounds checked across 42 public (54 total) Lean 4.20.0 theorems. For exact Euclidean search, Cert4 fits all 1B vectors of BIGANN-1B resident on one H100 (70.22 GB HBM3) with 10,000/10,000 exact recall at 359.5 batch-2048 QPS (W4A8) and 99.9998\% host-fetch pruning (NF4), plus a Hopper WGMMA assessment.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+High-bandwidth memory (HBM3) capacity per GPU has become a primary systems bottleneck across two foundational retrieval workloads in modern AI infrastructure: long-context autoregressive decoding in large language models (LLMs) and billion-scale exact nearest-neighbor vector search. Although accelerators such as the NVIDIA H100 80~GB SXM5 deliver substantial Tensor Core throughput and 3.35~TB/s of HBM3 memory bandwidth, their physical HBM3 capacity (\code{nvidia-smi}: 81,559~MiB, or 85.52~GB; 85.02~GB / 79.18~GiB CUDA-usable capacity reported to the serving process) imposes a sharp operational cliff on concurrency and corpus scale.
+
+In long-context LLM serving, a single 1,000,000-token BF16 key-value (KV) cache for \code{Qwen2.5-7B-Instruct-1M}~\cite{yang2025qwen251m} (28 layers, $H_{\mathrm{kv}}=4$ grouped-query attention KV heads, head dimension $d=128$) consumes 57.34~GB alongside 15.23~GB of model weights (72.57~GB total). Serving $B=2$ concurrent 1M-token sessions requires 129.92~GB and immediately triggers an out-of-memory (OOM) failure on one H100. Offloading inactive KV caches to host DRAM and streaming an entire 1M-token context back across PCIe Gen5 at 57.3~GB/s incurs a 1,001.21~ms stall in BF16 (or 500.46~ms in FP8), breaking interactive decode latency budgets. Similarly, in exact Euclidean vector search over the official 128-dimensional \code{BIGANN-1B} corpus~\cite{jegou2011bigann} ($N=10^9$ vectors), raw 1-byte coordinates occupy 128.0~GB, while existing certified GPU screening engines such as CertEx~\cite{zhao2026certex} and Zarc (\code{libcertex})~\cite{zhao2026zarc} store 128--304~B per vector in FP16 or INT8, exceeding single-H100 HBM3 capacity above 500M vectors.
+
+Existing systems force practitioners to trade deterministic exactness for single-GPU capacity. Approximate KV-cache compression methods such as KIVI~\cite{liu2024kivi}, KVQuant~\cite{hooper2024kvquant}, and TurboQuant~\cite{zandieh2025turboquant}, along with approximate sparse attention selectors such as Quest~\cite{tang2024quest}, InfiniGen~\cite{lee2024infinigen}, ShadowKV~\cite{sun2025shadowkv}, RetrievalAttention~\cite{liu2024retrievalattention}, ArkVale~\cite{chen2024arkvale}, and RetroInfer~\cite{chen2025retroinfer,chen2026retroinferv2}, reduce HBM footprint or memory traffic without deterministic guarantees that the true highest-scoring keys are retained for every query. In billion-scale vector search, graph indices such as DiskANN~\cite{subramanya2019diskann} and CAGRA~\cite{ootomo2024cagra}, or rotational quantizers such as RaBitQ~\cite{gao2024rabitq,gao2025extendedrabitq} and MRQ~\cite{yang2024mrq}, achieve high query throughput with empirical or probabilistic recall rather than zero-false-dismissal guarantees across all queries. Conversely, exact dense attention engines (FlashAttention-2/3~\cite{dao2024flashattention2,shah2024flashattention3}, FlashInfer~\cite{ye2025flashinfer}, vLLM PagedAttention~\cite{kwon2023vllm}) and FP16/INT8 certified exclusion engines~\cite{zhao2026certex,zhao2026zarc} preserve exactness at the cost of multi-GPU sharding once payloads exceed 80~GB.
+
+This paper demonstrates that a unified 4-bit certified screening representation at exactly \textbf{70.0~B per 128-dimensional item in HBM3} resolves this capacity wall without sacrificing deterministic exactness. By combining an orthogonal-residual exclusion bound, a $1/64$-grid-snapped NF4 codebook whose Tensor Core \code{mma.sync} partial sums remain bit-exact inside IEEE-754 binary32's 24-bit mantissa, strict directed rounding during encoding and screening, pinned host-DRAM storage for exact original records, and machine-checked Lean~4~\cite{moura2021lean4} formal proofs, \textbf{Cert4} doubles the single-H100 exact capacity frontier across both long-context LLM serving and billion-scale Euclidean vector search.
+
+\paragraph{Scoped Contributions and Explicit Operating Boundaries.}
+Public prior work established certified low-precision exclusion with host-backed exact verification~\cite{zhao2026certex,zhao2026zarc}, progressive projection-plus-quantization with tail summaries~\cite{yang2024mrq}, GPU summary indices paired with CPU KV offload~\cite{chen2024arkvale,chen2025retroinfer,xie2026hisparse}, and deterministic softmax tail-mass bounds~\cite{singh2026tailmass,calver2026runtime,li2026cvsa}. Within this design space, we make four scoped systems and formal-methods contributions, empirically verified on single-tenant NVIDIA H100 80~GB SXM5 hardware, with the underlying discrete algebraic integer-weight and seminorm inequalities formally checked in Lean~4.20.0:
+
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Diagnosis and Resolution of the Continuous-1M Survivor Collapse (\code{Cert4-Serve}).} We show that two-stage truncated-PCA screening (64+48 dims, effective under chunked key extraction) suffers a $47\times$--$97\times$ Stage-1 survivor-rate collapse under true continuous 1,000,000-token causal prefill (11.63\%--65.09\% survivors on \code{Qwen2.5-7B-Instruct-1M}; 61.00\%--69.82\% on continuous 262K \code{Llama-3-8B}). Replacing truncated PCA with a zero-PCA full-128d 70.0~B/token layout ($K_1=128, K_2=0, Q_{\max}=511$), clustered hot-window bootstrapping, exact post-verify threshold compaction, and a 1~KB shared-memory nibble-pair lookup table (\code{pair\_lut[256]}) reduces Stage-1 survivors by $4.4\times$--$164\times$ and slashes per-layer finalize latency up to $49.0\times$. On continuous 1M \code{Qwen2.5-7B-Instruct-1M}, \code{Cert4-Serve v4} outperforms CUDA-graphed \code{FlashInfer 0.7.8 BF16} (0.651~ms) on 6/10 strided layers plus Layer~14 (0.507--0.610~ms device; 0.643~ms non-L0 mean) and beats \code{libcertex 0.1.0} by $4.35\times$--$29.36\times$ per layer ($61\times$--$78\times$ faster host build) while executing full GQA K+V+softmax at 0 BF16 ULP error relative to the defined sparse top-$k$ operator (Eq.~\eqref{eq:exact_sparse_attn}).
+  \item \textbf{Live Single-H100 $B=4\times 1\text{M}$ Concurrent Exact Serving and Neutral Baseline Analysis.} We execute live 28-layer $B=4\times 1\text{M}$ concurrent \code{Qwen2.5-7B-Instruct-1M} decoding (12 generated steps, $N=1{,}000{,}000 \to 1{,}000{,}012$; Session~0 from continuous 1M prefill and Sessions~1--3 via circular block shifts of Session~0, Section~\ref{sec:eval_live_4x1m}) on one H100 in 48.67~GB pre-decode (57.82~GB post-decode snapshot, 27.20~GB free, 229.38~GB pinned host KV) at 6.771 aggregate tok/s (1.693 tok/s/user), verified by an exhaustive 112-head FP64 oracle on Layer~14 at the final step (\code{exact\_\brk topk\_ok=1}, 0 BF16 ULP error relative to the defined sparse top-$k$ operator, not dense attention) where dense BF16 $B=2\times 1\text{M}$ triggers live CUDA OOM (129.92~GB required). We also conduct a neutral baseline comparison against \code{vLLM 0.24.0} with TurboQuant 4-bit and K8V4 KV quantization, clearly delineating the operating regimes where resident \code{FlashInfer FP8} (0.376~ms/layer) and \code{vLLM} lead ($\le 2.85\text{M}$ active tokens) versus where \code{Cert4-Serve} enables higher multi-session 1M concurrency with exact key selection.
+  \item \textbf{Compensated Output Certificates (\code{Cert4-DenseEq}) and Algebraic Lean~4 Verification.} To bridge exact sparse top-$k$ attention and dense softmax outputs, we introduce contiguous segment mean-value compensation with an algebraic worst-case $L_2$ error bound and closed-loop head-selective fallback. Two pure-kernel Lean~4.20.0 modules (\code{Cert4ExactExclusion.lean}, 323 lines; \code{Cert4DenseEq.lean}, 1,011 lines, 42 public / 54 total theorem declarations, 16 principal exported theorems; 0 \code{sorry}, 0 custom axioms, 0 \code{native\_decide}, zero Mathlib dependencies) verify the underlying discrete algebraic integer-weight and seminorm inequalities (without real Euclidean softmax instantiation or CUDA refinement inside Lean). We evaluate both an exhaustive-score quality prototype (1.26$\times$--2.04$\times$ KL reduction at \code{fb20}) and a live 4-bit CUDA kernel audited empirically under explicit additive/relative tolerances (0 audit violations across 25,088 sampled heads at 262K).
+  \item \textbf{Single-H100 Resident Exact Billion-Vector Search (\code{BIGANN-1B}) and Hopper WGMMA Assessment.} Using the progressive two-stage 70.0~B/vector layout (70.00~GB payload, 70.22~GB resident HBM3, 14.1~GB free), \code{Cert4} holds all 1,000,000,000 vectors of official \code{BIGANN-1B} resident on one H100, achieving 10,000/10,000 (100.000\%) exact recall at 359.5~QPS (W4A8, $B=2{,}048$ batch throughput, 25.39~s build) and 266.7~QPS (NF4, 20.83~s build, 99.9998\% host-fetch pruning), whereas \code{libcertex} FP16/INT8 exceeds single-H100 HBM3 above 500M vectors. We also report a negative systems finding: a sound Hopper \code{wgmma.mma\_async} L2 kernel (\code{EXIT=0}, 10,000/10,000 exact) stalled at 0.092~TB/s effective payload throughput (273~QPS at 1B) due to 4-bit nibble unpacking and SW32 shared-memory staging serialization, justifying retention of the faster \code{mma.sync} baseline and clarifying where multi-shard FP16 streaming remains faster for offline batch workloads.
+\end{enumerate}
+
+\section{Mathematical Foundations and Directed-Rounding Certified Exclusion}
+\label{sec:math}
+
+This section defines our exact scoring oracles, derives the orthogonal-residual upper bound and its pure-kernel Lean~4 formalization, establishes zero-rounding Tensor Core accumulation on the $1/64$-snapped NF4 grid, and details the IEEE-754 directed-rounding discipline enforced across all CUDA kernels.
+
+\subsection{Exact Scoring Oracles and Zero-False-Dismissal Specification}
+
+To eliminate any ambiguity between exact top-$k$ retrieval, dense attention fidelity, and reduced-precision rounding, we state both scoring contracts explicitly.
+
+\begin{definition}[Exact Top-$k$ Attention Oracle]
+\label{def:attn_oracle}
+Let a query head $q \in \R^{128}$ and cached keys $K = \{k_0, \dots, k_{N-1}\} \subset \R^{128}$ be stored as exact IEEE-754 BF16 bit patterns promoted losslessly to FP64. The reference inner product (\code{ref\_dot\_fp64} in \code{cert4\_serve\_math.hpp}) is the coordinate-ordered FP64 fused multiply-add sum:
+\begin{equation}
+  s_{\mathrm{ref}}(q, k_i) \;=\; \operatorname{fma}_{d=0}^{127}\!\bigl(\operatorname{double}(q_d),\, \operatorname{double}(k_{i,d})\bigr).
+  \label{eq:ref_dot}
+\end{equation}
+Given top-$k$ budget $k \in \{64, 128, 256\}$, sink length $L_{\mathrm{sink}}$, and recent window $L_{\mathrm{rec}}$, an exact sparse top-$k$ attention operator returns the deterministically exact top-$k$ index set $T_k(q) \subseteq \{0, \dots, N-1\}$ under $s_{\mathrm{ref}}$, constructs the deduplicated union $S = T_k(q) \cup [0, L_{\mathrm{sink}}) \cup [N - L_{\mathrm{rec}}, N)$, gathers the exact BF16 values $V[S]$, and evaluates exact FP64 softmax-weighted aggregation rounded to nearest-even BF16:
+\begin{equation}
+  o_S(q) \;=\; \frac{\sum_{i \in S} \exp\!\bigl((s_{\mathrm{ref}}(q,k_i) - m_S)\,\gamma\bigr)\, v_i}{\sum_{i \in S} \exp\!\bigl((s_{\mathrm{ref}}(q,k_i) - m_S)\,\gamma\bigr)}, \qquad m_S = \max_{i \in S} s_{\mathrm{ref}}(q, k_i), \quad \gamma = d^{-1/2}.
+  \label{eq:exact_sparse_attn}
+\end{equation}
+\end{definition}
+
+Definition~\ref{def:attn_oracle} separates two orthogonal concerns: (i) \emph{selection exactness} relative to~\eqref{eq:exact_sparse_attn}, where \code{Cert4-Serve} guarantees zero false dismissals (\code{exact\_topk\_ok = 1}, 0 BF16 ULP output error, with boundary ties logged explicitly as \code{has\_boundary\_ties = 0} across all audited layers); and (ii) \emph{truncation error} relative to dense softmax over all $N$ tokens, which we quantify via perplexity, KL divergence, needle-in-a-haystack (NIAH) accuracy, deterministic tail-mass auditing (Section~\ref{sec:eval_layers}), and compensated $L_2$ certificates (Section~\ref{sec:dense_eq}).
+
+For Euclidean nearest-neighbor search on \code{SIFT-1M} and \code{BIGANN-1B}, inputs are 8-bit unsigned vectors $q, x_i \in \{0, \dots, 255\}^{128}$, and the exact oracle is the integer squared $L_2$ distance:
+\begin{equation}
+  d_{\mathrm{ref}}^2(q, x_i) \;=\; \norm{q - x_i}_2^2 \;=\; \norm{q}_2^2 + \norm{x_i}_2^2 - 2\inner{q}{x_i}.
+  \label{eq:ref_l2}
+\end{equation}
+
+\begin{definition}[Certified Exclusion]
+Let $\tau(q)$ be a valid running threshold established from $k$ already-verified exact candidates (a lower bound on the $k$-th largest inner product for attention, or an upper bound on the $k$-th smallest squared distance for $L_2$ search). A certified screening kernel computes a deterministic inner-product upper bound $U(q, i) \ge \inner{q}{x_i}$ (or squared-distance lower bound $L(q, i) \le \norm{q - x_i}_2^2$) from compact HBM3 codes and rejects index $i$ if and only if $U(q, i) < \tau(q)$ (respectively $L(q, i) > \tau(q)$). Soundness of $U$ (or $L$) guarantees \emph{zero false dismissals} on every query.
+\end{definition}
+
+\subsection{Orthogonal-Residual Decomposition and Exact Cleared-Denominator Bounds}
+
+Before indexing, each vector (or centered KV key $k_i - \mu_h$) is multiplied by a host-validated $d \times d$ orthogonal matrix $R \in \R^{d \times d}$ satisfying the Gram row-sum check $\norm{R R^\top - I}_\infty \le 2^{-16}$ (\code{check\_rotation\_matrix} in \code{cert4\_serve\_math.hpp}). Orthogonal rotation preserves inner products and Euclidean norms while distributing coordinate energy evenly across dimensions, mitigating axis-aligned outliers that degrade 4-bit scalar quantization.
+
+Consider a rotated data block $z \in \R^K$ ($K \le d$) and its 4-bit quantized code vector $\hat{z} \in \R^K$ with $\norm{\hat{z}}_2 > 0$. Rather than bounding the raw quantization error $\norm{z - \hat{z}}_2$ directly via Cauchy-Schwarz, we decompose $z - \hat{z}$ into a component parallel to $\hat{z}$ and an orthogonal residual $e_\perp$:
+\begin{equation}
+  z - \hat{z} \;=\; \alpha \hat{z} + e_\perp, \qquad \inner{e_\perp}{\hat{z}} = 0, \qquad \beta = 1 + \alpha = \frac{\inner{z}{\hat{z}}}{\norm{\hat{z}}_2^2}, \qquad \varepsilon = \norm{e_\perp}_2 = \norm{z - \beta \hat{z}}_2.
+  \label{eq:orth_decomp}
+\end{equation}
+For any rotated query block $q \in \R^K$, decompose $q = q_\parallel + q_\perp$ with $q_\parallel = \frac{\inner{q}{\hat{z}}}{\norm{\hat{z}}_2^2}\hat{z}$ and $q_\perp = q - q_\parallel \perp \hat{z}$. Because $\inner{q_\parallel}{e_\perp} = 0$, the inner-product approximation error depends strictly on the perpendicular query component $q_\perp$:
+\begin{equation}
+  \abs{\inner{q}{z} - \beta \inner{q}{\hat{z}}} \;=\; \abs{\inner{q_\perp}{e_\perp}} \;\le\; \norm{q_\perp}_2 \norm{e_\perp}_2 \;=\; \sqrt{\norm{q}_2^2 - \frac{\inner{q}{\hat{z}}^2}{\norm{\hat{z}}_2^2}}\;\varepsilon.
+  \label{eq:orth_bound_real}
+\end{equation}
+The factor $\sqrt{\norm{q}_2^2 - \inner{q}{\hat{z}}^2 / \norm{\hat{z}}_2^2} = \norm{q}_2 \sin\theta(q, \hat{z})$ contracts whenever the angle $\theta(q, \hat{z})$ between the query and code vector is small (or near $\pi$), tightening the exclusion bound precisely on the near-aligned candidates that determine the pruning boundary.
+
+We formally machine-checked this bound and its companion invariants in cleared-denominator integer arithmetic inside \code{Cert4ExactExclusion.lean} (323 lines, Lean~4.20.0, 0 \code{sorry}, 0 custom axioms, 0 \code{native\_decide}, zero Mathlib dependencies).
+
+\begin{theorem}[Exact Orthogonal-Residual Exclusion Soundness, \code{Cert4ExactExclusion.lean}]
+\label{thm:orth_excl}
+Let $q, z, \hat{z}, e_\perp \in \Z^K$ with $Z = \norm{\hat{z}}_2^2 > 0$, $\inner{e_\perp}{\hat{z}} = 0$, and $Z(z - \hat{z}) = \alpha_{\mathrm{num}}\hat{z} + e_\perp$ for $\alpha_{\mathrm{num}} \in \Z$. Define $\mathrm{err} = Z\inner{q}{z} - (Z + \alpha_{\mathrm{num}})\inner{q}{\hat{z}}$. Then:
+\begin{equation}
+  Z\bigl(Z \cdot \mathrm{err}^2\bigr) \;\le\; Z\Bigl(\bigl(Z\norm{q}_2^2 - \inner{q}{\hat{z}}^2\bigr)\norm{e_\perp}_2^2\Bigr).
+  \label{eq:lean_orth_sq}
+\end{equation}
+Dividing by $Z^3 > 0$ and taking square roots recovers~\eqref{eq:orth_bound_real}. Moreover, the orthogonal-residual factor is bounded above by the Cauchy-Schwarz prefilter factor:
+\begin{equation}
+  Z\norm{q}_2^2 - \inner{q}{\hat{z}}^2 \;\le\; Z\norm{q}_2^2.
+  \label{eq:cs_dominates}
+\end{equation}
+\end{theorem}
+
+\begin{proof}[Proof structure (verified in Lean~4.20.0)]
+First, \code{cauchy\_schwarz\_int} proves $\inner{u}{v}^2 \le \norm{u}_2^2 \norm{v}_2^2$ for arbitrary equal-length integer lists by induction on $K$ using the Lagrange cross-term identity $a^2 \norm{y}_2^2 + b^2 \norm{x}_2^2 - 2ab\inner{x}{y} = \sum_j (a y_j - b x_j)^2 \ge 0$ (\code{lagrange\_step}). Second, \code{perp\_normSq\_identity} expands $\inner{q_\perp}{q_\perp}$ for $q_\perp = Z q - \inner{q}{\hat{z}}\hat{z}$ to obtain $\norm{q_\perp}_2^2 = Z(Z\norm{q}_2^2 - \inner{q}{\hat{z}}^2)$. Third, taking the inner product of $q$ with $Z(z - \hat{z}) = \alpha_{\mathrm{num}}\hat{z} + e_\perp$ yields $\inner{q}{e_\perp} = \mathrm{err}$, and orthogonality $\inner{\hat{z}}{e_\perp} = 0$ gives $\inner{q_\perp}{e_\perp} = Z \cdot \mathrm{err}$. Applying \code{cauchy\_schwarz\_int} to $(q_\perp, e_\perp)$ yields~\eqref{eq:lean_orth_sq} (\code{orthogonal\_residual\_exclusion\_sq}). Finally, \code{cs\_prefilter\_dominates\_orth} follows directly from $\inner{q}{\hat{z}}^2 \ge 0$.
+\end{proof}
+
+Inequality~\eqref{eq:cs_dominates} yields an immediate systems optimization: in the fused CUDA epilogue, every item is tested first with the cheap bilinear Cauchy-Schwarz prefilter (\code{upper\_cs}, requiring no division or square root). Only the small fraction of items surviving \code{upper\_cs} evaluate the tighter orthogonal-residual square root (\code{upper}).
+
+\begin{theorem}[Progressive Two-Stage and Outward-Rounded $L_2$ Soundness]
+\label{thm:prog_l2}
+Let $q = (q_1, q_2, q_t)$ and $x = (x_1, x_2, x_t)$ be block partitions with conservative upper bounds $u_1 \ge \inner{q_1}{x_1}$, $u_2 \ge \inner{q_2}{x_2}$, $t_1 \ge \inner{q_2}{x_2} + \inner{q_t}{x_t}$, and $t_2 \ge \inner{q_t}{x_t}$. If $\inner{q}{x} \ge \tau$, then both $u_1 + t_1 \ge \tau$ and $u_1 + u_2 + t_2 \ge \tau$ (\code{progressive\_two\_stage\_sound}). For squared Euclidean distance, if $q_{\mathrm{lo}} \le \norm{q}_2^2$, $x_{\mathrm{lo}} \le \norm{x}_2^2$, and $u_{\mathrm{dot}} \ge \inner{q}{x}$, then $\norm{q}_2^2 + \norm{x}_2^2 - 2\inner{q}{x} \le \tau$ implies $q_{\mathrm{lo}} + x_{\mathrm{lo}} - 2 u_{\mathrm{dot}} \le \tau$ (\code{l2\_outward\_rounding\_sound}).
+\end{theorem}
+
+\subsection{Exact Scaled-Integer NF4 Tensor Core MMA Grid}
+\label{sec:nf4_grid}
+
+A central correctness obstacle in GPU certified screening is floating-point rounding inside Tensor Core \code{mma.sync} instructions, whose internal accumulation tree order is undocumented and non-associative. Cert4 eliminates MMA mantissa rounding altogether by snapping the 16-level symmetric Gaussian NF4 codebook onto exact integer multiples of $2^{-6} = 1/64$, as enumerated in Table~\ref{tab:nf4_codebook}.
+
+\begin{table}[t]
+\centering
+\caption{Cert4 16-level symmetric $1/64$-snapped NF4 codebook ($\mathcal{C}_{\mathrm{NF4}}$, \code{nf4\_level} in \code{cert4\_serve\_attn.cu} and \code{level} in \code{cert4\_math.cuh}) and exact FP32-mantissa MMA bit-budget bounds.}
+\label{tab:nf4_codebook}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\textbf{Nibble Index $i \in \{8,\dots,15\}$} & 8 & 9 & 10 & 11 & 12 & 13 & 14 & 15 \\
+\textbf{Mirror Index $i \in \{7,\dots,0\}$}  & 7 & 6 &  5 &  4 &  3 &  2 &  1 &  0 \\
+\midrule
+\textbf{Exact Integer Numerator $\pm v_j$} & $\pm 8$ & $\pm 25$ & $\pm 42$ & $\pm 60$ & $\pm 80$ & $\pm 104$ & $\pm 132$ & $\pm 175$ \\
+\textbf{Exact Codebook Level $c_i = \pm v_j / 64$} & $\pm 0.1250$ & $\pm 0.3906$ & $\pm 0.6563$ & $\pm 0.9375$ & $\pm 1.2500$ & $\pm 1.6250$ & $\pm 2.0625$ & $\pm 2.7344$ \\
+\midrule
+\multicolumn{9}{@{}l}{\textit{Exact FP32 24-Bit Mantissa Bounds (Zero MMA Rounding Error Regardless of Hardware Reduction Order):}} \\
+\multicolumn{9}{@{}l}{\quad \code{Cert4} L2 Stage 1 ($K=64, Q_{\max}=1023$): $64 \times 175 \times 1023 = 11{,}457{,}600 < 2^{24} = 16{,}777{,}216$ (Lean \code{decide}).} \\
+\multicolumn{9}{@{}l}{\quad \code{Cert4-Serve} Full-128d ($K=128, Q_{\max}=511$): $128 \times 175 \times 511 = 11{,}446{,}400 < 2^{24} = 16{,}777{,}216$ (C++ \code{static\_assert}).} \\
+\multicolumn{9}{@{}l}{\quad Code squared norm ($K=128$): $128 \times 175^2 = 3{,}920{,}000 < 2^{24}$ (exact $2^{-12}$ grid for $\norm{c}_2^2$).} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Every codebook level $c_i \in \mathcal{C}_{\mathrm{NF4}}$ has an exact 8-bit integer numerator scaled by $2^{-6}$, so it is represented with zero rounding error in IEEE-754 FP16 (which has 11 bits of significand precision). At query time, each rotated query block $q \in \R^K$ is uniformly quantized to integer-valued FP16 coordinates $a_j = \operatorname{rint}(\operatorname{clamp}(q_j / s_q, -Q_{\max}, Q_{\max}))$ with scale $s_q = \max_j |q_j| / Q_{\max}$ and exact outward-rounded query quantization residual $e_q = \norm{q - s_q a}_2$.
+
+\begin{proposition}[Zero-Rounding FP32 Tensor Core Accumulation]
+\label{prop:exact_mma}
+Every partial product $a_j c_j$ and every intermediate partial sum of $\sum_{j=0}^{K-1} a_j c_j$ executed by \code{mma.sync.\brk aligned.\brk m16n8k16.\brk row.\brk col.\brk f32.\brk f16.\brk f16.\brk f32} is an exact integer multiple of $2^{-6}$ whose integer numerator has absolute value at most $K \cdot 175 \cdot Q_{\max}$. Under both \code{Cert4} L2 ($K=64, Q_{\max}=1023 \implies 11{,}457{,}600 < 2^{24}$) and \code{Cert4-Serve} ($K=128, Q_{\max}=511 \implies 11{,}446{,}400 < 2^{24}$), every intermediate and final sum lies strictly inside the exact integer range of IEEE-754 binary32, guaranteeing \textbf{bit-exact accumulation with zero mantissa rounding}.
+\end{proposition}
+
+For \code{Cert4 W4A8} on \code{BIGANN-1B}, codes are signed 4-bit integers $c_j \in [-7, +7]$ and queries are signed 8-bit integers $a_j \in [-127, +127]$ accumulated in exact 32-bit integer arithmetic via \code{mma.sync.\brk aligned.\brk m16n8k32.\brk row.\brk col.\brk s32.\brk s8.\brk s8.\brk s32}, which is likewise bit-exact ($64 \times 7 \times 127 = 56{,}896 \ll 2^{31}$).
+
+\subsection{IEEE-754 Directed Rounding, Orthogonality Gate, and Rotation Drift}
+\label{sec:directed_rounding}
+
+All scalar arithmetic in the certified exclusion screening kernels outside the exact MMA accumulation (\code{upper\_cs}, \code{upper}, \code{score\_lb}, and per-token logit-interval bounds $[s_j^{\mathrm{lb}}, s_j^{\mathrm{ub}}]$) uses explicit CUDA IEEE-754 directed-rounding intrinsics: upward (\code{\_\_fadd\_ru}, \code{\_\_fmul\_ru}, \code{\_\_fmaf\_ru}, \code{\_\_fsqrt\_ru}, and \code{\_\_float2half\_ru}) for upper bounds, and downward (\code{\_\_fsub\_rd}, \code{\_\_fmul\_rd}, \code{\_\_fdiv\_rd}, and \code{\_\_float2half\_rd}) for lower bounds. All kernels compile with \code{--ftz=false}, \code{--prec-div=true}, \code{--prec-sqrt=true}, and \code{-Xcompiler=\brk -ffp-\brk contract=off} so subnormals are preserved and the compiler never fuses or reorders operations across directed-rounding boundaries. By contrast, the downstream \code{Cert4-DenseEq} runtime certificate reduction (Section~\ref{sec:dense_eq}) evaluates standard IEEE-754 nearest-rounded FP64 \code{exp}, block reductions, square roots, and FP32 certificate outputs (and excludes BF16 output rounding); accordingly, we distinguish the exact algebraic DenseEq theorem from its tolerance-audited CUDA runtime certificate.
+
+During encoding (\code{fit} in \code{cert4\_math.cuh} and \code{encode\_centered\_vec\_to\_index} in \code{cert4\_serve\_attn.cu}), the squared code norm $C = \sum_{j=0}^{K-1} c_j^2$ is exact in FP32 ($128 \cdot 175^2 < 2^{24}$), while $\inner{z}{c}$ is bracketed by directed sums $[d_{\mathrm{lo}}, d_{\mathrm{hi}}]$. The candidate FP16 scale $\hat{\beta} = \operatorname{rn}(\max(0, \tfrac{1}{2}(d_{\mathrm{lo}} + d_{\mathrm{hi}})/C))$ is accepted if and only if $\hat{\beta} > 0$, $\hat{\beta}$ is finite, $\operatorname{mul\_ru}(\operatorname{sqrt\_ru}(C), \hat{\beta}) \le \mathrm{max\_hat}$, and two directed-rounding orthogonality gates hold:
+\begin{equation}
+  d_{\mathrm{lo}} \;\ge\; \operatorname{mul\_ru}\!\bigl(\operatorname{mul\_ru}(\hat{\beta},\, 1 - 2^{-10}),\, C\bigr)
+  \quad\text{and}\quad
+  d_{\mathrm{hi}} \;\le\; \operatorname{mul\_rd}\!\bigl(\operatorname{mul\_rd}(\hat{\beta},\, 1 + 2^{-10}),\, C\bigr).
+  \label{eq:beta_accept}
+\end{equation}
+Condition~\eqref{eq:beta_accept} certifies that FP16 rounding of $\beta$ induces a parallel residual component of at most $2^{-10}\hat{\beta} C$, i.e., $|\inner{z - \hat{\beta}c}{\hat{\beta}c}| \le 2^{-10}\norm{\hat{\beta}c}_2^2$. At query time, given the exact MMA inner product $\hat{d} = \inner{a}{c}$, we bracket $\inner{s_q a}{\hat{\beta} c}$ into $[l, u]$ via directed products, compute query quantization slack $e = \operatorname{mul\_ru}(e_q, \mathrm{max\_hat})$ and magnitude bound $\mathrm{hi} = \operatorname{add\_ru}(\max(u, -l), e)$, and evaluate:
+\begin{equation}
+  U_{\perp}(q, i) \;=\; \operatorname{add\_ru}\!\Bigl(\operatorname{add\_ru}(u, e),\; \operatorname{fma\_ru}\!\bigl(p_\perp,\, \varepsilon,\, \operatorname{mul\_ru}(\mathrm{hi},\, 2^{-10})\bigr)\Bigr),
+  \label{eq:directed_upper}
+\end{equation}
+where $p_\perp = \norm{q}_2$ in the cheap Cauchy-Schwarz prefilter (\code{upper\_cs}) and, in the tighter orthogonal bound (\code{upper}),
+\begin{align}
+  p_{\mathrm{lo}} &= \operatorname{div\_rd}\!\Bigl(\max\bigl(0,\, \operatorname{sub\_rd}(\max(l, -u), e)\bigr),\, \mathrm{max\_hat}\Bigr), \notag \\
+  p_\perp &= \operatorname{sqrt\_ru}\!\Bigl(\operatorname{clamp}\bigl(\operatorname{add\_ru}(\norm{q}_2^2, -\operatorname{mul\_rd}(p_{\mathrm{lo}}, p_{\mathrm{lo}})),\, 0,\, \norm{q}_2^2\bigr)\Bigr).
+  \label{eq:p_perp_dir}
+\end{align}
+Whenever~\eqref{eq:beta_accept} fails, the encoder stores $\hat{\beta} = 0$ and $\varepsilon = \operatorname{halfup}(\norm{z}_2)$, safely falling back to pure Cauchy-Schwarz $\operatorname{mul\_ru}(\norm{q}_2, \varepsilon)$.
+
+Finally, orthogonal rotation drift from FP32 matrix-vector multiplication is absorbed using the validated Gram defect $g = \norm{R R^\top - I}_\infty \le 2^{-16}$ via the outward-rounded margin $\delta_R = \operatorname{nextafter}(2(g + 2^{-26} + 2^{-18}), +\infty)$ (\code{compute\_drift\_bound}), ensuring $\abs{\inner{q R}{x R} - \inner{q}{x}} \le \delta_R \norm{q}_2 \norm{x}_2$ for every query-key pair.
+
+\section{Cert4-Serve: Eliminating the Continuous-1M Collapse}
+\label{sec:cert4_serve}
+
+We now present \code{Cert4-Serve}, our certified 4-bit exact sparse decode attention engine, detailing its byte-level memory accounting, the continuous-1M collapse discovery, the architectural solution that eliminated it, and the zero-sync CUDA Graph serving pipeline.
+
+\subsection{Memory Accounting and Exact 70.0~B/Token Index Layout}
+\label{sec:serve_layout}
+
+To maintain unambiguous memory reporting, we separate GPU index payloads, model weights, CUDA runtime workspaces, and host-pinned KV storage. Table~\ref{tab:kv_footprints} compares per-token HBM3 payloads across representations for \code{Qwen2.5-7B-Instruct-1M} ($L=28$, $H_{\mathrm{kv}}=4$, $d=128$, weights 15.23~GB) and analytically for a larger 32B GQA model (\code{Qwen2.5-32B-GQA-1M}, $L=64$, $H_{\mathrm{kv}}=8$, weights 65.53~GB).
+
+\begin{table}[t]
+\centering
+\caption{HBM3 KV/index payload comparison at $N=1{,}000{,}000$ tokens ($d=128$). For \code{Qwen2.5-7B-Instruct-1M} ($L=28, H_{\mathrm{kv}}=4$, 15.23~GB weights), total HBM3 = weights + $B \times$ per-session KV/index payload; bold entries fit inside one 80~GB H100 (85.02~GB CUDA-usable capacity; 81,559~MiB / 85.52~GB physical HBM3). All \code{Qwen2.5-7B-1M} allocation cliffs were confirmed live on H100.}
+\label{tab:kv_footprints}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Representation} & \textbf{HBM B/tok} & \textbf{1M / Sess.} & \textbf{$B=1$} & \textbf{$B=2$} & \textbf{$B=4$} & \textbf{$B=8$} & \textbf{32B-1M ($B=1$ KV)} \\
+\midrule
+Dense BF16 K+V in HBM                & 512.0 B & 57.34 GB & \textbf{72.57 GB} & 129.92 GB & 244.61 GB & 473.98 GB & 262.14 GB \\
+Dense FP8 K+V in HBM                 & 256.0 B & 28.67 GB & \textbf{43.90 GB} & \textbf{72.57 GB} & 129.92 GB & 244.61 GB & 131.07 GB \\
+\code{libcertex FP16 m=123} (K idx)  & 256.0 B & 28.67 GB & \textbf{43.90 GB} & \textbf{72.57 GB} & 129.92 GB & 244.61 GB & 131.07 GB \\
+TurboQuant K8V4 in HBM               & 196.0 B & 21.95 GB & \textbf{37.18 GB} & \textbf{59.13 GB} & 103.04 GB & 190.85 GB & 100.35 GB \\
+TurboQuant 4-bit K+V in HBM          & 136.0 B & 15.23 GB & \textbf{30.46 GB} & \textbf{45.69 GB} & \textbf{76.16 GB} & 137.09 GB & 69.63 GB \\
+\code{libcertex FP16 m=59} (K idx)   & 128.0 B & 14.34 GB & \textbf{29.57 GB} & \textbf{43.90 GB} & \textbf{72.57 GB} & 129.92 GB & 65.54 GB \\
+\textbf{\code{Cert4-Serve} (K idx + host KV)} & \textbf{70.0 B} & \textbf{7.84 GB} & \textbf{23.07 GB} & \textbf{30.91 GB} & \textbf{46.59 GB}$^\dagger$ & \textbf{77.95 GB}$^\ddagger$ & \textbf{35.84 GB} \\
+\bottomrule
+\multicolumn{8}{@{}l}{\scriptsize $^\dagger$Live 28-layer $B=4\times 1\text{M}$ run measured 48.67~GB pre-decode / 57.82~GB post-decode snapshot (27.20~GB free; 229.38~GB host KV).} \\
+\multicolumn{8}{@{}l}{\scriptsize $^\ddagger$Payload accounting for 8 parked 1M sessions (live allocation passed); running 8 active sessions requires $\ge 512$~GB host DRAM.}
+\end{tabular}}
+\end{table}
+
+Each \code{Cert4-Serve} token entry in HBM3 occupies exactly \textbf{70.0~B/token/KV-head/layer}: four \code{uint4} vectors (64~B, encoding all 128 rotated coordinates as 4-bit NF4 codes in Structure-of-Arrays \code{q0, q1, q2, q3} buffers for coalesced 128-bit loads) plus a 6-byte \code{HeadFull} record (\code{beta}, \code{eps}, \code{max\_hat}, 2~B each in FP16), checked at compile time ($4 \times 16 + 6 = 70$~B). Across 28 layers and 4 KV heads of \code{Qwen2.5-7B-Instruct-1M}, one 1M-token session uses 280.0~MB/layer (7.84~GB total), a \textbf{7.31$\times$ KV-payload reduction} versus dense BF16 (57.34~GB), $3.66\times$ versus FP8 KV (28.67~GB), and $1.94\times$ versus 4-bit K+V HBM quantization (15.23~GB). Exact BF16 keys and values (57.34~GB/session) remain in mapped pinned host DRAM.
+
+\subsection{Discovery of the Continuous-1M Survivor-Rate Collapse}
+\label{sec:collapse}
+
+Our initial attention prototype (\code{Cert4-Attn v5} / \code{Cert4-Serve v1}) adapted the two-stage truncated-PCA representation from vector search: per-KV-head PCA rotation, 64 leading dimensions in Stage~1 (32~B codes + 8~B metadata), 48 dimensions in Stage~2 (24~B codes + 6~B metadata), and 16 unencoded tail dimensions bounded via Cauchy-Schwarz (70.0~B/token). When benchmarked on 1,000,000 post-RoPE \code{Qwen2.5-7B-Instruct-1M} Layer-14 keys extracted in 4,096-token chunks with global RoPE positions $0\dots 999{,}999$, that design performed strongly (Table~\ref{tab:chunked_1m}): it achieved 1.98\% Stage-1 survivors on GQA-7, beat eager \code{torch.topk} BF16 by $1.34\times$--$1.73\times$ across $B=1\dots 128$, and outperformed \code{libcertex 0.1.0} by $1.16\times$--$3.94\times$ across $B=1\dots 64$ with an 8.8~ms single-head build versus 15--554~ms for \code{libcertex}.
+
+\begin{table}[t]
+\centering
+\caption{Chunked-extraction 1M-token key-only top-64 benchmark (\code{Qwen2.5-7B-Instruct-1M} L14, single KV head, latency in ms) showing why chunked key evaluation masked the continuous-prefill collapse of truncated-PCA screening.}
+\label{tab:chunked_1m}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\textbf{Batch $B$} & \textbf{cuBLAS BF16} & \textbf{\code{torch.topk}} & \textbf{cuBLAS+CUB} & \textbf{\code{libcertex} m123} & \textbf{\code{libcertex} m59} & \textbf{\code{Cert4 v5} Dev} & \textbf{\code{Cert4 v5} Host} & \textbf{vs.\ \code{torch} / \code{certex}} \\
+\midrule
+$B=1$       & 0.0907 & 0.1785 & 0.1938 & 0.4061 & 0.4598 & \textbf{0.1031} & 0.1410 & 1.73$\times$ / 3.94$\times$ \\
+$B=7$       & 0.0970 & 0.2084 & 0.3541 & 0.5163 & 0.5900 & \textbf{0.1553} & 0.3031 & 1.34$\times$ / 3.32$\times$ \\
+$B=7$ GQA-7 & --     & --     & --     & 0.9845 & 2.0598 & \textbf{0.2708} & 0.4413 & -- / 3.64$\times$ \\
+$B=16$      & 0.1098 & 0.2871 & 0.6275 & 0.5831 & 0.6557 & \textbf{0.2046} & 0.6716 & 1.40$\times$ / 2.85$\times$ \\
+$B=32$      & 0.1356 & 0.4385 & 1.1060 & 0.5846 & 0.7260 & \textbf{0.2754} & 1.2041 & 1.59$\times$ / 2.12$\times$ \\
+$B=64$      & 0.1864 & 0.7101 & 2.0208 & 0.5825 & 0.8571 & \textbf{0.5013} & 2.4882 & 1.42$\times$ / 1.16$\times$ \\
+$B=128$     & 0.2849 & 1.2411 & 3.8547 & \textbf{0.5771} & 0.9075 & 0.7809 & 4.7737 & 1.59$\times$ / 0.74$\times$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+However, moving from chunked extraction to \textbf{true continuous 1,000,000-token causal prefill} (335.64~s end-to-end prefill on \code{Qwen2.5-7B-Instruct-1M}) exposed a \textbf{$47\times$--$97\times$ Stage-1 survivor-rate collapse} in truncated-PCA \code{v1}:
+\begin{itemize}[leftmargin=*,nosep]
+  \item Across 10 strided continuous 1M layers (\code{L0, L3, ..., L27}), \code{v1} Stage-1 survivors jumped to \textbf{11.63\%--65.09\%} (mean 41.62\%; \code{L12}: 65.09\%, \code{L21}: 63.86\%, \code{L9}: 61.25\%, \code{L15}: 53.02\%). Device latency ballooned to 6.42--14.96~ms/layer (mean 11.77~ms, versus 0.651~ms for \code{FlashInfer 0.7.8 BF16}), and host-offload latency ballooned to 37.97--132.95~ms/layer (mean 82.59~ms).
+  \item On continuous 262K \code{Llama-3-8B-Instruct-\brk Gradient-1048k}~\cite{grattafiori2024llama3}, \code{v1} similarly collapsed to \textbf{61.00\%--69.82\%} survivors (3.89--4.17~ms device, 19.42--23.21~ms host).
+\end{itemize}
+
+\paragraph{Architectural Hypothesis for the Collapse.}
+As an architectural hypothesis consistent with these measurements (we did not directly measure key-covariance eigenspectra or run a controlled RoPE ablation), keys extracted in isolated 4,096-token chunks share restricted local context and appear more concentrated in their leading 64 PCA axes, whereas continuous million-token causal prefill combines long-range contextual diversity with RoPE phase variation across $10^6$ positions, leaving substantial residual energy outside the leading 64 PCA dimensions. Leaving 64 dimensions unencoded in Stage~1 and 16 dimensions unencoded in Stage~2 inflates the conservative Cauchy-Schwarz tail bound $\norm{q_{\mathrm{tail}}}_2 \norm{k_{\mathrm{tail}}}_2$ relative to the tight top-$k$ logit margin at $N=10^6$; in addition, uniform sparse bootstrap sampling misses localized attention bursts in coherent long documents, initializing the Stage-1 pruning threshold $\tau_0(q)$ too loosely. Eliminating truncated PCA in \code{v2} directly tests this unencoded-tail mechanism and cuts Stage-1 survivors by $4.4\times$--$164\times$.
+
+\subsection{Architectural Fix: Zero-PCA Full-128d, Bootstrap, Compaction, and Shared LUT}
+\label{sec:serve_fix}
+
+We eliminated the continuous-1M collapse while holding the GPU index footprint fixed at exactly 70.0~B/token through four coordinated changes in \code{cuda/cert4\_serve\_attn.cu} (Algorithm~\ref{alg:cert4_serve}):
+
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Zero-PCA Full-128d Layout (\code{v2}, $K_1=128, K_2=0$).} We replace per-layer PCA truncation with a single host-validated $128\times 128$ orthogonal rotation $R$ applied to centered keys $k_i - \mu_h$ and encode all 128 dimensions in Stage~1 (64~B packed NF4 codes + 6~B \code{HeadFull} = 70.0~B/token). The unencoded tail norm drops identically to zero, and per-layer PCA SVD overhead disappears completely (layer build time falls to 34.51--34.77~ms at 1M and 18.19--18.32~ms at 262K). Lowering query quantization from $Q_{\max}=1023$ to $Q_{\max}=511$ maintains bit-exact FP32 \code{mma.sync} accumulation across all 128 coordinates (Proposition~\ref{prop:exact_mma}: $128 \times 175 \times 511 = 11{,}446{,}400 < 2^{24}$). On continuous 1M \code{Qwen2.5-7B-Instruct-1M}, this alone cuts Stage-1 survivors by $4.4\times$--$164\times$ (\code{L3}: $27.93\% \to 0.170\%$, \code{L12}: $65.09\% \to 0.396\%$, \code{L21}: $63.86\% \to 0.695\%$).
+  \item \textbf{Clustered Hot-Window Bootstrap (\code{v2} $\to$ \code{v3.1}).} To discover localized high-logit bursts prior to the full 1M scan, \code{boot\_\brk window\_bounds} partitions $[L_{\mathrm{sink}}, N - L_{\mathrm{rec}})$ into 512 pairwise-disjoint windows of width \code{WINDOW = 512} (covering 262,144 positions across 1M tokens). Thread blocks identify the 16 hottest windows, extract the top-16 tokens inside each hot window (256 clustered picks), and combine them with 16 attention sinks~\cite{xiao2024streamingllm} and 240 recent tokens (512 exact candidates total). Exact FP64 scoring (\code{ref\_dot\_fp64}) of these 512 candidates yields a tight valid initial threshold $\tau_0(q)$ in 0.142--0.145~ms per layer.
+  \item \textbf{Exact Post-Verify Threshold Compaction (\code{v3.1}).} In \code{v2}, diffuse layers still emitted tens of thousands of Stage-1 survivors into the final sort/selection kernel (\code{finalize\_ms}), causing it to dominate runtime (3.041~ms on \code{L0}, 1.133~ms on \code{L27}). In \code{v3.1} (\code{verify\_survivors\_split\_kernel} in \code{cert4\_serve\_attn.cu}), the verification kernel evaluates exact FP64 scores on Stage-1 survivors and compacts only those verified candidates whose exact score meets or exceeds the existing bootstrap threshold ($s_{\mathrm{ref}}(q, k_i) \ge \tau_0(q)$), filtering false-positive Stage-1 survivors before final top-$k$ merge and V-gather softmax. Because $\tau_0(q)$ is already a valid lower bound on the true $k$-th score, discarding verified candidates strictly below $\tau_0(q)$ is provably exact; this cuts \code{finalize\_ms} by \textbf{49.0$\times$ on \code{L0}} (3.041~ms $\to$ 0.062~ms) and \textbf{17.2$\times$ on \code{L27}} (1.133~ms $\to$ 0.066~ms) while maintaining \code{exact\_\brk topk\_ok = 1} and 0 BF16 ULP error.
+  \item \textbf{1~KB Shared-Memory \code{pair\_lut[256]} Nibble-Pair Decoder (\code{v4}).} Replacing warp-shuffle (\code{\_\_shfl\_sync}) 4-bit lookups with a 256-entry, 1~KB shared-memory table \code{pair\_lut[256]} decodes two adjacent 4-bit NF4 nibbles into a packed \code{half2} register word in a single shared-memory load with zero warp shuffles. This lowers Stage-1 scan latency to 0.255--0.265~ms across non-L0 1M layers and brings \code{L3} CUDA-graphed device latency down to 0.507~ms (0.643~ms non-L0 9-layer mean).
+\end{enumerate}
+
+\begin{algorithm}[t]
+\caption{\code{Cert4-Serve v4} Exact Multi-KV-Head GQA Decode Pipeline (Single Layer)}
+\label{alg:cert4_serve}
+\begin{algorithmic}[1]
+\Require Queries $Q \in \R^{H_{\mathrm{kv}} \times G \times 128}$; GPU index (\code{q0..q3}, \code{HeadFull}) at 70.0~B/tok; exact BF16 $K, V$ on device or mapped pinned host DRAM; active length $N$; budget $k$; sink $L_{\mathrm{sink}}$; recent $L_{\mathrm{rec}}$.
+\Ensure Exact sparse attention output $O \in \R^{H_{\mathrm{kv}} \times G \times 128}$ (0 BF16 ULP error vs.\ Eq.~\eqref{eq:exact_sparse_attn}).
+\State \textbf{Query Prep:} Rotate $q' = q R$, quantize to integer FP16 $a \in [-511, 511]^{128}$ with scale $s_q$ and directed error $e_q$; precompute centering bounds $\mu_{\mathrm{lo}}, \mu_{\mathrm{hi}}$, norm $\norm{q'}_2$, and rotation drift $\delta_R$.
+\State \textbf{Clustered Hot-Window Bootstrap:} Scan 512 pairwise-disjoint windows of width 512; select top-16 picks in top-16 hottest windows plus 16 sinks and 240 recent tokens (512 candidates); evaluate \code{ref\_dot\_fp64} to establish tight valid threshold $\tau_0(q)$.
+\State \textbf{Stage-1 Certified Scan (70.0~B/tok, \code{pair\_lut[256]}):} Load 1~KB SMEM \code{pair\_lut[256]}. For each token tile $i \in [0, N)$ across all $G$ query heads sharing KV head $h$:
+  \Statex \quad (a) Unpack 128 NF4 nibbles via \code{pair\_lut[256]} into FP16 fragments; accumulate exact integer-grid dot product $\hat{d} = \inner{a}{c_i}$ via \code{mma.sync.m16n8k16} (Proposition~\ref{prop:exact_mma}).
+  \Statex \quad (b) Evaluate directed Cauchy-Schwarz prefilter $U_{\mathrm{cs}}(q,i)$; if $U_{\mathrm{cs}}(q,i) \ge \tau_0(q)$, evaluate tighter orthogonal-residual bound $U_{\perp}(q,i)$ (Eq.~\eqref{eq:directed_upper}) plus $\mu_{\mathrm{hi}} + \delta_R$.
+  \Statex \quad (c) Append $i$ to survivor buffer iff $U_\perp(q,i) \ge \tau_0(q)$ (optional: accumulate deterministic tail-mass or segment sandwich bounds on pruned tokens with zero extra K/V reads).
+\State \textbf{Exact Verification \& Post-Verify Compaction:} Fetch exact BF16 $K[i]$ for Stage-1 survivors (device or PCIe); evaluate \code{ref\_dot\_fp64}; compact only verified candidates satisfying $s_{\mathrm{ref}}(q, k_i) \ge \tau_0(q)$ against the existing bootstrap threshold.
+\State \textbf{Finalize:} Select exact top-$k$ indices $T_k(q)$, union with deduplicated $[0, L_{\mathrm{sink}}) \cup [N - L_{\mathrm{rec}}, N)$, gather exact BF16 $V[S]$, compute FP64 softmax-weighted sum, and round to BF16 output $O$.
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Zero-Sync Serving Pipeline, Layer-0 Pinning, and Optional Q4G32 Host KV}
+\label{sec:serve_opts}
+
+Autoregressive decoding increments the active sequence length $N$ by one on every step. Naively passing $N$ as a host kernel argument invalidates cached CUDA Graphs on every token. \code{Cert4-Serve} stores \code{d\_active\_N} in device memory and provides a fused single-kernel append (\code{cert4\_layer\_append\_kv\_async}) that writes newly generated BF16 $K/V$ directly into mapped host DRAM, encodes its 70.0~B NF4 index row from GPU registers, and updates \code{d\_active\_N} with zero CPU-GPU synchronization and zero CUDA Graph recapture. Survivor-buffer overflow checks are deferred to a single lightweight check per step (\code{cert4\_layer\_check\_overflow}).
+
+Furthermore, because Layer~0 exhibits diffuse attention (6.63\% Stage-1 survivors vs.\ 0.18\%--2.22\% on Layers~3--27), pinning only Layer~0's KV cache in GPU HBM3 (2.05~GB at 1M) while offloading Layers~1--27 to host DRAM removes the single largest PCIe verification transfer. Finally, for host-RAM or PCIe-constrained deployments, \code{Cert4-Serve} includes a packed 4-bit group-32 (\code{Q4G32}, 72.0~B/token: 64~B of signed 4-bit codes $[-7,+7]$ plus 8~B of four FP16 scales, $3.56\times$ smaller than BF16) host KV mode (\code{cert4\_layer\_decode\_q4g32\_async}). Encoding the 70.0~B GPU index directly from the exact dequantized \code{Q4G32} keys guarantees zero-false-dismissal top-$k$ exactness with respect to the stored \code{Q4G32} host KV backing.
+
+\section{Cert4-DenseEq and Pure-Kernel Lean 4 Formal Verification}
+\label{sec:dense_eq}
+
+Exact top-$k$ attention guarantees zero selection error relative to~\eqref{eq:exact_sparse_attn}, yet on diffuse heads the omitted $N - |S|$ tail tokens can still hold nontrivial softmax mass. Singh and Mittal~\cite{singh2026tailmass} demonstrated that generic deterministic tail-mass upper bounds are frequently loose on diffuse attention rows, and our companion manuscript~\cite{kurz2026softmaxcert} develops a broader theory of deterministic softmax tail-mass and sparse attention output certificates. Here we present \code{Cert4-DenseEq}, which pairs clustering-free contiguous segment mean-value compensation with a worst-case $L_2$ output error bound and closed-loop head-selective fallback. We carefully separate two distinct contracts: (i) the \emph{algebraic DenseEq theorem} (Theorem~\ref{thm:dense_eq_cert} and Corollary~\ref{cor:cvsa_fallback}), which holds exactly over $\R$ and whose cleared-denominator integer-weight / seminorm inequalities are formally machine-checked in Lean~4.20.0; and (ii) the \emph{CUDA runtime certificate audit}, whose kernel computes segment-mass sums and $\varepsilon_{\mathrm{cert}}$ using standard nearest-rounded FP64 \code{exp}, reductions, square roots, and FP32 certificate outputs (with $1 \pm 10^{-12}$ segment-mass guard factors and excluding BF16 output rounding), and is therefore validated empirically against explicit additive/relative tolerances rather than claiming unconditional real-arithmetic runtime certification.
+
+\subsection{Segment Mean-Value Compensation and Deterministic Sandwich \texorpdfstring{$L_2$}{L2} Certificate}
+
+Partition the token timeline $[0, N)$ of each KV head into $M_{\mathrm{seg}} \in \{64, 256\}$ contiguous segments $B_1, \dots, B_{M_{\mathrm{seg}}}$. In our evaluated runtime implementation (\code{compute\_segment\_v\_stats} in \code{bench\_steelman\_serve\_h100.py}), each segment $b$ stores its precomputed mean value vector $\bar{V}_b \in \R^{128}$ in FP32 (512~B) and its centered deviation radius $r_b = \max_{j \in B_b} \norm{V_j - \bar{V}_b}_2$ in FP32 (4~B). At \textbf{516~B/segment}, runtime segment metadata occupies exactly \textbf{33,024~B} (32.25~KB) for $M_{\mathrm{seg}}=64$ or \textbf{132,096~B} (129.0~KB) for $M_{\mathrm{seg}}=256$ per KV head, under 0.026\% of a 1M-token BF16 KV cache (3.70~MB / 14.79~MB across all 28 layers and 4 KV heads of \code{Qwen2.5-7B-1M}). Storing means in BF16 (260~B/segment, yielding 16,640 / 66,560~B per head as modeled in Lean's \code{segment\_overhead\_accounting}) would halve this footprint if paired with an explicit BF16 mean-rounding radius adjustment.
+
+During the single-pass Stage-1 scan, every pruned token $j \in T_b \subseteq B_b$ already has certified directed-rounding lower and upper logit bounds $[s_j^{\mathrm{lb}}, s_j^{\mathrm{ub}}]$ computed from the 70.0~B NF4 index, producing certified unnormalized weight bounds $0 \le w_j^{\mathrm{lb}} \le w_j \le w_j^{\mathrm{ub}}$ (with $w_j = \exp((s_j - m)\gamma)$) at zero additional memory reads. Verified-but-excluded survivors contribute their exact weight ($w_j^{\mathrm{lb}} = w_j = w_j^{\mathrm{ub}}$). Summing over $T_b$ produces exact per-segment mass sandwiches:
+\begin{equation}
+  0 \;\le\; Z_b^{\mathrm{lb}} = \sum_{j \in T_b} w_j^{\mathrm{lb}} \;\le\; Z_b = \sum_{j \in T_b} w_j \;\le\; Z_b^{\mathrm{ub}} = \sum_{j \in T_b} w_j^{\mathrm{ub}}, \qquad Z_b^{\mathrm{mid}} = \frac{Z_b^{\mathrm{lb}} + Z_b^{\mathrm{ub}}}{2}.
+  \label{eq:seg_sandwich}
+\end{equation}
+Let $Z_{\mathrm{head}} = \sum_{i \in S} w_i$ and $N_{\mathrm{head}} = \sum_{i \in S} w_i V_i$ denote the exact verified head denominator and numerator on the selected set $S$, and let $Z_{\mathrm{tail}} = \sum_b Z_b$. The exact dense output is $o_{\mathrm{dense}} = (N_{\mathrm{head}} + \sum_b \sum_{j \in T_b} w_j V_j) / (Z_{\mathrm{head}} + Z_{\mathrm{tail}})$, whereas \code{Cert4-DenseEq} forms the compensated output:
+\begin{equation}
+  \hat{o} \;=\; \frac{N_{\mathrm{head}} + \sum_{b=1}^{M_{\mathrm{seg}}} Z_b^{\mathrm{mid}} \bar{V}_b}{Z_{\mathrm{head}} + \sum_{b=1}^{M_{\mathrm{seg}}} Z_b^{\mathrm{mid}}}.
+  \label{eq:comp_output}
+\end{equation}
+
+\begin{theorem}[Compensated Residual Identity and Deterministic Worst-Case $L_2$ Certificate]
+\label{thm:dense_eq_cert}
+Suppose every pruned token $j \in T_b$ satisfies $0 \le w_j^{\mathrm{lb}} \le w_j \le w_j^{\mathrm{ub}}$ and $\norm{V_j - \bar{V}_b} \le r_b$ with $r_b \ge 0$, and $Z_{\mathrm{head}} + \sum_b Z_b^{\mathrm{lb}} > 0$. Then the exact compensated residual satisfies:
+\begin{equation}
+  (Z_{\mathrm{head}} + Z_{\mathrm{tail}})(o_{\mathrm{dense}} - \hat{o})
+  \;=\; \sum_{b=1}^{M_{\mathrm{seg}}} \sum_{j \in T_b} w_j (V_j - \bar{V}_b)
+      + \sum_{b=1}^{M_{\mathrm{seg}}} (Z_b - Z_b^{\mathrm{mid}})(\bar{V}_b - \hat{o}),
+  \label{eq:residual_identity}
+\end{equation}
+and the compensated attention output error is deterministically bounded by:
+\begin{equation}
+  \norm{o_{\mathrm{dense}} - \hat{o}} \;\le\; \varepsilon_{\mathrm{cert}} \;\coloneqq\; \frac{\sum_{b=1}^{M_{\mathrm{seg}}} Z_b^{\mathrm{ub}} r_b + \sum_{b=1}^{M_{\mathrm{seg}}} \tfrac{1}{2}(Z_b^{\mathrm{ub}} - Z_b^{\mathrm{lb}}) \norm{\bar{V}_b - \hat{o}}}{Z_{\mathrm{head}} + \sum_{b=1}^{M_{\mathrm{seg}}} Z_b^{\mathrm{lb}}}.
+  \label{eq:l2_cert}
+\end{equation}
+Furthermore, if $Z_b^{\mathrm{lb}} = Z_b^{\mathrm{ub}}$ and $r_b = 0$ for all $b$, then $\varepsilon_{\mathrm{cert}} = 0$ and $\norm{o_{\mathrm{dense}} - \hat{o}} = 0$.
+\end{theorem}
+
+\begin{proof}
+For each segment $b$, decompose the weighted value difference around $\bar{V}_b$:
+\[
+  \sum_{j \in T_b} w_j V_j - Z_b^{\mathrm{mid}} \bar{V}_b
+  \;=\; \sum_{j \in T_b} w_j (V_j - \bar{V}_b) + (Z_b - Z_b^{\mathrm{mid}})\bar{V}_b.
+\]
+From~\eqref{eq:comp_output}, $N_{\mathrm{head}} = (Z_{\mathrm{head}} + \sum_b Z_b^{\mathrm{mid}})\hat{o} - \sum_b Z_b^{\mathrm{mid}} \bar{V}_b$. Substituting $N_{\mathrm{head}}$ into $(Z_{\mathrm{head}} + Z_{\mathrm{tail}})o_{\mathrm{dense}} = N_{\mathrm{head}} + \sum_b \sum_{j \in T_b} w_j V_j$ and subtracting $(Z_{\mathrm{head}} + Z_{\mathrm{tail}})\hat{o}$ cancels $N_{\mathrm{head}}$ and $Z_{\mathrm{head}}\hat{o}$, giving~\eqref{eq:residual_identity}. Taking norms, applying the triangle inequality, noting $Z_{\mathrm{head}} + Z_{\mathrm{tail}} \ge Z_{\mathrm{head}} + \sum_b Z_b^{\mathrm{lb}} > 0$, $\norm{\sum_{j \in T_b} w_j(V_j - \bar{V}_b)} \le Z_b r_b \le Z_b^{\mathrm{ub}} r_b$, and $\abs{Z_b - Z_b^{\mathrm{mid}}} \le \tfrac{1}{2}(Z_b^{\mathrm{ub}} - Z_b^{\mathrm{lb}})$ establishes~\eqref{eq:l2_cert}.
+\end{proof}
+
+\begin{corollary}[Closed-Loop Head-Selective Fallback Guarantee]
+\label{cor:cvsa_fallback}
+Given any nonnegative tolerance $\tau \ge 0$, define the head serving policy $o_{\mathrm{served}} = \hat{o}$ if $\varepsilon_{\mathrm{cert}} \le \tau$, and $o_{\mathrm{served}} = o_{\mathrm{dense}}$ otherwise (inspired by CVSA~\cite{li2026cvsa}). Then every head in an arbitrary multi-head layer deterministically satisfies $\norm{o_{\mathrm{served}} - o_{\mathrm{dense}}} \le \tau$ with zero tolerance violations.
+\end{corollary}
+
+\subsection{Pure-Kernel Lean 4.20.0 Formalization and Formal Scope Boundary}
+\label{sec:lean}
+
+We machine-checked the discrete algebraic integer-weight and seminorm inequalities underlying Section~\ref{sec:math} and Theorem~\ref{thm:dense_eq_cert}--Corollary~\ref{cor:cvsa_fallback} across two pure-kernel Lean~4.20.0 modules: \code{Cert4ExactExclusion.lean} (323 lines) and \code{Cert4DenseEq.lean} (1,011 lines; 42 public / 54 total theorem declarations, including 12 private helper theorems and 16 principal exported theorems audited via \code{\#print axioms}). Both compile cleanly (\code{EXIT=0}) with zero Mathlib dependencies, 0 \code{sorry}, 0 custom axioms (using only Lean core \code{propext} and \code{Quot.sound}, with kernel \code{decide} proofs depending on zero axioms), and 0 \code{native\_decide}. No real Euclidean softmax instantiation or CUDA refinement proof is supplied inside Lean.
+
+In \code{Cert4DenseEq.lean}, all divisions are cleared via the exact doubled midpoint $Z_b^{\mathrm{mid2}} = Z_b^{\mathrm{lb}} + Z_b^{\mathrm{ub}}$ and abstract integer-valued normed $\Z$-module \code{NormedModel V} (inhabited by \code{intNormedModel}), so~\eqref{eq:l2_cert} is proved in exact integer form:
+\begin{equation}
+  2\Bigl(Z_{\mathrm{head}} + \sum_b Z_b^{\mathrm{lb}}\Bigr)\norm{o_{\mathrm{dense}} - \hat{o}}
+  \;\le\; 2\sum_b Z_b^{\mathrm{ub}} r_b + \sum_b (Z_b^{\mathrm{ub}} - Z_b^{\mathrm{lb}})\norm{\bar{V}_b - \hat{o}}.
+  \label{eq:lean_dense_eq}
+\end{equation}
+Table~\ref{tab:lean_audit} lists the audited principal theorems across both modules.
+
+\begin{table}[t]
+\centering
+\caption{Audited pure-kernel Lean 4.20.0 discrete algebraic theorems across \code{Cert4ExactExclusion.lean} (323 lines) and \code{Cert4DenseEq.lean} (1,011 lines, 42 public / 54 total declarations, 16 principal exported theorems). Both modules compile with \code{EXIT=0}, zero Mathlib dependencies, 0 \code{sorry}, 0 custom axioms, and 0 \code{native\_decide}.}
+\label{tab:lean_audit}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Module} & \textbf{Principal Theorem Declaration} & \textbf{Formally Verified Property} \\
+\midrule
+\multirow{8}{*}{\code{Cert4ExactExclusion}}
+  & \code{cauchy\_schwarz\_int} & Inductive Lagrange-identity Cauchy-Schwarz over $\Z^d$ \\
+  & \code{perp\_normSq\_identity} & $\norm{Zq - \inner{q}{z}z}_2^2 = Z(Z\norm{q}_2^2 - \inner{q}{z}^2)$ \\
+  & \code{orthogonal\_residual\_exclusion\_sq} & Cleared-denominator zero-false-dismissal orthogonal bound (Thm.~\ref{thm:orth_excl}) \\
+  & \code{cs\_prefilter\_dominates\_orth} & Cheap Cauchy-Schwarz prefilter bounds orthogonal factor ($\le$) \\
+  & \code{progressive\_two\_stage\_sound} & Stage-1 + Stage-2 progressive refinement preserves all true top-$k$ hits \\
+  & \code{l2\_outward\_rounding\_sound} & Outward-rounded squared-$L_2$ lower bound monotonicity (Thm.~\ref{thm:prog_l2}) \\
+  & \code{nf4\_mma\_exact\_grid} & $64 \cdot 175 \cdot 1023 = 11{,}457{,}600 < 2^{24}$ (kernel \code{decide}, 0 axioms) \\
+  & \code{single\_h100\_1b\_capacity\_separation} & $70\cdot 10^9 + 5\cdot 10^8 < 81{,}559\text{ MiB} < 136\cdot 10^9$ (kernel \code{decide}, 0 axioms) \\
+\midrule
+\multirow{11}{*}{\code{Cert4DenseEq}}
+  & \code{segment\_mass\_sandwich} & $0 \le Z_b^{\mathrm{lb}} \le Z_b \le Z_b^{\mathrm{ub}}$ for every valid segment \\
+  & \code{total\_tail\_mass\_sandwich} & $0 \le Z_{\mathrm{tail}}^{\mathrm{lb}} \le Z_{\mathrm{tail}} \le Z_{\mathrm{tail}}^{\mathrm{ub}}$ across all segments \\
+  & \code{midpoint\_mass\_error} & $\abs{2 Z_b - (Z_b^{\mathrm{lb}} + Z_b^{\mathrm{ub}})} \le Z_b^{\mathrm{ub}} - Z_b^{\mathrm{lb}}$ (division-free) \\
+  & \code{centered\_tail\_decomposition\_mid2} & Exact segment value centering identity in factor-of-2 form \\
+  & \code{compensated\_residual\_identity\_mid2} & Exact multi-segment residual identity (Eq.~\eqref{eq:residual_identity}) \\
+  & \code{segment\_centered\_norm\_bound} & $\norm{\sum_{j \in T_b} w_j(V_j - \bar{V}_b)} \le Z_b^{\mathrm{ub}} r_b$ \\
+  & \code{deterministic\_l2\_certificate} & Cleared-denominator worst-case error certificate (Eq.~\eqref{eq:lean_dense_eq}) \\
+  & \code{deterministic\_l2\_certificate\_rat} & Rational tolerance form $\norm{o_{\mathrm{dense}} - \hat{o}} \cdot \tau_{\mathrm{den}} \le \tau_{\mathrm{num}}$ \\
+  & \code{zero\_certificate\_implies\_zero\_error} & Tight bounds + zero radii imply $\norm{o_{\mathrm{dense}} - \hat{o}} = 0$ \\
+  & \code{cvsa\_certified\_fallback\_zero\_violations} & Head-selective fallback guarantees $\norm{o_{\mathrm{served}} - o_{\mathrm{dense}}} \le \tau$ with 0 violations \\
+  & \code{segment\_overhead\_accounting} & Compact BF16-mean model: 16,640 / 66,560~B (runtime FP32: 33,024 / 132,096~B) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Explicit Formalization Scope Boundary.}
+We delineate the exact boundary between our Lean~4 proofs and GPU runtime execution. The Lean modules prove the underlying cleared-denominator algebraic invariants, grid arithmetic inequalities, and single-H100 capacity bounds. In \code{Cert4DenseEq.lean}, \code{NormedModel} models an integer-valued seminorm (\code{norm : V -> Int}); refining the formalization to real Euclidean $L_2$ with positive definiteness and bridging to the floating-point relative fallback threshold remain separate formal-methods tasks. IEEE-754 directed-rounding equivalence of the compiled CUDA PTX kernels is verified separately via dedicated C++/CUDA unit suites (\code{test\_math.cpp}, \code{test\_serve\_math.cpp}, \code{test\_wgmma\_soundness.cu}) and exhaustive FP64 hardware oracles across every audited workload.
+
+\section{Single-GPU Billion-Scale Exact Vector Screening (BIGANN-1B)}
+\label{sec:bigann}
+
+We now show how the same 4-bit certified screening framework scales exact squared-$L_2$ vector search to all 1,000,000,000 vectors of official \code{BIGANN-1B}~\cite{jegou2011bigann} resident on a single 80~GB H100.
+
+\subsection{Progressive Two-Stage 70.0~B/Vector Layout and Capacity Separation}
+
+Unlike continuous long-context RoPE keys whose energy diffuses uniformly across all 128 coordinates, 128-dimensional SIFT and BIGANN descriptors exhibit strong PCA energy concentration in their leading dimensions. \code{Cert4} L2 (implemented in \code{cuda/cert4\_\brk kernels.cu}) therefore uses a \textbf{progressive two-stage layout at exactly 70.0~B/vector}:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Stage 1 (40~B/vector):} Leading $K_1=64$ PCA+orthogonally rotated dimensions packed as 4-bit codes (32~B, supporting either signed integer \code{W4A8} or $1/64$-grid \code{NF4}) plus an 8-byte aligned \code{Head} (\code{radius}, \code{tail1}, \code{fit.beta}, \code{fit.eps}, each 2~B in directed-rounded FP16).
+  \item \textbf{Stage 2 (30~B/vector):} Next $K_2=48$ dimensions packed as 4-bit codes (24~B) plus 6~B of Stage-2 metadata (\code{Fit} \{\code{beta, eps}\} = 4~B and \code{tail2} = 2~B).
+  \item \textbf{Unencoded Tail (0~B/vector):} Remaining 16 dimensions bounded strictly via outward-rounded norm \code{tail2}.
+\end{itemize}
+
+At $N=1{,}000{,}000{,}000$ vectors, the GPU index payload occupies exactly \textbf{70.00~GB} (70.22~GB resident HBM3 delta including the 8.39~MB 512-list IVF probe bank and 70.25~MB prepared query buffers, leaving 14.1~GB of HBM3 free on an 80~GB H100). Raw 8-bit vectors (128.0~GB) and a 4.0~GB host ID mapping reside in pinned host DRAM. By contrast, \code{libcertex}'s narrowest FP16 mode ($m=59$, 136~B/vector payload, 141.0~GB minimum allocation) and INT8 mode ($m=128$, 188~B/vector payload, 193.0~GB minimum allocation) strictly exceed single-H100 capacity, as machine-checked by \code{single\_\brk h100\_\brk 1b\_\brk capacity\_\brk separation} in \code{Cert4ExactExclusion.lean}:
+\begin{equation}
+  70 \times 10^9 + 5 \times 10^8 \;<\; 81{,}559 \times 2^{20}\text{ B} \;<\; 136 \times 10^9.
+  \label{eq:cap_sep}
+\end{equation}
+
+\subsection{Progressive Query Pipeline: W4A8 vs.\ NF4 and IVF Probe Seeding}
+
+Algorithm~\ref{alg:bigann_l2} summarizes the batched exact squared-$L_2$ query pipeline ($B=2{,}048$). In Stage~1, \code{Cert4 W4A8} uses signed 4-bit codes unpacked to INT8 and INT8 queries ($Q_{\max}=127$) with \code{mma.sync.\brk m16n8k32.\brk s32.\brk s8.\brk s8.\brk s32} (higher Tensor Core throughput), whereas \code{Cert4 NF4} uses the $1/64$-grid Gaussian codebook and integer FP16 queries ($Q_{\max}=1023$) with \code{mma.sync.\brk m16n8k16.\brk f32.\brk f16.\brk f16.\brk f32} (tighter quantization residual $\varepsilon$, yielding $2.65\times$ fewer host verifications at 1B).
+
+\begin{algorithm}[t]
+\caption{\code{Cert4} Progressive Two-Stage Exact Squared-$L_2$ Search (\code{BIGANN-1B}, 70.0~B/vec)}
+\label{alg:bigann_l2}
+\begin{algorithmic}[1]
+\Require Query batch $Q \in \{0,\dots,255\}^{B \times 128}$; HBM3 index (Stage-1 40~B/vec + Stage-2 30~B/vec); 512-list GPU IVF probe bank (8.39~MB); raw uint8 database $X \in \{0,\dots,255\}^{N \times 128}$ in pinned host DRAM; $k=10$.
+\Ensure Exact top-$k$ nearest neighbors under integer squared $L_2$ (100.000\% exact recall, 0 false dismissals).
+\State \textbf{Query Project \& Quantize:} Rotate queries $q' = q R$; quantize Stage-1 block ($K_1=64$) to INT8 (\code{W4A8}, $Q_{\max}=127$) or integer FP16 (\code{NF4}, $Q_{\max}=1023$) and Stage-2 block ($K_2=48$); compute outward-rounded norms $q_{\mathrm{lo}}, q_{\mathrm{hi}}, \text{\code{tail1}}, \text{\code{tail2}}$.
+\State \textbf{IVF Probe Seeding:} Score closest IVF probe lists on GPU and verify exact candidate distances to initialize tight valid $k$-th squared-distance upper bounds $\tau(q)$ (512 probe scores/query).
+\State \textbf{Stage-1 Certified Scan (40~B/vec):} Stream all $N$ Stage-1 slabs through Tensor Cores (\code{mma.sync}); apply two-stage epilogue \code{upper\_cs} $\to$ \code{upper} $\to$ \code{score\_lb} with Stage-1 tail bound \code{tail1}; retain survivors with $L_1(q, i) \le \tau(q)$ ($\sim 0.006\%$--$0.010\%$ of 1B).
+\State \textbf{Stage-2 Progressive Refinement (30~B/vec):} For Stage-1 survivors, unpack 48d Stage-2 codes, evaluate Stage-2 orthogonal bound plus \code{tail2}, and prune items with $L_2(q, i) > \tau(q)$ (retaining $0.0016\%$--$0.0026\%$ of 1B).
+\State \textbf{Host Exact Verification:} Fetch exact 128-byte uint8 vectors from pinned host DRAM for final survivors (only $1.98\times 10^{-6}$ of 1B under \code{NF4}, i.e., 99.9998\% host-fetch pruning), evaluate exact squared $L_2$, and return exact top-$k$.
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Hopper WGMMA L2 Kernel Assessment and Principled Tuning Halt}
+\label{sec:wgmma}
+
+At scales where FP16 \code{libcertex} fits in HBM3 (100M and 500M vectors), \code{libcertex} achieves $5.9\times$--$7.3\times$ higher high-batch ($B=2{,}048$) QPS than our \code{mma.sync} ($BM=64$) kernel because \code{libcertex} feeds native FP16 words directly into Tensor Cores without 4-bit unpacking. To test whether Hopper asynchronous warpgroup MMA (\code{wgmma.mma\_async}, $BM=128, BN=128$, PTX ISA~8.5 dense INT8 GMMA with 32-byte swizzled shared memory \code{sw32(row,k) = byte \^{} ((byte \& 128) >> 3)} in \code{cuda/cert4\_wgmma\_l2.cuh}) could close this gap, we built and audited two Hopper WGMMA L2 kernel revisions.
+
+Both WGMMA revisions passed every mathematical soundness test (\code{EXIT=0} across all 14 edge-case matrix shapes from $1\times 1$ to $255\times 515$, non-multiples of 64 and 128, INT8 dot products, directed bounds, compaction, and all-pairs audits) and achieved 10,000/10,000 exact recall on \code{SIFT-1M} and \code{BIGANN-100M/500M/1B}. Notice also an exact arithmetic subtlety verified in \code{bound\_cached}: because every finite IEEE-754 binary16 square has at most 22 significant bits and exponent $\ge -48$, \code{xhi\_sq} is exact in binary32, so hoisting half conversions once per database vector preserves bit-identical directed bounds.
+
+Nevertheless, stage-level profiling on \code{BIGANN-1B} isolated a severe microarchitectural bottleneck (Table~\ref{tab:app_bigann_stages}): Stage-1 screening consumed 3,472.99~ms for $Q=1{,}000$ (33,456.23~ms for $Q=10{,}000$), achieving only \textbf{0.092--0.095~TB/s} effective payload throughput on a 3.35~TB/s HBM3 GPU (272.1--275.7~QPS for WGMMA v1 vs.\ 359.5~QPS for \code{mma.sync} W4A8; WGMMA v2 further regressed 100M W4A8 to 1,397--1,401~QPS). Because Hopper WGMMA reads its A/B operands from swizzled shared memory, unpacking 4-bit nibbles per thread into INT8 shared-memory tiles serialized the inner loop and doubled shared-memory traffic compared to register-resident \code{mma.sync} unpacking. Consistent with disciplined systems methodology, we halted WGMMA L2 tuning at this throughput gate and retained the faster \code{mma.sync} kernel (359.5~QPS) as our single-H100 1B baseline.
+
+\section{Experimental Evaluation}
+\label{sec:eval}
+
+\subsection{Experimental Setup and Verification Methodology}
+\label{sec:eval_setup}
+
+All benchmarks were executed on single-tenant \textbf{NVIDIA H100 80~GB HBM3 SXM5} nodes (81,559~MiB / 85.52~GB physical HBM3 via \code{nvidia-smi}; 85.02~GB / 79.18~GiB CUDA-usable capacity reported to the serving process; 1,980~MHz max SM clock, 2,619~MHz max memory clock, Driver 580.196.07, CUDA 12.9, \code{nvcc V12.9.86}) with \textbf{AMD EPYC 9654} hosts (32--80 vCPU, 167--334~GiB host RAM). Software environments were version-pinned across runs: \code{FlashInfer 0.7.8}, \code{vLLM 0.24.0}, \code{transformers 5.27.1}, \code{cupy 14.3.0}, and \code{libcertex 0.1.0} (pinned commit \code{ee616ce}).
+
+We evaluate three long-context LLMs: \code{Qwen2.5-7B-Instruct-1M}~\cite{yang2025qwen251m} (28 layers, $H_{\mathrm{kv}}=4, G=7, d=128$) at continuous 262K, 524K, and 1,000,000 tokens; \code{Llama-3-8B-Instruct-\brk Gradient-1048k}~\cite{grattafiori2024llama3} (32 layers, $H_{\mathrm{kv}}=8, G=4, d=128$) at continuous 262K; and \code{DeepSeek-R1-Distill-Qwen-7B}~\cite{deepseek2025r1} (28 layers, $H_{\mathrm{kv}}=4, G=7, d=128$) at continuous 262K. For exact vector search, we evaluate official \code{SIFT-1M} and \code{BIGANN-100M / 500M / 1B} ($d=128, Q=10{,}000, k=10$) against official ground-truth files (\code{idx\_100M.ivecs}, \code{idx\_500M.ivecs}, \code{idx\_1000M.ivecs}), cross-checked on 16 queries by an independent exhaustive GPU oracle. Every \code{Cert4-Serve} layer run was verified against an exhaustive FP64 top-$k$ + softmax oracle (\code{exact\_topk\_ok = 1}, \code{max\_o\_err\_bf16\_ulp = 0}).
+
+\subsection{Eliminating the Continuous-1M Collapse and Multi-Layer Audit vs.\ FlashInfer 0.7.8}
+\label{sec:eval_layers}
+
+Figure~\ref{fig:cert4_serve_1m}(a) and Table~\ref{tab:continuous_1m} report CUDA-graphed per-layer decode latencies across 10 strided layers (\code{L0..L27}) of true continuous 1,000,000-token prefilled \code{Qwen2.5-7B-Instruct-1M} ($k=64$, \code{sink=16}, \code{recent=128}), comparing truncated-PCA \code{v1}, zero-PCA \code{v2}, post-verify compacted \code{v3.1}, shared-memory \code{pair\_lut[256]} \code{v4}, and CUDA-graphed \code{FlashInfer 0.7.8} (BF16 and FP8).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_cert4_serve_1m.pdf}
+  \caption{\textbf{\code{Cert4-Serve} Continuous-1M Performance and Single-H100 Session Capacity.} \textbf{(a)} On true continuous 1M \code{Qwen2.5-7B-Instruct-1M} ($k=64$, device KV), truncated-PCA \code{v1} suffers a $47\times$--$97\times$ survivor collapse (6.42--14.96~ms/layer); zero-PCA \code{v2} and compacted + \code{pair\_lut[256]} \code{v4} cut latency up to $26.2\times$ (\code{L12}: 14.96 $\to$ 0.570~ms), beating CUDA-graphed \code{FlashInfer 0.7.8 BF16} (0.651~ms; FP8 mean 0.376~ms) on 6/10 strided layers (0.643~ms non-L0 mean) with 0 BF16 ULP sparse-operator error. \textbf{(b)} Required HBM3 footprint for $B \in \{1,2,4,8\}$ concurrent 1M sessions (hatched bars exceed the 85.02~GB CUDA-usable H100 ceiling; 81,559~MiB / 85.52~GB physical HBM3). Dense BF16 OOMs at $B=2$ and FP8 at $B=4$, whereas \code{Cert4-Serve} runs live 28-layer $B=4\times 1\text{M}$ decoding (12 steps) in 57.82~GB post-decode VRAM at 6.771 aggregate tok/s.}
+  \label{fig:cert4_serve_1m}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Continuous 1,000,000-token multi-layer audit on \code{Qwen2.5-7B-Instruct-1M} ($H_{\mathrm{kv}}=4, G=7, k=64$, CUDA-graphed ms/layer). Every \code{Cert4-Serve} run achieved \code{exact\_topk\_ok = 1}, 0 boundary ties, and 0 BF16 ULP error against the exhaustive FP64 top-$k$ oracle. Index build time for \code{v4} averages 34.70~ms/layer.}
+\label{tab:continuous_1m}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+\textbf{Layer} & \textbf{v1 S1\%} & \textbf{v1 Dev} & \textbf{v2 Dev} & \textbf{v3.1 S1\%} & \textbf{v3.1 Dev} & \textbf{v4 Dev} & \textbf{v4 Host} & \textbf{FI BF16} & \textbf{FI FP8} & \textbf{v4 Dev vs.\ FI BF16} \\
+\midrule
+L0 (diffuse) & 28.35\% & 13.109 & 5.685 & 6.630\% & 2.126 & 2.073 & 11.438 & 0.652 & 0.373 & 0.31$\times$ \\
+L3           & 27.93\% &  7.567 & 0.674 & 0.184\% & 0.523 & \textbf{0.507} &  1.165 & 0.651 & 0.379 & \textbf{1.28$\times$} \\
+L6           & 36.81\% & 13.574 & 1.278 & 1.456\% & 0.826 & 0.807 &  3.300 & 0.651 & 0.370 & 0.81$\times$ \\
+L9           & 61.25\% & 13.919 & 0.956 & 1.141\% & 0.616 & \textbf{0.600} &  2.675 & 0.652 & 0.373 & \textbf{1.09$\times$} \\
+L12          & 65.09\% & 14.958 & 0.759 & 0.486\% & 0.583 & \textbf{0.570} &  1.700 & 0.651 & 0.378 & \textbf{1.14$\times$} \\
+L15          & 53.02\% & 12.291 & 0.846 & 0.798\% & 0.620 & \textbf{0.610} &  2.143 & 0.651 & 0.374 & \textbf{1.07$\times$} \\
+L18          & 26.26\% &  9.317 & 0.736 & 0.569\% & 0.553 & \textbf{0.537} &  1.776 & 0.652 & 0.385 & \textbf{1.21$\times$} \\
+L21          & 63.86\% & 14.748 & 1.004 & 0.866\% & 0.686 & 0.669 &  2.320 & 0.651 & 0.378 & 0.97$\times$ \\
+L24          & 42.02\% & 11.774 & 0.782 & 0.595\% & 0.564 & \textbf{0.553} &  1.820 & 0.651 & 0.372 & \textbf{1.18$\times$} \\
+L27          & 11.63\% &  6.422 & 2.158 & 2.218\% & 0.956 & 0.930 &  4.440 & 0.651 & 0.382 & 0.70$\times$ \\
+\midrule
+\textbf{Non-L0 Mean (9L)} & 43.10\% & 11.619 & 1.021 & 0.924\% & 0.658 & \textbf{0.643} & 2.371 & 0.651 & 0.377 & \textbf{1.01$\times$} \\
+\textbf{All-10 Mean}      & 41.62\% & 11.768 & 1.488 & 1.494\% & 0.805 & 0.786 & 3.278 & 0.651 & 0.376 & 0.83$\times$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Across all 10 strided layers of continuous 1M \code{Qwen2.5-7B-Instruct-1M}, \code{v4} lowers mean device latency by \textbf{14.97$\times$} relative to \code{v1} (11.768~ms $\to$ 0.786~ms) and host-offload latency by \textbf{25.20$\times$} (82.588~ms $\to$ 3.278~ms), passing all 52 audited runs with \code{exact\_topk\_ok = 1} and 0 BF16 ULP error. On device KV, \code{v4} beats CUDA-graphed \code{FlashInfer 0.7.8 BF16} (0.651~ms; \code{paged\_bf16} is 0.656--0.659~ms) on 6 of 10 strided layers (\code{L3, L9, L12, L15, L18, L24}) plus the independent \code{L14} dump (0.617~ms in \code{v3.1} vs.\ 0.650~ms), achieving a non-L0 9-layer mean of 0.643~ms vs.\ 0.651~ms. Explicitly noting the operating boundary: diffuse Layer~0 (2.073~ms device / 11.438~ms host) pushes the all-10-layer raw mean (0.786~ms) behind \code{FlashInfer BF16}, and approximate \code{FlashInfer 0.7.8 paged\_fp8} (0.370--0.385~ms) runs $1.38\times$--$5.56\times$ faster whenever the full KV cache fits in HBM3, at $3.66\times$ larger per-session HBM footprint (28.67~GB vs.\ 7.84~GB).
+
+Table~\ref{tab:model23_262k} extends the continuous-prefill audit to \code{Llama-3-8B-Instruct-\brk Gradient-1048k} ($H_{\mathrm{kv}}=8, G=4$, \code{v3.1}; \code{v4} further lowers \code{L2} device latency to 0.456~ms) and \code{DeepSeek-R1-Distill-Qwen-7B} ($H_{\mathrm{kv}}=4, G=7$, \code{v2}) at $N=262{,}144$, and summarizes the deterministic tail-mass certificate audit across all 460 audited query heads. At $N=262\text{K}$, scanning 512--1,024~MB of contiguous HBM3 KV takes only 0.183--0.350~ms, leaving insufficient scan work to amortize \code{Cert4-Serve}'s fixed bootstrap (0.14~ms) and verify stages; \code{Cert4-Serve}'s per-layer latency crossover over dense BF16 occurs at $N=1\text{M}$, while its $7.31\times$ KV-payload savings hold across all context lengths.
+
+\begin{table}[t]
+\centering
+\caption{Cross-model continuous 262K audit (\code{Llama-3-8B} \code{v3.1}, \code{DeepSeek-R1-Qwen-7B} \code{v2}) and deterministic tail-mass soundness audit across all 460 audited query heads (0 soundness violations, 100\% exact top-$k$, 0 BF16 ULP error).}
+\label{tab:model23_262k}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrrrr@{}}
+\toprule
+\textbf{Model ($H_{\mathrm{kv}}, G, N$)} & \textbf{Layer} & \textbf{v1 S1\%} & \textbf{Cert4 S1\%} & \textbf{Dev ($k=64$)} & \textbf{Host ($k=64$)} & \textbf{Dev ($k=128$)} & \textbf{FI BF16} & \textbf{FI FP8} & \textbf{Build (ms)} \\
+\midrule
+\multirow{3}{*}{\code{Llama-3-8B} (8, 4, 262K)}
+  & L2 (\code{v3.1})  & 61.69\% & 1.233\% & 0.482 & 1.486 & 0.618 & 0.350 & 0.207 & 18.19 \\
+  & L16 (\code{v3.1}) & 61.00\% & 0.963\% & 0.495 & 1.385 & 0.625 & 0.349 & 0.208 & 18.32 \\
+  & L30 (\code{v3.1}) & 69.82\% & 1.197\% & 0.494 & 1.488 & 0.586 & 0.349 & 0.209 & 18.32 \\
+\midrule
+\multirow{3}{*}{\code{DeepSeek-R1-7B} (4, 7, 262K)}
+  & L0 (\code{v2})    & --      & 16.508\% & 3.722 & 10.378 & 4.074 & 0.183 & 0.115 & 9.29 \\
+  & L14 (\code{v2})   & --      &  0.372\% & 0.370 &  0.931 & 0.432 & 0.183 & 0.114 & 9.25 \\
+  & L27 (\code{v2})   & --      &  1.045\% & 1.341 &  2.380 & 1.859 & 0.183 & 0.115 & 9.16 \\
+\midrule
+\multicolumn{10}{@{}l}{\textit{Deterministic Tail-Mass Soundness Audit ($k=64$ / $k=128$; 0 violations across 460 audited query heads; $\sim 0.06$~ms overhead):}} \\
+\multicolumn{10}{@{}l}{\quad \code{Qwen2.5-7B-1M} (280 hds): Mean Cert UB 0.9121 / 0.8885, Mean True 0.4345 / 0.3827, Cert $\le 0.10$: 1.07\% / 1.07\% (True: 12.86\% / 18.93\%).} \\
+\multicolumn{10}{@{}l}{\quad \code{Llama-3-8B-262K} (96 hds): Mean Cert UB 0.5099 / 0.4684, Mean True 0.1286 / 0.1128, Cert $\le 0.10$: 13.54\% / 18.75\% (True: 63.54\% / 66.67\%).} \\
+\multicolumn{10}{@{}l}{\quad \code{DeepSeek-R1-262K} (84 hds): Mean Cert UB 0.7609 / 0.7123, Mean True 0.4082 / 0.3370, Cert $\le 0.10$: 14.29\% / 16.67\% (True: 25.00\% / 26.19\%).} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The deterministic tail-mass audit logged \textbf{0 soundness violations across all 460 audited query heads} and empirically validates the rarity finding of Singh and Mittal~\cite{singh2026tailmass} (further analyzed in~\cite{kurz2026softmaxcert}): on sharper 262K \code{Llama-3-8B} heads, 13.54\%--18.75\% certify $\le 0.10$ omitted mass, whereas on diffuse 1M \code{Qwen2.5-7B} layers where true omitted mass averages 0.383--0.435, uncompensated tail-mass bounds are near-vacuous (mean UB 0.889--0.912, 1.07\% certified $\le 0.10$), directly motivating \code{Cert4-DenseEq}.
+
+\subsection{Matched Head-to-Head vs.\ \code{libcertex 0.1.0} on Real Continuous KV}
+\label{sec:eval_zarc}
+
+Table~\ref{tab:zarc_h2h} compares \code{Cert4-Serve v3.1} against \code{libcertex 0.1.0} (Zarc~\cite{zhao2026zarc}) on identical continuous-prefill KV dumps (\code{Qwen2.5-7B-1M} \code{L14} at $N=1\text{M}$ and \code{Llama-3-8B} \code{L16} at $N=262\text{K}$). \code{Cert4-Serve} executes the complete multi-head GQA decode pipeline (key screening, exact verification, sink/recent union, V-gather, and FP64 softmax), whereas \code{libcertex} performs key-only top-$k$ retrieval without value gather or softmax.
+
+\begin{table}[t]
+\centering
+\caption{Matched head-to-head comparison against \code{libcertex 0.1.0} on real continuous-prefill KV dumps. \code{Cert4-Serve v3.1} executes full GQA K+V+softmax (100\% exact, 0 BF16 ULP), while \code{libcertex} executes key-only top-$k$ (100\% exact).}
+\label{tab:zarc_h2h}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+\textbf{Model \& Layer} & \textbf{Engine \& Placement} & \textbf{Payload} & \textbf{Build (ms)} & \textbf{$k=64$ (ms)} & \textbf{$k=128$ (ms)} & \textbf{Speedup ($k=64$)} \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\code{Qwen2.5-7B-1M}\\L14 ($N=1\text{M}$,\\$H_{\mathrm{kv}}=4, G=7$)}}
+  & \textbf{\code{Cert4-Serve v3.1} device} (full) & \textbf{70 B/tok} & \textbf{34.81} & \textbf{0.617} & \textbf{0.916} & Baseline \\
+  & \code{libcertex FP16 m=123} dev (K-only)        & 256 B/tok         & 197.17         & 2.685          & 3.513          & \textbf{4.35$\times$} \\
+  & \code{libcertex FP16 m=59} dev (K-only)         & 128 B/tok         & 960.13         & 8.090          & 10.826         & \textbf{13.11$\times$} \\
+  & \textbf{\code{Cert4-Serve v3.1} host} (full)   & \textbf{70 B/tok} & \textbf{34.81} & \textbf{2.164} & 4.187          & Baseline \\
+  & \code{libcertex FP16 m=123} host (K-only)       & 256 B/tok         & 2,124.85       & 2.776          & \textbf{3.578} & 1.28$\times$ (0.85$\times$ at $k=128$) \\
+  & \code{libcertex FP16 m=59} host (K-only)        & 128 B/tok         & 2,127.23       & 15.421         & 20.513         & \textbf{7.13$\times$} \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\code{Llama-3-8B}\\L16 ($N=262\text{K}$,\\$H_{\mathrm{kv}}=8, G=4$)}}
+  & \textbf{\code{Cert4-Serve v3.1} device} (full) & \textbf{70 B/tok} & \textbf{18.29} & \textbf{0.493} & \textbf{0.624} & Baseline \\
+  & \code{libcertex FP16 m=123} dev (K-only)        & 256 B/tok         & 114.57         & 4.427          & 5.653          & \textbf{8.98$\times$} \\
+  & \code{libcertex FP16 m=59} dev (K-only)         & 128 B/tok         & 187.25         & 14.476         & 17.604         & \textbf{29.36$\times$} \\
+  & \textbf{\code{Cert4-Serve v3.1} host} (full)   & \textbf{70 B/tok} & \textbf{18.29} & \textbf{1.390} & \textbf{2.039} & Baseline \\
+  & \code{libcertex FP16 m=123} host (K-only)       & 256 B/tok         & 1,421.99       & 4.573          & 5.931          & \textbf{3.29$\times$} \\
+  & \code{libcertex FP16 m=59} host (K-only)        & 128 B/tok         & 1,420.20       & 31.422         & 38.762         & \textbf{22.61$\times$} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+On device KV, \code{Cert4-Serve v3.1} runs \textbf{4.35$\times$--13.11$\times$ faster} on 1M \code{Qwen2.5-7B} and \textbf{8.98$\times$--29.36$\times$ faster} on 262K \code{Llama-3-8B} at $1.83\times$--$3.66\times$ smaller GPU index footprint. On host-offloaded KV, \code{Cert4-Serve} builds indices \textbf{61.0$\times$--77.7$\times$ faster} (34.81~ms vs.\ 2,125~ms on Qwen; 18.29~ms vs.\ 1,422~ms on Llama) by eliminating host PCA SVD. At $k=64$ host, \code{Cert4-Serve} beats \code{libcertex m=123} by 1.28$\times$ (Qwen) and 3.29$\times$ (Llama), and beats \code{m=59} by $7.13\times$--$22.61\times$. At $k=128$ host on Qwen \code{L14}, \code{libcertex m=123} (3.578~ms, key-only, 256~B/tok) is 1.17$\times$ faster than \code{Cert4-Serve} (4.187~ms, full K+V+softmax, 70~B/tok) because \code{s1\_pct = 2.001\%} generates 3.213~ms of PCIe host K+V verification traffic.
+
+\subsection{Live 28-Layer \texorpdfstring{$B=4\times 1\text{M}$}{B=4x1M} Serving, Optimization Ladder, and Neutral vLLM Comparison}
+\label{sec:eval_live_4x1m}
+
+We evaluated end-to-end 28-layer \code{Qwen2.5-7B-Instruct-1M} decoding on one 80~GB H100 (Table~\ref{tab:live_4x1m}). First, allocating dense BF16 KV for $B=2\times 1\text{M}$ sessions (114.69~GB KV + 15.23~GB weights = 129.92~GB) confirmed live \code{CUDA out of memory} (\code{Tried to allocate 106.81 GiB}). Next, \code{Cert4-Serve v3.1} executed live 28-layer $B=4\times 1\text{M}$ concurrent serving ($N=1{,}000{,}000 \to 1{,}000{,}012$, $k=64$, \code{sink=16}, \code{recent=128}).
+
+\paragraph{Session Population Disclosure.}
+Session~0 was populated via a real 334.53~s continuous 1M-token causal prefill; Sessions~1--3 were populated via circular block shifts (+250K, +500K, +750K) of Session~0's real KV cache (167.42~s setup) to allocate 229.38~GB of independent pinned host KV memory preserving real continuous-1M key/value statistics within host wall-clock budget. Building all 112 layer-session indices (28 layers $\times$ 4 sessions, 31.36~GB GPU index payload) completed in 9.58~s.
+
+\begin{table}[t]
+\centering
+\caption{Live 28-layer \code{Qwen2.5-7B-Instruct-1M} end-to-end serving on ONE 80~GB H100: $B=4\times 1\text{M}$ concurrent serving, synthetic single-layer $B=1\dots 8$ sweep, single-session 1M optimization ladder (128 decode steps), and PCIe Gen5 KV swap-in baseline.}
+\label{tab:live_4x1m}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+\textbf{Serving Configuration (28L, $N=1\text{M}$)} & \textbf{$B$} & \textbf{GPU VRAM} & \textbf{Host KV} & \textbf{Step (ms)} & \textbf{Agg.\ tok/s} & \textbf{Oracle / Verification Notes} \\
+\midrule
+Dense BF16 control (live alloc)              & 2 & OOM (129.92 GB) & 0 GB & -- & -- & Confirmed live CUDA OOM \\
+\textbf{\code{Cert4-Serve v3.1} live 28L}    & \textbf{4} & \textbf{48.67 / 57.82 GB}$^\dagger$ & \textbf{229.38 GB} & \textbf{590.75} & \textbf{6.771} & L14 112-hd FP64: \code{exact=1}, 0 ULP \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Synthetic 1-Layer Concurrent RoPE Sweep ($N=1\text{M}$, host KV, $k=64$):}} \\
+\code{Cert4-Serve} 1-layer ($B=1 / 2 / 4 / 8$) & 1--8 & 23.1--78.0 GB$^\ddagger$ & 57.3--458.8 GB & 2.65--22.10/L & -- & S1 0.86\%--0.88\%; $B=1,2$ \code{exact=1}, 0 ULP \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Single-Session 1M Optimization Ladder (128 decode steps, \code{Qwen2.5-7B-Instruct-1M}, $N=1{,}000{,}000$, $k=64$):}} \\
+Dense SDPA BF16 (GPU-resident)               & 1 & 72.62 GB & 0 GB & 27.071 & 36.94 & Dense baseline (\code{ppl=10.50}) \\
+Dense FlashInfer BF16 (GPU-resident)         & 1 & 72.65 GB & 0 GB & 26.560 & 37.65 & Dense baseline (\code{ppl=12.17}) \\
+\code{Cert4} host BF16 (legacy sync)         & 1 & 28.16 GB & 57.34 GB & 124.693 & 8.02 & 21.3\% of FI BF16 (\code{ppl=10.63}) \\
+\code{Cert4} host BF16 (zero-sync graph)     & 1 & 28.07 GB & 57.34 GB & 111.635 & 8.96 & 23.8\% of FI BF16 (\code{ppl=11.95}) \\
+\code{Cert4} host BF16 (zero-sync + L0 GPU)  & 1 & 27.58 GB & 55.30 GB & 101.073 & 9.89 & 26.3\% of FI BF16 (\code{ppl=10.92}) \\
+\code{Cert4} host Q4G32 (zero-sync + L0 GPU) & 1 & 27.38 GB & 16.13 GB &  71.096 & \textbf{14.07} & 37.4\% of FI BF16 (exact wrt Q4G32) \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{PCIe Gen5 Single-Session 1M KV Swap-In Stall Baseline (Pinned Host DRAM $\to$ One H100):}} \\
+1M FP8 KV transfer (28.67 GB)                & 1 & -- & 28.67 GB & 500.46 & -- & 57.29 GB/s (max 2 parked FP8) \\
+1M BF16 KV transfer (57.34 GB)               & 1 & -- & 57.34 GB & 1,001.21 & -- & 57.27 GB/s (max 1 parked BF16) \\
+\bottomrule
+\multicolumn{7}{@{}l}{\scriptsize $^\dagger$Pre-decode 48.67~GB / post-decode snapshot 57.82~GB (27.20~GB free); per-user 1.693~tok/s; 9.58~s 112-index build; L14 graph 25.78~ms (2.52\% S1).} \\
+\multicolumn{7}{@{}l}{\scriptsize $^\ddagger$28-layer payload + weights: 23.07~GB ($B=1$, 2.649~ms/L), 30.91~GB ($B=2$, 5.038~ms/L), 46.59~GB ($B=4$, 10.516~ms/L), 77.95~GB ($B=8$, 22.102~ms/L).}
+\end{tabular}}
+\end{table}
+
+\code{Cert4-Serve v3.1} sustained live 28-layer $B=4\times 1\text{M}$ decoding in 48.67~GB pre-decode (57.82~GB post-decode snapshot, 27.20~GB free) at 590.75~ms mean step (595.56~ms median), \textbf{6.771 aggregate tok/s} (1.693 tok/s/user), passing the live Layer-14 112-head FP64 oracle (\code{exact\_topk\_ok=1}, 0 BF16 ULP error, 0 tail-bound violations). On the single-session 1M optimization ladder (128 steps), zero-sync persistent CUDA Graphs, Layer-0 GPU pinning, and optional \code{Q4G32} host KV raise decode speed from 8.02~tok/s to 9.89~tok/s (exact BF16 host KV) and 14.07~tok/s (exact wrt \code{Q4G32} host KV, 37.4\% of GPU-resident \code{FlashInfer BF16}). Meanwhile, parking 8 inactive 1M-token \code{Cert4-Serve} indices alongside model weights fits inside 77.95~GB payload memory (live allocation verified in Figure~\ref{fig:cert4_serve_1m}(b)), eliminating 500--1,001~ms PCIe swap-in stalls per session context switch.
+
+\paragraph{Neutral Baseline Comparison Against \code{vLLM 0.24.0} with TurboQuant KV Quantization.}
+To contextualize \code{Cert4-Serve} against production KV-quantized LLM serving, we benchmarked \code{vLLM 0.24.0}~\cite{kwon2023vllm} on the same H100 running \code{Qwen2.5-7B-\brk Instruct-1M} with its native \code{turboquant\_\brk 4bit\_nc} (136~B/tok HBM) and \code{turboquant\_\brk k8v4} (196~B/tok HBM) KV backends~\cite{zandieh2025turboquant} across $N \in \{131\text{K}, 262\text{K}, 524\text{K}, 1\text{M}\}$ and $B \in \{1, 2, 4, 8\}$ (32 decode steps, Table~\ref{tab:vllm_h2h}). In \code{vLLM 0.24.0}, TurboQuant initialization required \code{disable\_\brk dca=true} for backend compatibility. In standalone single-layer quantization measurements at $N=262\text{K}$, \code{turboquant\_\brk 4bit\_nc} (3.76$\times$ compression, 101.32~ms quantize) yielded mean relative $L_2$ attention output error 0.1264 vs.\ BF16 (max 0.1565), \code{turboquant\_\brk k8v4} (2.61$\times$, 1.46~ms) yielded 0.1686 (max 0.3015), and \code{cert4\_\brk q4g32} (3.56$\times$) yielded 0.2860, whereas exact BF16 \code{Cert4-Serve} produces 0 ULP error relative to exact sparse top-$k$ BF16 attention.
+
+\begin{table}[t]
+\centering
+\caption{Neutral baseline comparison against \code{vLLM 0.24.0} (\code{turboquant\_4bit\_nc} and \code{turboquant\_k8v4}, \code{disable\_dca=true}, 32 decode steps) on one H100 80~GB for \code{Qwen2.5-7B-Instruct-1M}, alongside 5-depth single- and multi-needle NIAH accuracy (depths 0.1, 0.3, 0.5, 0.7, 0.9).}
+\label{tab:vllm_h2h}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrl@{}}
+\toprule
+\textbf{Engine / KV Mode} & \textbf{Context $N$} & \textbf{$B$} & \textbf{Total Tokens} & \textbf{Peak HBM} & \textbf{User tok/s} & \textbf{Agg.\ tok/s} & \textbf{Status / Capacity Note} \\
+\midrule
+\code{vLLM} \code{tq\_4bit\_nc} & 131K & 1 / 4 / 8 & 0.13--1.05M & 80.58 GB & 29.2 / 7.55 / 3.31 & 29.2 / 30.2 / 26.5 & OK (KV cap 2.85M tok) \\
+\code{vLLM} \code{tq\_4bit\_nc} & 262K & 1 / 4 / 8 & 0.26--2.10M & 80.86 GB & 10.9 / 4.70 / 2.58 & 10.9 / 18.8 / 20.6 & OK (KV cap 2.85M tok) \\
+\code{vLLM} \code{tq\_4bit\_nc} & 524K & 1 / 4 / 8 & 0.52--4.19M & 81.96 GB & 5.72 / 2.42 / --   & 5.72 / 9.67 / --   & $B=4$ OK; $B=8$ cap.\ exceeded \\
+\code{vLLM} \code{tq\_4bit\_nc} & 1M   & 1 / 2     & 1.00 / 2.00M & --      & --                 & --                 & EngineCore runtime error \\
+\code{vLLM} \code{tq\_4bit\_nc} & 1M   & 4 / 8     & 4.00 / 8.00M & --      & --                 & --                 & Exceeds 2.85M KV cap \\
+\midrule
+\code{vLLM} \code{tq\_k8v4}     & 262K & 1 / 4 / 8 & 0.26--2.10M & 80.84 GB & 9.20 / 4.64 / 2.56 & 9.20 / 18.6 / 20.5 & OK (KV cap 2.22M tok) \\
+\code{vLLM} \code{tq\_k8v4}     & 1M   & 1 / 2     & 1.00 / 2.00M & 84.57 GB & 2.88 / 2.16       & 2.88 / 4.32        & OK ($B=2$: 605.3~s prefill) \\
+\code{vLLM} \code{tq\_k8v4}     & 1M   & 4 / 8     & 4.00 / 8.00M & --       & --                & --                 & Exceeds 2.22M KV cap \\
+\midrule
+\textbf{\code{Cert4-Serve v3.1}} & \textbf{1M} & \textbf{4} & \textbf{4.00M} & \textbf{57.82 GB} & \textbf{1.69} & \textbf{6.77} & \textbf{LIVE PASS (27.20~GB free)} \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{5-Depth Single-Needle and Multi-Needle NIAH Evaluation (Depths 0.1, 0.3, 0.5, 0.7, 0.9):}} \\
+\multicolumn{8}{@{}l}{\quad Single-Needle 262K \& 524K (native RoPE): \code{Dense BF16} 5/5 \& 5/5; \code{Cert4-host ($k=64, 128$)} 5/5 \& 5/5 (100\% top-1, KL 0.009--0.012).} \\
+\multicolumn{8}{@{}l}{\quad Single-Needle 1M (stock HF, no DCA): BOTH \code{Dense BF16} and \code{Cert4-host} score 0/5 (no DCA~\cite{an2024dca} control run).} \\
+\multicolumn{8}{@{}l}{\quad Multi-Needle 262K: \code{Dense BF16}, \code{Cert4-Serve}, \code{Cert4-DenseEq}, and \code{vLLM tq\_4bit\_nc} all score 5/5.} \\
+\multicolumn{8}{@{}l}{\quad Multi-Needle 524K: \code{Dense BF16} 5/5, \code{Cert4-Serve} 4/5, \code{vLLM tq\_4bit\_nc} 4/5, \code{Cert4-DenseEq} 3/5.} \\
+\multicolumn{8}{@{}l}{\quad Multi-Needle 1M: \code{Dense BF16} with YaRN factor-4 scores 2/5; \code{vLLM tq\_4bit\_nc} hit runtime error (0/5).} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:vllm_h2h} illustrates a clear complementarity. Within \code{vLLM 0.24.0}'s HBM KV pool (up to 2.85M tokens under \code{turboquant\_\brk 4bit\_nc} or 2.22M tokens under \code{turboquant\_\brk k8v4}), \code{vLLM}'s resident continuous-batching scheduler achieves strong throughput (20.60 aggregate tok/s at $B=8\times 262\text{K}$, 9.67 aggregate tok/s at $B=4\times 524\text{K}$, and 4.32 aggregate tok/s at $B=2\times 1\text{M}$ under \code{k8v4}). Beyond 2.85M total tokens ($B=4\times 1\text{M} = 4.00\text{M}$), both \code{vLLM} TurboQuant modes exceed single-H100 KV capacity, whereas \code{Cert4-Serve} serves all $B=4\times 1\text{M}$ sessions concurrently in 57.82~GB VRAM at 6.771 aggregate tok/s with exact BF16 key selection and exact BF16 values. On NIAH within \code{Qwen2.5-7B-1M}'s native RoPE envelope (262K and 524K), \code{Cert4-Serve} matches dense BF16 at 10/10 single-needle depths (100.0\% top-1 agreement, KL 0.009--0.012, reducing GPU footprint from 30.27--45.30~GB to 17.28--19.33~GB) and ties \code{vLLM} \code{tq\_4bit\_nc} on multi-needle NIAH (5/5 at 262K, 4/5 at 524K). At 1M tokens under stock \code{transformers} without Qwen's Dual Chunk Attention~\cite{an2024dca}, both full dense BF16 attention and \code{Cert4-Serve} scored 0/5 (dense perplexity rose from 2.01 at 524K to 8.45 at 1M); because we did not run a DCA-enabled positive control, we report this as an observed no-DCA baseline failure rather than claiming DCA sufficiency or integration properties.
+
+\subsection{\code{Cert4-DenseEq} Quality Prototype and Real 4-Bit Closed-Loop Evaluation}
+\label{sec:eval_dense_eq}
+
+Table~\ref{tab:dense_eq} evaluates \code{Cert4-DenseEq} across two clearly separated configurations: (Part~A) an exhaustive-score quality prototype (23 scored continuation tokens per config, modeling 4-bit score uncertainty with fixed \code{nf4\_score\_halfwidth = 0.35}, soundness audited at step~0 across all heads) on 28-layer \code{Qwen2.5-7B-1M} (262K and 1M) and 32-layer \code{Llama-3-8B} (262K); and (Part~B) the live 4-bit CUDA kernel (\code{cert4\_layer\_decode\_dense\_eq}, 128 continuation tokens) using real directed-rounding Stage-1 score intervals on \code{Qwen2.5-7B-1M} (262K device and 1M host).
+
+\begin{table}[t]
+\centering
+\caption{\code{Cert4-DenseEq} evaluation: Part~A exhaustive-score quality prototype (23 continuation tokens, $k=128$, $M_{\mathrm{seg}}=256$ for fallback, step-0 audit) and Part~B live 4-bit CUDA kernel (128 continuation tokens, $k=128$, $M_{\mathrm{seg}}=256$). In Part~B, only \code{real\_4bit\_audit} executed the empirical tolerance-based soundness audit (25,088 heads: every 4th step $\times$ 28 layers $\times$ 28 heads at 262K; tolerances detailed in text); unaudited or reference rows are marked ``--''.}
+\label{tab:dense_eq}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Model \& Context} & \textbf{Serving Mode} & \textbf{FB Heads} & \textbf{PPL} & \textbf{KL vs.\ Dense} & \textbf{Top-1 Agree} & \textbf{L2 Err Cut} & \textbf{Viol.} \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Part A: Exhaustive-Score Quality Prototype (23 continuation tokens, $k=128$, step-0 soundness audit)}} \\
+\multirow{6}{*}{\code{Qwen2.5-7B} (262K)}
+  & \code{dense\_exact}                  & 100.0\% & 1.2239 & 0.00000 & 100.00\% & --    & -- \\
+  & \code{cert4\_uncompensated}          &   0.0\% & 1.2698 & 0.01225 & 100.00\% & 1.00$\times$ & 0 \\
+  & \code{cert4\_mean\_v\_comp} ($M=64/256$) & 0.0\% & 1.2048 / 1.2085 & 0.01026 / 0.01055 & 100.00\% & 1.66 / 1.75$\times$ & 0 \\
+  & \code{cert4\_dense\_eq\_cvsa\_fb20}  &  16.56\% & 1.2162 & \textbf{0.00533} & 100.00\% & \textbf{2.48$\times$} & 0 \\
+  & \code{cert4\_dense\_eq\_cvsa\_fb50}  &  43.26\% & 1.2212 & \textbf{0.00145} & 100.00\% & \textbf{7.88$\times$} & 0 \\
+  & \code{random\_fb20\_control}         &  20.03\% & 1.2368 & 0.01864 & 100.00\% & 2.20$\times$ & 0 \\
+\midrule
+\multirow{6}{*}{\code{Qwen2.5-7B} (1M)}
+  & \code{dense\_exact}                  & 100.0\% &  8.9168 & 0.00000 & 100.00\% & --    & -- \\
+  & \code{cert4\_uncompensated}          &   0.0\% & 10.8912 & 0.17956 &  82.61\% & 1.00$\times$ & 0 \\
+  & \code{cert4\_mean\_v\_comp} ($M=64/256$) & 0.0\% & 15.82 / 15.69 & 0.2760 / 0.2594 & 82.61\% & 1.41 / 1.45$\times$ & 0 \\
+  & \code{cert4\_dense\_eq\_cvsa\_fb20}  &  16.73\% & 10.0622 & \textbf{0.08802} & \textbf{95.65\%} & \textbf{1.95$\times$} & 0 \\
+  & \code{cert4\_dense\_eq\_cvsa\_fb30}  &  27.14\% &  9.0579 & \textbf{0.06871} &  91.30\% & \textbf{2.81$\times$} & 0 \\
+  & \code{random\_fb20\_control}         &  20.03\% & 11.7002 & 0.16103 &  82.61\% & 1.88$\times$ & 0 \\
+\midrule
+\multirow{6}{*}{\code{Llama-3-8B} (262K)}
+  & \code{dense\_exact}                  & 100.0\% & 1.8615 & 0.00000 & 100.00\% & --    & -- \\
+  & \code{cert4\_uncompensated}          &   0.0\% & 2.0284 & 0.04246 & 100.00\% & 1.00$\times$ & 0 \\
+  & \code{cert4\_mean\_v\_comp} ($M=64/256$) & 0.0\% & 2.215 / 2.130 & 0.1167 / 0.0822 & 91.3 / 95.7\% & 1.16 / 1.21$\times$ & 0 \\
+  & \code{cert4\_dense\_eq\_cvsa\_fb20}  &  18.90\% & 2.0069 & \textbf{0.03366} & 100.00\% & \textbf{1.95$\times$} & 0 \\
+  & \code{cert4\_dense\_eq\_cvsa\_fb50}  &  44.10\% & 1.8813 & \textbf{0.00710} & 100.00\% & \textbf{7.68$\times$} & 0 \\
+  & \code{random\_fb20\_control}         &  20.02\% & 983.62 & 5.97877 &  17.39\% & 1.78$\times$ & 0 \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Part B: Live Real 4-Bit CUDA Kernel (128 continuation tokens, \code{Qwen2.5-7B-1M}, $k=128$, $M_{\mathrm{seg}}=256$; ``--'' = unaudited)}} \\
+\multirow{6}{*}{\code{Qwen2.5-7B} (262K, dev)}
+  & \code{dense\_bf16\_exact} (55.91 tok/s) & 100.0\% & 1.4608 & 0.00000 & 100.00\% & -- & -- \\
+  & \code{cert4\_uncomp} (29.19 tok/s)      &   0.0\% & 1.4701 & 0.01916 &  98.44\% & -- & -- \\
+  & \code{real\_4bit\_audit} (25,088 hds)   &   0.0\% & 1.7146 & 0.13333 &  92.19\% & -- & \textbf{0}$^\star$ \\
+  & \code{real\_4bit\_cvsa\_fb10} (16.63 t/s) &  8.26\% & 1.5996 & 0.05955 & 95.31\% & -- & -- \\
+  & \code{real\_4bit\_cvsa\_fb20} (15.21 t/s) & 19.34\% & 1.5705 & 0.04551 & 96.88\% & -- & -- \\
+  & \code{real\_4bit\_cvsa\_fb30} (13.79 t/s) & 32.33\% & 1.4854 & \textbf{0.00991} & 96.09\% & -- & -- \\
+\midrule
+\multirow{3}{*}{\code{Qwen2.5-7B} (1M, host)}
+  & \code{dense\_bf16\_exact} (36.88 tok/s) & 100.0\% & 10.5005 & 0.00000 & 100.00\% & -- & -- \\
+  & \code{cert4\_uncomp} (6.46 tok/s)       &   0.0\% & 15.2082 & 0.49806 &  72.66\% & -- & -- \\
+  & \code{real\_4bit\_0fb} (5.67 tok/s)     &   0.0\% & 34.5940 & 1.04450 &  57.03\% & -- & -- \\
+\bottomrule
+\multicolumn{8}{@{}l}{\scriptsize $^\star$Empirical tolerance-based audit on every 4th step at 262K (32 steps $\times$ 784 heads = 25,088 heads; FP64 recheck tol $10^{-2} + 1.2\times 10^{-2}\norm{o_{\mathrm{fp64}}}_2$).} \\
+\end{tabular}}
+\end{table}
+
+Two empirical findings stand out. First, always-on mean-value compensation without selective fallback degrades perplexity and KL on diffuse contexts: although \code{mean\_v\_comp} reduced step-0 mean $L_2$ attention-output error by 1.16$\times$--1.75$\times$ across all three regimes and cut 262K Qwen KL to 0.01026, it worsened KL on diffuse 1M Qwen (0.259--0.276 vs.\ 0.180 uncompensated) and 262K Llama (0.082--0.117 vs.\ 0.042). Second, pairing compensation with certificate-guided head-selective fallback resolves that degradation: in Part~A, \code{fb20} cut KL against the best no-fallback baseline by \textbf{1.93$\times$} on 262K Qwen (0.01026 $\to$ 0.00533, 2.30$\times$ vs.\ uncompensated), \textbf{2.04$\times$} on 1M Qwen (0.17956 $\to$ 0.08802, lifting top-1 agreement from 82.61\% to 95.65\%), and \textbf{1.26$\times$} on 262K Llama (0.04246 $\to$ 0.03366, 100.0\% top-1), outperforming a single-seed 20\% random-fallback control across all three regimes (by 3.50$\times$ on 262K Qwen, 1.83$\times$ on 1M Qwen, and 177.6$\times$ on 262K Llama where that random seed collapsed perplexity to 983.62). In the live real 4-bit CUDA kernel (Part~B), we performed an empirical tolerance-based audit on \code{real\_4bit\_audit} at 262K by sampling every fourth step across 128 continuation tokens ($32 \times 28 \times 28 = 25{,}088$ audited heads; all other Part~B timed rows had \code{audited\_heads = 0} and are marked ``--''). Because the CUDA certificate computes nearest-rounded FP64 \code{exp}, reductions, square roots, and an FP32 certificate while excluding BF16 output rounding, the audit flags a head only if its BF16-SDPA error exceeds $\varepsilon_{\mathrm{cert}} + 2\times 10^{-2} + 1.5\times 10^{-2}\norm{o_{\mathrm{dense}}}_2$ and rechecks any flagged head against chunked FP64 dense softmax under tolerance $\varepsilon_{\mathrm{cert}} + 10^{-2} + 1.2\times 10^{-2}\norm{o_{\mathrm{fp64}}}_2$. Under this explicit tolerance contract, the audit recorded \textbf{0 empirical violations} across all 25,088 sampled heads (mean true $L_2$ error 1.014, mean runtime certificate 25.64); this empirical tolerance audit does not constitute an unconditional real-arithmetic runtime proof. At \code{fb30} (32.33\% fallback, 13.79 tok/s), real 4-bit \code{Cert4-DenseEq} cut KL nearly $2\times$ below uncompensated \code{Cert4} (0.00991 vs.\ 0.01916), while 0\%-fallback real 4-bit compensation on diffuse 1M host KV inflated KL (1.0445 vs.\ 0.4981), underscoring the importance of selective fallback and tighter 4-bit logit intervals.
+
+\subsection{Single-H100 Billion-Scale Exact Vector Search (\code{BIGANN-1B}) and WGMMA Analysis}
+\label{sec:eval_bigann}
+
+Figure~\ref{fig:bigann_1b} and Table~\ref{tab:bigann_1b} report our complete exact squared-$L_2$ evaluation across official \code{SIFT-1M} and \code{BIGANN-100M / 500M / 1B} ($d=128, Q=10{,}000, k=10, B=2{,}048$) on one 80~GB H100.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_bigann_1b_single_h100.pdf}
+  \caption{\textbf{Single-H100 Exact Billion-Scale Vector Screening (\code{BIGANN-1B}, $d=128, k=10$ Squared $L_2$).} \textbf{(a)} Resident HBM3 footprint (or minimum required allocation for hatched OOM bars) across 100M, 500M, and 1B vectors against the 84.46~GB free HBM3 ceiling. \code{Cert4} (70.0~B/vector) holds all 1B vectors resident in 70.22~GB HBM3 (14.1~GB free) with 10,000/10,000 exact recall, whereas \code{libcertex} FP16/INT8 configurations require 141--285~GB minimum allocation (136--280~GB payload) and exceed single-H100 capacity above 500M. \textbf{(b)} Exact 10,000/10,000 batched query throughput ($Q=10{,}000, B=2{,}048$): \code{Cert4} reaches 359.5~QPS (W4A8 \code{mma.sync}) and 266.7~QPS (NF4) resident at 1B, while our sound Hopper WGMMA v1 prototype stalls at 273~QPS due to 4-bit nibble unpacking serialization, and \code{libcertex FP16 m=59} leads on high-batch throughput where both fit (100M and 500M).}
+  \label{fig:bigann_1b}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Official \code{SIFT-1M} and \code{BIGANN-100M / 500M / 1B} exact squared-$L_2$ search on ONE NVIDIA H100 80~GB HBM3 ($Q=10{,}000, k=10, B=2{,}048$). Every passing run achieved 10,000/10,000 (100.000\%) exact match to official ground truth plus 16-query independent GPU oracle verification.}
+\label{tab:bigann_1b}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+\textbf{Engine} & \textbf{Payload} & \textbf{Res.\ / Min.\ HBM} & \textbf{Build (s)} & \textbf{10K Qry (s)} & \textbf{Batch QPS} & \textbf{Verif.\ Rate} \\
+\midrule
+\multicolumn{7}{@{}l}{\textbf{\code{BIGANN-1B} ($N=10^9$ vectors)}} \\
+\textbf{\code{Cert4 W4A8} (\code{mma.sync})} & \textbf{70.00 GB} & \textbf{70.22 GB} & \textbf{25.39} & \textbf{27.82} & \textbf{359.5} & $5.24\times 10^{-6}$ \\
+\textbf{\code{Cert4 NF4} (\code{mma.sync})}  & \textbf{70.00 GB} & \textbf{70.22 GB} & \textbf{20.83} & \textbf{37.50} & \textbf{266.7} & $\mathbf{1.98\times 10^{-6}}$ \\
+\code{Cert4 W4A8} (WGMMA v1, mean 3)         & 70.00 GB          & 70.25 GB          & 20.55          & 36.58          & 273.4          & $3.36\times 10^{-6}$ \\
+\code{Cert4 NF4} (WGMMA v1, mean 3)          & 70.00 GB          & 70.25 GB          & 20.49          & 36.46          & 274.3          & -- \\
+\code{libcertex FP16 m=59 / m=123}           & 136 / 280 GB      & \textbf{141 / 285 GB (OOM)} & --   & --             & \textbf{OOM}   & -- \\
+\code{libcertex INT8 m=128}                  & 188.0 GB          & \textbf{193.0 GB (Cap.)} & --      & --             & --             & -- \\
+\code{libcertex seq.\ 2-shard} (offline)     & $2\times 68$ GB   & 71.0 GB/shard     & 85.49          & 4.02           & --$^\ddagger$  & -- \\
+\midrule
+\multicolumn{7}{@{}l}{\textbf{\code{BIGANN-500M} ($N=5\times 10^8$ vectors)}} \\
+\code{Cert4 W4A8} (\code{mma.sync})          & 35.00 GB          & 35.21 GB          & 10.51          & 14.63          & 683.4          & $7.56\times 10^{-6}$ \\
+\code{Cert4 NF4} (\code{mma.sync})           & 35.00 GB          & 35.21 GB          & 10.45          & 19.11          & 523.4          & $2.91\times 10^{-6}$ \\
+\code{Cert4 W4A8 / NF4} (WGMMA v1)           & 35.00 GB          & 35.24 GB          & 10.49 / 10.52  & 18.95 / 18.32  & 527.8 / 545.7  & -- \\
+\code{libcertex FP16 m=59}                   & 68.00 GB          & 71.01 GB          & 48.75          &  2.01          & 4,971.0        & $1.40\times 10^{-6}$ \\
+\code{libcertex FP16 m=123 / INT8}           & 140 / 94 GB       & \textbf{142.5 / 96.5 GB (Cap.)} & -- & --           & --             & -- \\
+\midrule
+\multicolumn{7}{@{}l}{\textbf{\code{BIGANN-100M} ($N=10^8$ vectors)}} \\
+\code{Cert4 W4A8} (\code{mma.sync})          &  7.00 GB          &  7.21 GB          &  2.15          &  3.38          & 2,960.5        & $1.83\times 10^{-5}$ \\
+\code{Cert4 NF4} (\code{mma.sync})           &  7.00 GB          &  7.21 GB          &  2.14          &  4.09          & 2,442.7        & $7.64\times 10^{-6}$ \\
+\code{Cert4 W4A8 / NF4} (WGMMA v2)           &  7.00 GB          &  7.21 GB          &  2.19 / 2.18   &  7.14 / 3.79   & 1,400 / 2,640  & -- \\
+\code{libcertex FP16 m=59}                   & 13.60 GB          & 14.50 GB          &  8.53          &  0.57          & 17,505.4       & $4.70\times 10^{-6}$ \\
+\midrule
+\multicolumn{7}{@{}l}{\textbf{\code{SIFT-1M} ($N=10^6$ vectors)}} \\
+\code{Cert4 NF4} (\code{mma.sync})           &  70.0 MB          &  302 MB           & 0.116          & 0.100          & 99,836         & $1.58\times 10^{-4}$ \\
+\code{libcertex FP16 m=59}                   & 136.0 MB          &  518 MB           & 0.262          & 0.060          & 166,091        & $2.54\times 10^{-4}$ \\
+\code{libcertex FP16 m=123}                  & 280.0 MB          &  667 MB           & 0.292          & 0.027          & 369,907        & $3.20\times 10^{-5}$ \\
+\bottomrule
+\end{tabular*}
+\vspace{3pt}
+\par\noindent\begin{minipage}{\textwidth}\footnotesize
+$^\ddagger$Sequential 2-shard offline execution builds and queries two 500M shards sequentially (85.49~s build, 4.01--4.03~s 10K batch query; not single-GPU resident). ``Cap.'' denotes \code{capacity\_exceeded} pre-allocation rejection; ``OOM'' denotes confirmed live RMM allocation failure.
+\end{minipage}
+\end{table}
+
+\paragraph{Capacity vs.\ Throughput Frontier.}
+On official \code{BIGANN-1B}, \code{Cert4} fits all 1,000,000,000 vectors resident on one 80~GB H100 in 70.22~GB HBM3 (14.1~GB free), builds the entire index in 20.83--25.39~s ($3.4\times$--$4.1\times$ faster than sequential two-shard \code{libcertex} at 85.49~s), achieves 10,000/10,000 exact recall at 359.5~QPS (\code{W4A8}, batched $B=2{,}048$), and prunes 99.9998\% of host-DRAM fetches (\code{NF4}, verifying only 1.98 vectors per million). Upstream \code{libcertex} confirmed live RMM allocation OOM at 1B for both $m=59$ (136~GB payload, 141~GB minimum allocation, 128~GB RMM allocation failure) and $m=123$ (280~GB payload, 285~GB minimum allocation, 256~GB failure), and reported \code{capacity\_exceeded} for INT8 (188~GB payload / 193~GB minimum at 1B; 94~GB payload / 96.5~GB minimum at 500M). Conversely, where both engines fit in HBM3 (100M and 500M high-batch $B=2{,}048$), \code{libcertex FP16 m=59} is $5.9\times$--$7.3\times$ faster (17,505~QPS and 4,971~QPS), and for offline $Q=10{,}000$ batch runs at 1B, sequential two-shard \code{libcertex} finishes the query phase in 4.02~s after an 85.49~s build. \code{Cert4} enables single-GPU resident exact billion-scale screening without multi-GPU sharding or shard-reloading stalls; note that our 359.5 / 266.7~QPS figures measure batched $B=2{,}048$ throughput rather than interactive single-query latency (which we did not benchmark separately).
+
+\section{Related Work and Scope Boundaries}
+\label{sec:related}
+
+\paragraph{Dense Attention and LLM Serving Frameworks.}
+FlashAttention-2~\cite{dao2024flashattention2} and FlashAttention-3~\cite{shah2024flashattention3} accelerate exact dense attention via IO-aware tiling, warp specialization, and FP8 incoherent processing on Ampere and Hopper GPUs, while vLLM~\cite{kwon2023vllm} and FlashInfer~\cite{ye2025flashinfer} provide paged KV memory management and customizable serving kernels. These engines deliver peak decode throughput when full KV caches fit in HBM3, but hit the single-GPU capacity cliff under concurrent million-token sessions.
+
+\paragraph{Approximate Sparse Attention, Host KV Offload, and KV Quantization.}
+StreamingLLM~\cite{xiao2024streamingllm} identified attention sinks; Quest~\cite{tang2024quest}, InfiniGen~\cite{lee2024infinigen}, ShadowKV~\cite{sun2025shadowkv}, RetrievalAttention~\cite{liu2024retrievalattention}, ArkVale~\cite{chen2024arkvale}, RetroInfer~\cite{chen2025retroinfer}, RetroInferV2~\cite{chen2026retroinferv2}, and HiSparse~\cite{xie2026hisparse} combine query-aware sparse selection with heterogeneous GPU-CPU KV management. In parallel, KIVI~\cite{liu2024kivi}, KVQuant~\cite{hooper2024kvquant}, and TurboQuant~\cite{zandieh2025turboquant} compress KV caches to 2--4 bits in HBM. None of these methods certifies deterministic zero-false-dismissal top-$k$ selection under exact original BF16 inner products. \code{Cert4-Serve} complements hierarchical offload stacks such as HiSparse~\cite{xie2026hisparse} by supplying a training-free, clustering-free 70.0~B/token certified GPU screening layer.
+
+\paragraph{Certified Sparse Attention and Softmax Error Certificates.}
+Recent 2026 works introduced certified bounds for sparse attention: DoSA~\cite{meng2026dosa} certifies exact top-$k$ selection over a learned FP8 indexer; Li~\cite{li2026perturbed} pairs 4-bit screening (64~B) and 8-bit refinement (128~B) with perturbed retrieval for probabilistic output guarantees; Calver~\cite{calver2026runtime} couples GPU INT8/INT4 caches with host FP16 originals and deterministic dense fallback; CVSA~\cite{li2026cvsa} uses closed-loop softmax coverage to guide fallback; Singh and Mittal~\cite{singh2026tailmass} formalize exact tail-mass laws and document the empirical rarity of tight deterministic sparsity certificates; and our companion manuscript~\cite{kurz2026softmaxcert} analyzes exact softmax tail-mass and sparse attention output certificates. \code{Cert4-Serve} removes the 8-bit refinement layer (70.0~B/tok total GPU index), offloads original BF16 KV to host DRAM, solves the continuous-1M PCA collapse for exact original-score top-$k$ selection, and formalizes segment mean-value compensation certificates (\code{Cert4-DenseEq}) in Lean~4.
+
+\paragraph{Billion-Scale and Quantized Vector Search.}
+Product Quantization~\cite{jegou2011pq,jegou2011bigann}, Faiss~\cite{douze2024faiss}, DiskANN~\cite{subramanya2019diskann}, and CAGRA~\cite{ootomo2024cagra} provide high-throughput approximate search; RaBitQ~\cite{gao2024rabitq,gao2025extendedrabitq} and MRQ~\cite{yang2024mrq} strengthen rotational quantization with probabilistic error guarantees; CLOVER~\cite{kamel2025clover} accelerates exact spatial GPU kNN. Closest to our work are CertEx~\cite{zhao2026certex} and Zarc (\code{libcertex})~\cite{zhao2026zarc}, which pioneered FP16/INT8 certified GPU exclusion with host-backed exact verification. \code{Cert4} halves the certified screening footprint to 70.0~B/vector, doubling single-H100 resident exact capacity from 500M to 1B vectors while explicitly characterizing the high-batch throughput trade-off.
+
+\section{Limitations, Future Work, and Conclusion}
+\label{sec:conclusion}
+
+\paragraph{Limitations and Future Work.}
+Four concrete engineering boundaries frame deployment and next steps:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{PCIe Verification Bandwidth in Host-Offload Decode:} Serving $B=4\times 1\text{M}$ concurrent sessions from host DRAM achieves 1.693~tok/s/user (6.771 aggregate tok/s), bounded by random PCIe key/value gather latency on survivors; pinning diffuse Layer~0 on GPU (2.05~GB/session) mitigates the largest transfer, and coherent NVLink-C2C GPU-CPU interconnects (Grace Hopper / Blackwell) will lift host-verification bandwidth directly.
+  \item \textbf{Dual Chunk Attention (DCA) Integration at 1M Tokens:} In our stock \code{transformers} evaluation without Qwen's Dual Chunk Attention~\cite{an2024dca}, both dense BF16 and \code{Cert4-Serve} scored 0/5 on 1M-token single-needle NIAH. Integrating and evaluating \code{Cert4-Serve} inside a DCA-enabled serving runtime (where chunked relative position schedules must be reconciled with a single indexed key cache) remains unverified future work.
+  \item \textbf{Real 4-Bit \code{Cert4-DenseEq} Interval Tightness and Formal Refinement:} While our live 4-bit CUDA kernel recorded 0 empirical audit violations under explicit tolerances across 25,088 sampled heads at 262K and cut KL nearly $2\times$ at \code{fb30}, conservative 4-bit logit intervals inflate midpoint-mass uncertainty at 0\% fallback on diffuse 1M layers. Incorporating directed-rounding certificate reductions (including BF16 output rounding margins), tightening segment-level exponent bounds, dynamically maintaining segment radii during multi-step generation, and refining \code{Cert4DenseEq.lean} from an integer seminorm to real Euclidean $L_2$ are natural next milestones.
+  \item \textbf{High-Batch Throughput on \code{BIGANN}:} Where datasets fit in HBM3 ($\le 500\text{M}$ vectors) or offline two-shard streaming is acceptable, FP16 \code{libcertex} delivers higher high-batch QPS; eliminating 4-bit unpacking overhead via hardware-native FP4 Tensor Cores on Blackwell represents a direct path to closing that gap.
+\end{enumerate}
+
+\paragraph{Conclusion.}
+By uniting a 70.0~B 4-bit orthogonal-residual screening layout, exact FP32-mantissa Tensor Core \code{mma.sync} accumulation, strict IEEE-754 directed rounding in the screening kernels, and pure-kernel Lean~4 proofs of the underlying discrete algebraic exclusion and compensation bounds, \code{Cert4} expands the single-H100 exact capacity frontier across both million-token LLM serving and billion-scale vector search. Diagnosing and eliminating the continuous-1M truncated-PCA collapse enables live 28-layer $B=4\times 1\text{M}$ exact sparse top-$k$ decoding (12 generated steps, with Sessions~1--3 circularly shifted from Session~0's continuous prefill) on a single H100 at 6.771 aggregate tok/s with 0 BF16 ULP sparse-operator error on the final-step Layer-14 FP64 oracle, while the two-stage Euclidean engine holds all 1,000,000,000 vectors of \code{BIGANN-1B} resident in 70.22~GB HBM3 with 10,000/10,000 exact recall at 359.5 batch-2048 QPS. Together, these results show that deterministic screening exactness and single-GPU capacity can be co-engineered with explicit formal and empirical boundaries.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Per-Layer Stage Breakdown and WGMMA Diagnostic Receipts}
+\label{app:details}
+
+Tables~\ref{tab:app_v4_stages} and~\ref{tab:app_bigann_stages} report the exact stage-by-stage timing receipts for \code{Cert4-Serve v4} (\code{pair\_lut[256]}) across all 10 strided continuous 1M layers of \code{Qwen2.5-7B-Instruct-1M} and for the Hopper WGMMA L2 stage-timing diagnostic on official \code{BIGANN-1B}.
+
+\begin{table}[ht]
+\centering
+\caption{Exact per-stage latency breakdown (ms) for \code{Cert4-Serve v4} (\code{pair\_lut[256]}) on continuous 1M \code{Qwen2.5-7B-Instruct-1M} ($k=64$, device vs.\ host KV; every layer verified \code{exact\_topk\_ok = 1}, 0 BF16 ULP).}
+\label{tab:app_v4_stages}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+\textbf{Layer} & \textbf{S1 Surv\%} & \textbf{Boot} & \textbf{Dev S1} & \textbf{Dev Ver} & \textbf{Dev Fin} & \textbf{Dev Tot} & \textbf{Host Ver} & \textbf{Host Tot} & \textbf{Build (ms)} \\
+\midrule
+L0  & 6.630\% & 0.144 & 0.292 & 1.588 & 0.060 & 2.073 & 10.546 & 11.438 & 34.53 \\
+L3  & 0.184\% & 0.144 & 0.257 & 0.062 & 0.057 & 0.507 &  0.325 &  1.165 & 34.51 \\
+L6  & 1.456\% & 0.144 & 0.262 & 0.347 & 0.065 & 0.807 &  2.429 &  3.300 & 34.75 \\
+L9  & 1.141\% & 0.142 & 0.261 & 0.138 & 0.063 & 0.600 &  1.812 &  2.675 & 34.73 \\
+L12 & 0.486\% & 0.142 & 0.258 & 0.109 & 0.065 & 0.570 &  0.842 &  1.700 & 34.77 \\
+L15 & 0.798\% & 0.142 & 0.264 & 0.142 & 0.066 & 0.610 &  1.263 &  2.143 & 34.75 \\
+L18 & 0.569\% & 0.142 & 0.256 & 0.081 & 0.065 & 0.537 &  0.908 &  1.776 & 34.75 \\
+L21 & 0.866\% & 0.145 & 0.263 & 0.212 & 0.061 & 0.669 &  1.457 &  2.320 & 34.77 \\
+L24 & 0.595\% & 0.144 & 0.265 & 0.093 & 0.063 & 0.553 &  0.958 &  1.820 & 34.75 \\
+L27 & 2.218\% & 0.142 & 0.255 & 0.470 & 0.065 & 0.930 &  3.574 &  4.440 & 34.73 \\
+\midrule
+\textbf{Mean (10L)} & 1.494\% & 0.143 & 0.263 & 0.324 & 0.063 & 0.786 & 2.411 & 3.278 & 34.70 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Hopper WGMMA L2 stage-timing diagnostic on official \code{BIGANN-1B} ($N=10^9, d=128, k=10$, \code{cert4\_w4a8}, 2,048 IVF probe lists, 70.25~GB resident HBM3, 100.000\% exact recall). Stage-1 screening accounts for $>92\%$ of query time due to 4-bit nibble unpacking and SW32 shared-memory staging serialization (0.092--0.095~TB/s effective payload bandwidth).}
+\label{tab:app_bigann_stages}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+\textbf{Queries $Q$} & \textbf{Project} & \textbf{Prepare} & \textbf{Probe} & \textbf{Screen (ms)} & \textbf{Refine} & \textbf{Verify} & \textbf{CS Pass\%} & \textbf{Eff.\ BW} \\
+\midrule
+64     & 0.028 ms &  0.206 ms & 0.076 ms &    424.61 ms &   2.02 ms &    39.94 ms & 0.0168\% & 0.094 TB/s \\
+1,000  & 0.017 ms &  1.214 ms & 0.125 ms &  3,472.99 ms &  18.70 ms &   202.50 ms & 0.0093\% & 0.092 TB/s \\
+10,000 & 0.144 ms & 11.572 ms & 1.113 ms & 33,456.23 ms & 154.86 ms & 2,150.69 ms & 0.0086\% & 0.094 TB/s \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\end{document}

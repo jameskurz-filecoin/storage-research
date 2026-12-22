@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.0",
+  "project": "jameskurz-filecoin/storage-research",
+  "attribution": "James Kurz · Filecoin Foundation · December 2026 (james@fil.org)",
+  "paper_count": 14,
+  "pillar_counts": {
+    "p-coding": 6,
+    "p-durability": 4,
+    "p-ai": 4
+  },
+  "zenodo_v3_dois": {
+    "01": "10.5281/zenodo.25509271",
+    "02": "10.5281/zenodo.25509164",
+    "05": "10.5281/zenodo.25509194"
+  },
+  "multimedia_asset_count": 27,
+  "canonical_metrics": {
+    "paper_01_trace_repair": {
+      "wire_cut_pct": "43.3%–52.4%",
+      "byte_scale_bits": "68/120",
+      "s6_bits": "370/756",
+      "s8_bits": "1,944/4,080",
+      "zenodo_doi": "10.5281/zenodo.25509271"
+    },
+    "paper_02_char_gap": {
+      "prime_field_size": "n^(1+o(1))",
+      "min_rows": 4,
+      "zenodo_doi": "10.5281/zenodo.25509164"
+    },
+    "paper_03_seek_optimal_msr": {
+      "lean_lines": 4982,
+      "lean_theorems": 222,
+      "frozen_gf256_codes": 6,
+      "vs_less_zen5": "1.29x",
+      "vs_less_m4pro": "1.55x",
+      "nvme_odirect_speedup": "1.36x–2.45x",
+      "euler_layouts": "11/11",
+      "max_words": 161051
+    },
+    "paper_04_systems_trace_repair": {
+      "clay_runs_before": 64,
+      "clay_runs_after": 17,
+      "nvme_qd1_balanced_ms": 3.57,
+      "nvme_qd1_lex_ms": 7.15,
+      "hdd_balanced_ms": 186,
+      "hdd_lex_ms": 515,
+      "wan_rtt_ms": 104.6,
+      "wan_norm_one_p1_ms": 261.3,
+      "wan_balanced_17get_c8_ms": 318.4,
+      "wan_lex_64get_c8_ms": 921.8,
+      "wan_lex_64get_c8_batches": 8,
+      "wan_lex_64get_c1_ms": 6734
+    },
+    "paper_05_char2_small_fields": {
+      "atlas_cells": 94,
+      "exact_minima": 45,
+      "gf256_cells": 66,
+      "zenodo_doi": "10.5281/zenodo.25509194"
+    },
+    "paper_06_skewed_domains": {
+      "lp_certs": 858,
+      "bernstein_certs": 85,
+      "strict_reversals": 9,
+      "restricted_gain_pct": "+16.00%",
+      "full_menu_gain_pct": "+0.53%",
+      "clusters": 39
+    },
+    "paper_07_durability_ceiling": {
+      "sturm_duals": "52/52",
+      "rational_primals": "26/26",
+      "backblaze_drive_days_m": 267.4,
+      "backblaze_stripe_years": 52302,
+      "direct_benchmark_nines": 4.24,
+      "alibaba_ssds": 965495,
+      "alibaba_racks": 28585,
+      "alibaba_failures": 18387,
+      "sturm_backblaze_m2_m3": [6.06, 9.78],
+      "sturm_alibaba_m2_m3": [5.43, 8.07],
+      "cross_pod_m4_point": 12.06,
+      "cross_pod_m4_bootstrap": 11.93,
+      "iid_baseline": 15.47,
+      "monotone_gap_alibaba": 1.53,
+      "monotone_gap_backblaze_pod": 1.80
+    },
+    "paper_08_hamr_pmds": {
+      "nines_unchanged": 13.71,
+      "nines_gain_over_rs": 8.12,
+      "rs_baseline_nines": 5.58,
+      "neon_codec_gbs": "45.6–57.7",
+      "lean_lines": 398,
+      "oem_crosstrack_mb_per_rev": 2.29
+    },
+    "paper_09_flash_wa": {
+      "solver_checks": 1049,
+      "exp1_sc_7pct": 28.57,
+      "exp1_s8_7pct_oracle": 1.2294,
+      "exp1_unhinted_wa": { "7": 7.82, "14": 4.25, "28": 2.48 },
+      "pareto20_s16_7pct": 1.0063,
+      "pareto15_s16_7pct": 1.0139,
+      "kv_cache_blocks_m": 1.26,
+      "kv_cache_excess_wa_jump": "4.0x–4.6x"
+    },
+    "paper_10_proved_nines": {
+      "lean_declarations": 38,
+      "dst_histories": 10000,
+      "dst_steps": 800000,
+      "mutants_caught": "20/20",
+      "enclosed_digits": 100
+    },
+    "paper_11_cert4_serve_1b": {
+      "hbm_bytes_per_item": 70.0,
+      "bigann_1b_exact": "10,000/10,000",
+      "bigann_1b_qps": 359.5,
+      "bigann_1b_hbm_gb": 70.22,
+      "lean_public_theorems": 42,
+      "lean_total_theorems": 54
+    },
+    "paper_12_hi_vector": {
+      "merkle_update_ms": 0.50,
+      "deletion_proof_kb": 2.04,
+      "fp32_pruned_pct": "99.963%",
+      "hnsw_1t_ratio": "1.41x–2.71x"
+    },
+    "paper_13_ouroboros": {
+      "fold_req_s": 7.36,
+      "low_req_s": 5.04,
+      "fold_cache_gb": 108.1,
+      "cap_n_star": 35,
+      "recovery_s": 1.72,
+      "eviction_paradox_range": "1.26x–7.47x",
+      "trace_requests": 262309,
+      "cap_collapses": "0/48",
+      "analytical_cost_pct": "0.060%"
+    },
+    "paper_14_certified_kv": {
+      "hbm_pct_of_fp8": "52.6%–57.2%",
+      "argmax_pass_ms": 0.018,
+      "qwen_layers": 28
+    }
+  }
+}

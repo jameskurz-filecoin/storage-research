@@ -1,0 +1,496 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\setlength{\emergencystretch}{2.5em}
+\newcommand{\code}[1]{{\small\nolinkurl{#1}}}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=blue!55!black,
+  urlcolor=blue!55!black,
+  pdftitle={Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage},
+  pdfauthor={James Kurz}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\GF}{\mathrm{GF}}
+\newcommand{\RS}{\mathrm{RS}}
+\newcommand{\ADLP}{\mathrm{ADLP}}
+\newcommand{\AFR}{\mathrm{AFR}}
+\newcommand{\IRR}{\mathrm{IRR}}
+\newcommand{\E}{\mathbb{E}}
+
+\title{\textbf{Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage}}
+\author{James Kurz\\
+\textit{Filecoin Foundation}\\
+\small\texttt{james@fil.org}}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Cloud object stores advertise ``11 nines'' ($99.999999999\%$) of annual durability from i.i.d.\ Markov models, yet (1) protocol, GC, fencing, and crash bugs erase data inside the $r$-fault envelope, and (2) correlated batch frailty and pod excitation erode $2.34$--$3.34$ nines. \emph{Proved Nines} pairs formal verification and deterministic simulation (Half~1) with certified correlated-fleet bounds (Half~2).
+
+In \textbf{Half~1A}, standalone Lean~4.20.0 (\code{ForgeRepairSafety.lean}, $882$ lines, $38$ theorems, $13$ \texttt{\#print axioms} checks using only \texttt{propext}/\texttt{Quot.sound}, $0$ \texttt{sorry}, $0$ custom axioms, $0$ \texttt{native\_decide}, no Mathlib) proves reachability safety for $[12,9]$, $[14,10]$, $[20,16]$ and three reachable protocol-failure counterexample witnesses. In \textbf{Half~1B}, our deterministic simulator (\code{forge_dst_sim.py}, $\GF(256)$ Cauchy MDS \texttt{0x11d}, \texttt{fsync}/\texttt{dir\_fsync} crashes, RPC faults, bit-rot) passes $10{,}000$ histories ($800{,}000$ steps, $0$ violations) and catches $20/20$ ($100.0\%$, $15/15$ trials, median $1.0$ seed, $100\%$ replay) seeded durability mutants. In \textbf{Half~2}, $50$-digit Darboux--Mills intervals (tail $\le 1.789\times 10^{-33}$) over $267{,}446{,}913$ Backblaze drive-days ($10{,}508$ failures, $1.4351\%$ $\AFR$, $\hat{\sigma}=0.507$, $\IRR=3.5882$) show correlated deployment drops $[12,9]$, $[14,10]$, $[20,16]$ to $8.649$, $10.749$, $9.863$ nines; diverse placement plus a parametric $2.27\times$ rebuild-speedup assumption lifts them to $12.054$, $15.510$, $14.621$ ($+3.405$--$+4.761$), and $T_{3\times 12}(1,1,2)$ certifies $12.153$ nines under a $0.05/\text{yr}$, $72\text{h}$ site outage ($13.582$ parametric WAN-rebuild; $23.090$ pure drive). Scope: reference state machine, seeded mutants, conditional hazard bounds.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Distributed object storage underpins cloud archives, enterprise data lakes, and compliance repositories that routinely underwrite petabyte-scale service-level agreements (SLAs) against ``11 nines'' ($1 - 10^{-11}$) of annual object durability. Standard durability calculations derive that figure from a continuous-time Markov chain (CTMC) assuming independent, identically distributed (i.i.d.) constant-rate drive failures and flawless repair software. Decades of field studies and distributed-storage postmortems expose two orthogonal fissures in that abstraction.
+
+First, \emph{software and protocol bugs can destroy acknowledged data inside the nominal $r$-fault envelope}. Erasure-coded repair protocols interleave asynchronous writes, drive failures, background garbage collection (GC), coordinator failovers, reordered network RPCs, silent media corruption, and unbuffered power-loss crashes. Even a single missing epoch fence, an off-by-one acknowledgment quorum, a GC rule that counts in-flight volatile repairs as durable replicas, or an omitted parent-directory \texttt{fsync} after atomic rename~\cite{Pillai2014} can drop surviving intact shards below the reconstruction threshold $k$ while fewer than $r$ drives have physically failed.
+
+Second, \emph{correlated physical failure hazards invalidate i.i.d.\ reliability estimates by multiple orders of magnitude}. Large-scale field telemetry from Schroeder and Gibson~\cite{SchroederGibson2007}, Google~\cite{Ford2010}, and our companion 267.4-million-drive-day Backblaze study~\cite{Kurz2026Hdd} demonstrates substantial clustering across both manufacturing/deployment batches (lognormal frailty dispersion $\hat{\sigma} = 0.507$ across $102$ deployment batches, permutation $p = 0.001$) and co-located enclosure pods (Mantel--Haenszel incidence rate ratio $\IRR = 3.5882$, $95\%$ CI $[3.3164, 3.8823]$, during the $1$--$7$-day post-failure window). When a stripe's shards share a deployment batch and enclosure pod, correlated failure cascades can collapse nominal $10.99$--$14.09$ i.i.d.\ nines to $8.65$--$10.75$ realized nines.
+
+\paragraph{The Two-Half Proved Nines framework.}
+Rather than treating formal methods, fault-injection testing, and stochastic hardware reliability as separate silos, this paper integrates them into a single, machine-verifiable durability certification pipeline for erasure-coded distributed storage:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+\item \textbf{Half 1A (Machine-checked protocol safety, Section~\ref{sec:lean}):} A pure-kernel Lean~4.20.0 formalization of a reference $[n, k]$ stripe repair, GC, epoch-fencing, and crash-restart state machine, proving unconditional preservation of the $k$-of-$n$ durability invariant across all finite transition traces alongside three reachable protocol-failure counterexample witnesses illustrating concrete violations when safety guards are disabled or altered.
+\item \textbf{Half 1B (Deterministic simulation testing, Section~\ref{sec:dst}):} A deterministic, seed-reproducible cluster simulator pairing exact $\GF(256)$ Cauchy MDS reconstruction with disk-level \texttt{fsync}/\texttt{dir\_fsync} crash modeling, network partitions, RPC reordering/duplication, bit-rot, and background scrubbing, audited across $10{,}000$ hardened runs and a $20$-mutant seeded bug kill test.
+\item \textbf{Half 2 (Certified correlated tail bounds, Section~\ref{sec:bounds}):} A $50$-digit directed-rounding interval arithmetic engine computing rigorous upper bounds on annual data loss probability ($\ADLP$) and certified lower bounds on annual durability nines ($-\log_{10}(\ADLP_{\mathrm{hi}})$) via monotonic Darboux quadrature and analytic Mills-ratio truncation tails, grounded directly in frozen Backblaze fleet receipts.
+\end{itemize}
+
+\paragraph{Epistemic boundaries stated upfront.}
+Three strict scope boundaries govern every claim in this paper and are revisited in Section~\ref{sec:threats}:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \textbf{Reference repair state machine vs.\ production daemon.} \code{ForgeRepairSafety.lean} machine-checks a \emph{formal reference repair state machine} in the specification tradition of production storage systems verified with TLA+~\cite{Lamport2002,Newcombe2015} and conformance-checked key-value storage engines~\cite{Bornholt2021}; it does \emph{not} yet verify a compiled Go or Rust production storage daemon. Section~\ref{sec:related} outlines the explicit refinement roadmap connecting this Lean~4 specification to production storage code via trace-refinement conformance checking~\cite{Bornholt2021} and Verus linear-ghost verification for Rust~\cite{Lattuada2023}.
+\item \textbf{Seeded durability mutants vs.\ unknown third-party bugs.} The $20/20$ ($100.0\%$) catch rate in Half~1B measures fault-injection detection power against $20$ realistic durability bugs \emph{seeded} into our own reference simulator (\code{forge_dst_sim.py}). We make no claim of uncovering unknown vulnerabilities in third-party production object stores.
+\item \textbf{Conditional hazard-model certification.} All Half~2 durability nines are mathematically rigorous bounds \emph{conditional on the specified empirical hazard model} (lognormal batch frailty $\hat{\sigma} = 0.507$, multiplicative post-failure pod excitation $\IRR = 3.5882$, empirical Backblaze fleet $\AFR = 1.4351\%$, and a modeled $0.05/\text{yr}$ site-outage hazard). The directed-rounding interval engine eliminates numerical quadrature and floating-point truncation error, but cannot certify physical phenomena absent from the hazard model (such as unmodeled datacenter-wide firmware bugs or human operator misconfiguration).
+\end{enumerate}
+
+\section{Half 1A: Machine-Checked Repair State Machine Safety}
+\label{sec:lean}
+
+We formalize the reference $[n, k]$ ($n = k + r$, $k > 0$, $r > 0$) erasure-coded stripe repair and garbage-collection protocol in standalone Lean~4.20.0~\cite{deMouraUllrich2021} (\code{ForgeRepairSafety.lean}, $882$ lines). To minimize the trusted computing base, the module uses zero Mathlib dependencies, zero \texttt{sorry} placeholders, zero custom axioms, and zero \texttt{native\_decide} compiler escapes; every theorem is checked solely by the Lean~4 type-theoretic kernel.
+
+\subsection{Formal State Space and Guarded Transition Relation}
+\label{sec:lean-model}
+
+A stripe configuration \texttt{StripeCfg} fixes $k > 0$ data shards, $r > 0$ parity shards, and total stripe width $n = k + r$, instantiated concretely for \texttt{cfg\_12\_9} ($[12, 9]$), \texttt{cfg\_14\_10} ($[14, 10]$), \texttt{cfg\_20\_16} ($[20, 16]$), and the minimal counterexample geometry \texttt{cfg\_4\_2} ($[4, 2]$). Each slot holds an element of the five-constructor inductive type \texttt{ShardState}:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+\item \texttt{clean e}: a durable, \texttt{fsync}ed, checksum-verified shard committed at coordinator epoch $e$.
+\item \texttt{repairing e}: an in-flight volatile reconstruction targeting epoch $e$ (wiped on power loss).
+\item \texttt{failed}: an unavailable or physically failed drive slot.
+\item \texttt{staleEpoch e}: a superseded shard from an earlier coordinator epoch $e$.
+\item \texttt{gcd}: an empty or garbage-collected slot.
+\end{itemize}
+
+A stripe state \texttt{StripeState} is a tuple $s = (\texttt{acked}, \texttt{epoch}, \texttt{slots}, \texttt{staleDropped}, \texttt{crashCount})$, where $\texttt{acked} \in \mathbb{B}$ records whether the client write has been acknowledged, $\texttt{epoch} \in \mathbb{N}$ is the monotonic coordinator fencing epoch, and $\texttt{slots}$ is a length-$n$ list of \texttt{ShardState} entries. A slot is \emph{intact} at current epoch $E$ (\texttt{isIntact E}) if and only if it is \texttt{clean e} with $e \le E$; all other states (\texttt{repairing}, \texttt{failed}, \texttt{staleEpoch}, \texttt{gcd}) are counted as \emph{non-intact}. We define the counting functions $\mathrm{intact}(s) = \texttt{intactCount}\;s$, $\mathrm{failed}(s) = \texttt{failedCount}\;s$, $\mathrm{repairing}(s) = \texttt{repairingCount}\;s$, and $\mathrm{nonIntact}(s) = \texttt{nonIntactCount}\;s$, satisfying $\mathrm{intact}(s) + \mathrm{nonIntact}(s) = |\texttt{slots}|$ and $\mathrm{failed}(s) \le \mathrm{nonIntact}(s)$.
+
+Starting from $\texttt{initState}\;\text{cfg}$ ($\texttt{acked} = \mathsf{false}$, $\texttt{epoch} = 0$, all $n$ slots initialized to \texttt{gcd}), the inductive transition relation $\texttt{Step}\;\text{cfg}\;s\;s'$ comprises nine guarded transitions:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item \texttt{writeShard}: When $\neg s.\texttt{acked}$, writes \texttt{clean}~$s.\texttt{epoch}$ into slot $\mathrm{idx}$.
+\item \texttt{putAndAck}: When $\neg s.\texttt{acked}$ and $\mathrm{intact}(s) \ge k + r$, sets $\texttt{acked} := \mathsf{true}$.
+\item \texttt{driveFail}: Transitions slot $\mathrm{idx}$ from $\mathrm{old}$ to \texttt{failed} within the stripe's $r$-fault tolerance envelope, guarded by $(s.\texttt{acked} \land \texttt{isIntact}\;s.\texttt{epoch}\;\mathrm{old}) \Rightarrow \mathrm{intact}(s) > k$.
+\item \texttt{startRepair}: Given a non-intact slot $\mathrm{idx}$ and $\mathrm{intact}(s) \ge k$ reconstruction helpers, bumps $\texttt{epoch} := s.\texttt{epoch} + 1$ (fencing all earlier-epoch RPCs) and sets slot $\mathrm{idx}$ to \texttt{repairing}~$(s.\texttt{epoch} + 1)$.
+\item \texttt{commitRepairShard}: Requires epoch fencing ($\mathrm{msgEpoch} = s.\texttt{epoch}$), slot state \texttt{repairing} $\mathrm{msgEpoch}$, and $\mathrm{intact}(s) \ge k$, committing the verified shard to \texttt{clean} $s.\texttt{epoch}$.
+\item \texttt{gcOldShard}: Requires epoch fencing ($\mathrm{msgEpoch} = s.\texttt{epoch}$) and strict live-quorum protection: whenever $s.\texttt{acked}$ holds and $\mathrm{old}$ is intact at $s.\texttt{epoch}$, we require $\mathrm{intact}(s) > k$. Crucially, volatile \texttt{repairing} shards are \emph{never} counted toward the quorum guard.
+\item \texttt{markStale}: Transitions slot $\mathrm{idx}$ to \texttt{staleEpoch}~$s.\texttt{epoch}$ under the same live-quorum guard.
+\item \texttt{staleMessageDeliver}: Any delayed network RPC with $\mathrm{msgEpoch} < s.\texttt{epoch}$ is rejected by the epoch fence, incrementing \texttt{staleDropped} while leaving \texttt{slots} and \texttt{acked} untouched.
+\item \texttt{crashRestart}: Models power-loss crash and coordinator restart by mapping \texttt{wipeVolatile} across all slots (reverting every volatile \texttt{repairing}~$e$ to \texttt{failed} while preserving every durable \texttt{clean}~$e$), bumping $\texttt{epoch} := s.\texttt{epoch} + 1$, and incrementing \texttt{crashCount}.
+\end{enumerate}
+
+The reflexive-transitive closure $\texttt{StepStar}\;\text{cfg}\;s_1\;s_2$ characterizes all finite reachable executions.
+
+\subsection{Inductive Safety Invariant and Machine-Checked Theorems}
+\label{sec:lean-theorems}
+
+\begin{definition}[Master Safety Invariant]
+\label{def:safe-inv}
+A stripe state $s$ satisfies $\texttt{SafeInvariant}\;\text{cfg}\;s$ if all four conjuncts hold:
+\begin{align}
+|s.\texttt{slots}| &= k + r, \label{eq:inv-len}\\
+\forall \mathrm{st} \in s.\texttt{slots},\;\; &\texttt{shardEpochOk}\;s.\texttt{epoch}\;\mathrm{st}, \label{eq:inv-ep}\\
+s.\texttt{acked} = \mathsf{true} &\implies k \le \mathrm{intact}(s), \label{eq:inv-dur}\\
+s.\texttt{acked} = \mathsf{true} &\implies \mathrm{failed}(s) \le r. \label{eq:inv-fail}
+\end{align}
+\end{definition}
+
+Condition~\eqref{eq:inv-ep} (\texttt{shardEpochOk}) ensures that no slot carries a future epoch tag exceeding $s.\texttt{epoch}$, which guarantees that monotonic epoch bumps during \texttt{startRepair} and \texttt{crashRestart} leave $\mathrm{intact}(s)$ invariant (\texttt{countP\_isIntact\_epoch\_bump}). Together with the slot-update accounting identity \texttt{countP\_setAt} and the complement bound $\mathrm{failed}(s) \le \mathrm{nonIntact}(s) = (k+r) - \mathrm{intact}(s)$, Lean~4 establishes the master reachability theorem:
+
+\begin{theorem}[Master Reachability Safety (\texttt{reachable\_safe})]
+\label{thm:reachable-safe}
+For every stripe configuration $\mathrm{cfg} = (k, r)$ with $k > 0, r > 0$ and every state $s$ reachable via $\texttt{StepStar}\;\mathrm{cfg}\;(\texttt{initState}\;\mathrm{cfg})\;s$:
+\[
+\bigl(s.\texttt{acked} = \mathsf{true} \implies k \le \mathrm{intact}(s)\bigr)
+\;\land\;
+\bigl(s.\texttt{acked} = \mathsf{true} \implies \mathrm{failed}(s) \le r\bigr).
+\]
+\end{theorem}
+
+Specializing Theorem~\ref{thm:reachable-safe} to three production single-site stripe geometries yields machine-checked theorems \code{forge_12_9_reachable_durable} ($\ge 9$ intact, $\le 3$ failed), \code{forge_14_10_reachable_durable} ($\ge 10$ intact, $\le 4$ failed), and \code{forge_20_16_reachable_durable} ($\ge 16$ intact, $\le 4$ failed). In addition, \texttt{repair\_recovers\_margin} proves that every successful \texttt{commitRepairShard} transition increases $\mathrm{intact}(s)$ by exactly $+1$, while \texttt{crash\_preserves\_intact} and \texttt{stale\_message\_preserves\_intact} prove that power-loss restarts and stale-RPC deliveries leave $\mathrm{intact}(s)$ identically unchanged.
+
+\subsection{Reachable Protocol-Failure Counterexample Witnesses}
+\label{sec:lean-necessity}
+
+To illustrate concrete failure mechanisms when protocol guards are violated, \code{ForgeRepairSafety.lean} defines three modified transition relations on $\texttt{cfg\_4\_2}$ ($k=2, r=2$) and constructs explicit, kernel-checked reachable counterexample traces terminating in acknowledged data loss ($\texttt{acked} = \mathsf{true}$ and $\mathrm{intact}(s) = 1 < 2 = k$). We state the exact formal scope of each witness explicitly: the first relation weakens a single GC quorum predicate in isolation, whereas the second disables both epoch fencing and live-quorum checking on stale GC delivery, and the third pairs under-quorum acknowledgment with an altered drive-failure rule bounded solely by $\mathrm{failed}(s) < r$ (replacing the baseline \texttt{driveFail} guard $\mathrm{intact}(s) > k$). Accordingly, these three theorems provide concrete protocol-failure witnesses rather than minimal single-guard necessity proofs for the second and third guards.
+
+\begin{theorem}[Reachable Protocol-Failure Counterexample Witnesses]
+\label{thm:necessity}
+Each of the following modified transition relations admits a concrete reachable execution from $\texttt{initState}\;\texttt{cfg\_4\_2}$ ending in $s.\texttt{acked} = \mathsf{true}$ and $\mathrm{intact}(s) < 2$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item \textbf{Counting volatile repairs in GC} (\code{counterexample_unguarded_gc_violates_safety}): Weakening the GC quorum guard to $\mathrm{intact}(s) + \mathrm{repairing}(s) > k$ yields a $10$-step trace ($4$ writes, \texttt{putAndAck}, $2$ drive failures, \texttt{startRepair} on slot~$0$, unsafe GC of clean slot~$2$, and \texttt{crashRestart} wiping volatile slot~$0$) leaving only $1$ intact shard.
+\item \textbf{Unfenced and unguarded stale GC delivery} (\code{counterexample_unfenced_stale_gc_violates_safety}): Adding a delayed stale-epoch GC transition ($\mathrm{msgEpoch} = 0 < s.\texttt{epoch} = 1$) that disables \emph{both} epoch-equality fencing ($\mathrm{msgEpoch} = s.\texttt{epoch}$) \emph{and} live-quorum checking ($\mathrm{intact}(s) > k$) yields a $9$-step trace leaving $1$ intact shard immediately upon delayed GC delivery.
+\item \textbf{Under-quorum acknowledgment with a failure-count drive rule} (\code{counterexample_underquorum_ack_violates_safety}): Combining $(k + r - 1)$-shard acknowledgment (\texttt{putAndAck} at $3$ intact shards) with an altered drive-failure transition guarded solely by $\mathrm{failed}(s) < r$ (rather than the baseline \texttt{driveFail} guard $\mathrm{intact}(s) > k$) yields a $6$-step trace in which $r = 2$ drive failures ($\mathrm{failed}(s) = 2 \le r$) drop $\mathrm{intact}(s)$ to $1 < 2$.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Kernel Axiom Audit}
+\label{sec:lean-audit}
+
+Across all $38$ theorem declarations in \code{ForgeRepairSafety.lean} ($25$ list, slot-update, and counting lemmas plus $13$ flagship safety and counterexample witness theorems), compiling under \texttt{Lean 4.20.0} (\code{lean_proved_nines.log}, \texttt{EXIT=0}) produces clean kernel axiom footprints for all $13$ \texttt{\#print axioms} checks (Table~\ref{tab:lean-theorems}): zero \texttt{sorryAx}, zero \texttt{Lean.ofReduceBool}, zero \texttt{trustCompiler}, zero custom axioms, and not even \texttt{Classical.choice} (strictly \texttt{propext} and \texttt{Quot.sound}, with \texttt{stale\_message\_preserves\_intact} depending on zero axioms).
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+Theorem declaration & Role & Audited kernel axioms \\
+\midrule
+\code{init_safe} & Base case: \texttt{initState cfg} satisfies \texttt{SafeInvariant} & \texttt{[propext]} \\
+\code{crash_preserves_intact} & \texttt{crashRestart} preserves \texttt{intactCount} identically & \texttt{[propext]} \\
+\code{stale_message_preserves_intact} & \texttt{staleMessageDeliver} preserves \texttt{intactCount} identically & \emph{none (0 axioms)} \\
+\code{repair_recovers_margin} & \texttt{commitRepairShard} increments \texttt{intactCount} by $+1$ & \texttt{[propext, Quot.sound]} \\
+\code{step_preserves_safe} & Inductive step across all $9$ transitions in \texttt{Step cfg} & \texttt{[propext, Quot.sound]} \\
+\code{stepStar_preserves_safe} & Multi-step induction across \texttt{StepStar cfg} & \texttt{[propext, Quot.sound]} \\
+\code{reachable_safe} & Master safety: \code{acked} $\Rightarrow$ $k \le \mathrm{intact}$ $\land$ $\mathrm{failed} \le r$ & \texttt{[propext, Quot.sound]} \\
+\code{forge_12_9_reachable_durable} & $[12, 9]$ stripe specialization ($\ge 9$ intact, $\le 3$ failed) & \texttt{[propext, Quot.sound]} \\
+\code{forge_14_10_reachable_durable} & $[14, 10]$ stripe specialization ($\ge 10$ intact, $\le 4$ failed) & \texttt{[propext, Quot.sound]} \\
+\code{forge_20_16_reachable_durable} & $[20, 16]$ stripe specialization ($\ge 16$ intact, $\le 4$ failed) & \texttt{[propext, Quot.sound]} \\
+\code{counterexample_unguarded_gc_violates_safety} & Witness~1: $10$-step $[4,2]$ loss when GC counts \code{repairing} & \texttt{[propext, Quot.sound]} \\
+\code{counterexample_unfenced_stale_gc_violates_safety} & Witness~2: $9$-step $[4,2]$ loss under unfenced, unguarded stale GC & \texttt{[propext, Quot.sound]} \\
+\code{counterexample_underquorum_ack_violates_safety} & Witness~3: $6$-step $[4,2]$ loss under $(k{+}r{-}1)$ ack + $\mathrm{failed}{<}r$ rule & \texttt{[propext, Quot.sound]} \\
+\bottomrule
+\end{tabular}}
+\caption{All $13$ flagship theorems audited via \texttt{\#print axioms} in \code{ForgeRepairSafety.lean} ($38$ total declarations, standalone Lean~4.20.0, \code{lean_proved_nines.log}, \texttt{EXIT=0}). Zero \texttt{sorry}, zero custom axioms, zero \texttt{native\_decide}, and zero \texttt{Classical.choice}.}
+\label{tab:lean-theorems}
+\end{table}
+
+\section{Half 1B: Deterministic Simulation Testing and 20-Mutant Kill Test}
+\label{sec:dst}
+
+Abstract state-machine proofs guarantee protocol safety under the modeled transitions, whereas concrete storage implementations must also survive OS crash-consistency hazards (\texttt{fsync} ordering, parent-directory \texttt{fsync} after atomic rename~\cite{Pillai2014}, torn in-place writes), silent media bit-rot, misdirected shard writes lacking slot-index checksum binding, split-brain dual coordinators during site partitions, and non-idempotent duplicate RPCs. Following the deterministic simulation testing (DST) methodology popularized by FoundationDB~\cite{Zhou2021}, we pair our Lean~4 proof with a $100\%$-deterministic Python simulation engine (\code{forge_dst_sim.py}, $1{,}182$ lines) whose PRNG state is keyed exclusively by $(\text{seed}, \text{mutant\_id})$.
+
+\subsection{Simulator Architecture and Ground-Truth Oracle}
+\label{sec:dst-arch}
+
+Each simulated cluster instantiates $n + 6$ disk nodes striped across $3$ geographic sites ($\text{site\_id} = \text{node\_id} \bmod 3$) and an exact systematic Cauchy MDS erasure codec over $\GF(256)$ (primitive polynomial \texttt{0x11d}) supporting $[6, 4]$, $[12, 9]$, $[14, 10]$, and $[20, 16]$. Each \code{DiskNode} tracks per-shard file \texttt{fsync} status, parent-directory \texttt{dir\_fsync} status, torn-write flags, bit-rot corruption flags, and a CRC-32 checksum bound to $(\text{obj\_id}, \text{slot\_idx}, \text{epoch}, \text{payload})$. A simulated \texttt{POWER\_LOSS\_CRASH\_RESTART} wipes every shard missing either \texttt{fsync} or \texttt{dir\_fsync}, reverts all volatile \texttt{repairing} slots to \texttt{failed}, and restores coordinator epoch state from durable storage.
+
+At every step, the scheduler samples one of $11$ weighted operations: object \texttt{PUT} ($0.10$), drive failure within the advertised $r$-fault envelope ($0.16$), clean disk replacement ($0.08$), repair initiation with delayed stale-RPC injection ($0.15$), GC scheduling with $45\%$ RPC duplication and split-brain emission during partitions ($0.13$), reordered RPC delivery ($0.16$), silent bit-rot and stale-shard injection ($0.06$), background scrubbing ($0.05$), in-place migration rewrite ($0.03$), site partition toggle ($0.04$), and cluster-wide power-loss crash/restart ($0.04$). Every history concludes with a mandatory end-of-history power-loss crash and full $\GF(256)$ MDS decode audit against the acknowledged ground-truth payload. The oracle flags four distinct violation classes: \texttt{DURABILITY\_LOSS} ($< k$ genuinely intact shards), \texttt{SILENT\_DATA\_CORRUPTION} (checksum passes on mismatched/corrupted bytes), \texttt{METADATA\_DISK\_DIVERGENCE} (post-crash shard vanished despite \texttt{clean} metadata), and \texttt{TORN\_WRITE\_CORRUPTION}.
+
+\subsection{Reference Hardened Verification and 20-Mutant Kill Test}
+\label{sec:dst-results}
+
+\paragraph{Reference verification.}
+We executed $10{,}000$ deterministic fault-injected histories ($80$ steps each plus the end-of-history power-loss crash and MDS reconstruction audit; $800{,}000$ simulated operations total, split evenly at $2{,}500$ histories each across $[6, 4]$, $[12, 9]$, $[14, 10]$, and $[20, 16]$; runtime $170.263\text{ s}$) against the hardened reference state machine. All $10{,}000$ histories completed with \textbf{0 durability violations}, $0$ torn writes, and $0$ silent reconstruction mismatches (\texttt{dst\_bug\_catch\_receipt.json}).
+
+\paragraph{20-mutant seeded bug kill test.}
+To measure the fault-detection sensitivity of the DST simulator against a $\ge 90\%$ kill gate, we implemented $20$ distinct distributed-storage durability bugs (\texttt{M01}--\texttt{M20}) as toggleable mutants inside \code{forge_dst_sim.py}. Importantly, these are \emph{seeded bugs in our own reference simulator}, not bugs discovered in third-party production software. To avoid trivial white-box cheating, crash-consistency mutants (\texttt{M01}, \texttt{M12}, \texttt{M20}) are never detected by inspecting internal flush booleans; they are exposed strictly when a simulated \texttt{POWER\_LOSS\_CRASH\_RESTART} erases un-flushed state and triggers \texttt{METADATA\_DISK\_DIVERGENCE}. For each mutant, we ran $15$ independent seed-block trials (up to $500$ seeds per trial, $100$ steps per history plus end-of-history crash, cycling through the four code geometries), selected the minimum absolute failing seed across all $15$ trials, and replayed every recorded minimal failing seed from scratch to verify byte-identical error string and failing step.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llccccccl@{}}
+\toprule
+Mutant ID & Seeded durability bug & Trials & Med. & Mean & Seed & Code & Step & Violation class \\
+\midrule
+\code{M01_ack_before_fsync} & Client PUT acked before disk \texttt{fsync} & 15/15 & 1.0 & 1.00 & 100001 & $[6,4]$ & 81 & \texttt{METADATA\_DISK\_DIVERGENCE} \\
+\code{M02_missing_epoch_fence_repair_commit} & Repair commit omits epoch fence & 15/15 & 1.0 & 1.13 & 120001 & $[6,4]$ & 27 & \texttt{SILENT\_DATA\_CORRUPTION} \\
+\code{M03_missing_epoch_fence_gc} & Delayed stale GC bypasses fence/guard & 15/15 & 1.0 & 1.80 & 140001 & $[6,4]$ & 53 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M04_gc_counts_repairing_as_clean} & GC counts \texttt{repairing} as \texttt{clean} & 15/15 & 2.0 & 2.80 & 160001 & $[6,4]$ & 51 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M05_off_by_one_parity_quorum} & PUT acks at $k+r-1$ shards & 15/15 & 1.0 & 1.00 & 180001 & $[6,4]$ & 11 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M06_unverified_checksum_during_rebuild} & Repair skips helper checksum check & 15/15 & 3.0 & 3.40 & 200002 & $[12,9]$ & 56 & \texttt{DURABILITY\_LOSS} ($8<9$) \\
+\code{M07_non_atomic_overwrite_torn_write} & In-place rewrite without atomic rename & 15/15 & 1.0 & 1.07 & 220001 & $[6,4]$ & 22 & \texttt{TORN\_WRITE\_CORRUPTION} \\
+\code{M08_stale_placement_map_read} & GC uses stale pre-migration map & 15/15 & 5.0 & 5.47 & 240015 & $[14,10]$ & 42 & \texttt{DURABILITY\_LOSS} ($9<10$) \\
+\code{M09_split_brain_dual_coordinator} & Deposed coord.\ sends unfenced GC & 15/15 & 1.0 & 1.47 & 260001 & $[6,4]$ & 23 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M10_crash_loses_epoch_counter} & Coordinator epoch bump un-\texttt{fsync}ed & 15/15 & 3.0 & 3.73 & 280008 & $[20,16]$ & 20 & \texttt{DURABILITY\_LOSS} ($15<16$) \\
+\code{M11_duplicate_rpc_double_gc} & Duplicate GC RPC evicts extra slot & 15/15 & 3.0 & 5.47 & 300005 & $[6,4]$ & 69 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M12_repair_clears_fault_before_fsync} & Repaired shard marked \texttt{clean} pre-\texttt{fsync} & 15/15 & 1.0 & 1.27 & 320003 & $[14,10]$ & 101 & \texttt{METADATA\_DISK\_DIVERGENCE} \\
+\code{M13_scrub_deletes_corrupt_without_quorum_check} & Scrubber quarantines without $k$-guard & 15/15 & 1.0 & 1.07 & 340001 & $[6,4]$ & 51 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M14_partial_stripe_ack_on_partition} & Retry mixes two write generations & 15/15 & 1.0 & 1.07 & 360001 & $[6,4]$ & 88 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M15_missing_slot_index_binding_in_checksum} & Checksum omits slot index on swap & 15/15 & 1.0 & 1.00 & 380001 & $[6,4]$ & 8 & \texttt{SILENT\_DATA\_CORRUPTION} \\
+\code{M16_repair_reads_stale_epoch_shard} & Repair uses \texttt{staleEpoch} helper & 15/15 & 6.0 & 10.20 & 400005 & $[6,4]$ & 12 & \texttt{SILENT\_DATA\_CORRUPTION} \\
+\code{M17_gc_ignores_site_locality_correlated_outage} & GC counts partitioned-site shards live & 15/15 & 3.0 & 3.80 & 420003 & $[14,10]$ & 33 & \texttt{DURABILITY\_LOSS} ($9<10$) \\
+\code{M18_concurrent_repair_overwrites_healthy_slot} & Racing repair clobbers \texttt{clean} slot & 15/15 & 3.0 & 2.60 & 440001 & $[6,4]$ & 15 & \texttt{DURABILITY\_LOSS} ($3<4$) \\
+\code{M19_scrub_skips_parity_slots} & Scrubber skips parity slots ($\ge k$) & 15/15 & 4.0 & 7.07 & 460007 & $[14,10]$ & 21 & \texttt{DURABILITY\_LOSS} ($9<10$) \\
+\code{M20_missing_dir_fsync_after_rename} & Parent directory \texttt{fsync} omitted & 15/15 & 1.0 & 1.00 & 480001 & $[6,4]$ & 74 & \texttt{METADATA\_DISK\_DIVERGENCE} \\
+\bottomrule
+\end{tabular}}
+\caption{Complete 20-mutant seeded durability bug kill test from \code{dst_bug_catch_receipt.json} ($15$ independent trials $\times$ up to $500$ seeds/trial, $13.173\text{ s}$ total runtime). Catch rate: $20/20$ ($100.0\%$), grand median $1.0$ seed to catch, $100\%$ deterministic replay verified across all $20$ minimum absolute failing seeds. Note: all $20$ bugs are seeded mutants injected into our own reference simulator (\texttt{forge\_dst\_sim.py}).}
+\label{tab:dst-mutants}
+\end{table}
+
+Table~\ref{tab:dst-mutants} and Figure~\ref{fig:hero}(b) report the full kill-test outcomes ($13.173\text{ s}$ total runtime): the engine caught \textbf{20 of 20 seeded mutants (100.0\%)}, passing $15/15$ trials on every mutant with a grand median of \textbf{1.0 seed to catch} and $100\%$ deterministic replay verification. Across the $20$ minimal failing seeds, $13$ triggered \texttt{DURABILITY\_LOSS}, $3$ triggered \texttt{SILENT\_DATA\_CORRUPTION}, $3$ triggered post-crash \texttt{METADATA\_DISK\_DIVERGENCE}, and $1$ triggered \texttt{TORN\_WRITE\_CORRUPTION}. Notably, the hardest seeded bugs to surface (\texttt{M16} at median $6.0$ / mean $10.20$ seeds, \texttt{M19} at median $4.0$ / mean $7.07$, \texttt{M08} at median $5.0$ / mean $5.47$, and \texttt{M11} at median $3.0$ / mean $5.47$) require multi-event fault chains such as silent parity bit-rot coinciding with data-drive failures and GC sweeps, confirming why multi-step stateful DST outperforms unit testing of individual protocol handlers.
+
+\section{Half 2: Certified Correlated Durability Tail Bounds}
+\label{sec:bounds}
+
+Even a formally verified, bug-free storage protocol loses data if simultaneous physical failures exhaust its $r$-parity budget before repair completes. Half~2 replaces floating-point i.i.d.\ Markov approximations with mathematically certified upper bounds on annual data loss probability ($\ADLP$) and corresponding certified lower bounds on annual durability nines ($-\log_{10}(\ADLP_{\mathrm{hi}})$), implemented in \code{certified_nines_bound.py} and recorded verbatim in \code{proved_nines_receipt.json}.
+
+\subsection{Directed-Rounding Interval Arithmetic and Darboux--Mills Quadrature}
+\label{sec:bounds-method}
+
+Every arithmetic operation, including $1 - p$ and integer powers in the binomial tail evaluation, executes strictly inside a self-contained $50$-digit directed-rounding \texttt{Decimal} \texttt{localcontext} (\texttt{ROUND\_FLOOR} for lower endpoints, \texttt{ROUND\_CEILING} for upper endpoints), augmenting transcendental evaluations (\texttt{exp}, \texttt{log10}) with an explicit $10^{-44}$ safety cushion. Independent $100$-digit reference evaluations confirm strict interval enclosure ($\text{lo} \le \text{ref} \le \text{hi}$) across all fleet-input scenarios. To eliminate catastrophic cancellation when evaluating $f(x) = 1 - e^{-x}$ for small $x \ge 0$, the interval routine intersects the direct exponential enclosure with the exact alternating Taylor inequalities $x - x^2/2 \le 1 - e^{-x} \le x$, retaining $44+$ certified digits across all failure regimes.
+
+To capture shared manufacturing-batch frailty, let $Z(G) = \exp(\sigma G - \sigma^2/2)$ where $G \sim \mathcal{N}(0, 1)$, so $\E[Z] = 1$ and $\mathrm{Var}(Z) = e^{\sigma^2} - 1$. For any conditional loss upper bound $U(z) \in [0, 1]$ that is monotonically non-decreasing in $z \ge 0$, we certify $\E[U(Z(G))]$ by partitioning $[-A, +A]$ with $A = 12$ into $4{,}800$ uniform subintervals ($2{,}400$ per half, width $h = 0.005$, exact grid node at $g = 0$). Because the standard normal density $\phi(g)$ is strictly monotonic on every cell $[g_i, g_{i+1}]$ not straddling $0$, and $U(Z(g))$ is non-decreasing in $g$, the Darboux sums
+\[
+L_{\mathrm{Darboux}} = \sum_{i=0}^{4799} h\,\underline{\phi}_i\,\underline{U}(g_i),
+\qquad
+U_{\mathrm{Darboux}} = \sum_{i=0}^{4799} h\,\overline{\phi}_i\,\overline{U}(g_{i+1}) + \varepsilon_{\mathrm{tail}},
+\]
+yield exact certified lower and upper enclosures, where $\underline{\phi}_i, \overline{\phi}_i$ bracket $\phi$ on cell $i$. The truncated tails $|G| > 12$ are bounded analytically via Mills' ratio $\Phi(-A) \le \phi(A)/A$:
+\[
+\varepsilon_{\mathrm{tail}} = \overline{\bigl(\phi(12)/12\bigr)}\cdot\bigl(1 + \overline{U}(Z(-12))\bigr) \le 1.789 \times 10^{-33}\cdot\bigl(1 + \overline{U}(Z(-12))\bigr).
+\]
+As an automated self-check, the engine verifies that the certified enclosure of total standard normal probability mass strictly brackets $1.0$ inside $[0.998005288598, 1.001994711402]$ (width $< 0.004$), keeping every two-sided Darboux durability bracket $[\text{nines}_{\mathrm{lo}}, \text{nines}_{\mathrm{hi}}]$ within $\le 0.011$ nines across all single-site lognormal frailty scenarios.
+
+\subsection{Conservative Cascade-Renewal vs.\ Parallel Binomial Stripe Bounds}
+\label{sec:bounds-models}
+
+Given stripe width $n$, parity count $r = n - k$, baseline annual hazard rate $\lambda$, rebuild window $T_r$ (in years, $1\text{ yr} = 8{,}766\text{ h}$), post-failure within-pod hazard excitation factor $M_{\mathrm{exc}} \ge 1$, and shared batch frailty $Z$, we evaluate two certified conditional upper bounds:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \textbf{Primary conservative cascade-renewal bound ($U_{\mathrm{cascade}}$):}
+\begin{equation}
+\label{eq:cascade}
+U_{\mathrm{cascade}}(Z) = \min\!\left(1,\; n Z \lambda \prod_{j=1}^{r}\Bigl(1 - \exp\bigl(-(n-j) M_{\mathrm{exc}} Z \lambda T_r\bigr)\Bigr)\right).
+\end{equation}
+By multiplying sequential stage failure probabilities without dividing by $r!$, \eqref{eq:cascade} remains a valid upper bound even when concurrent repairs serialize sequentially across the rebuild window $T_r$, avoiding the optimistic $1/r!$ parallel-completion factor of idealized declustered CTMCs.
+\item \textbf{Secondary parallel-declustered fixed-window binomial bound ($U_{\mathrm{parallel}}$):}
+\begin{equation}
+\label{eq:parallel}
+U_{\mathrm{parallel}}(Z) = \min\!\left(1,\; n Z \lambda \sum_{j=r}^{n-1} \binom{n-1}{j} p(Z)^j \bigl(1 - p(Z)\bigr)^{n-1-j}\right),
+\end{equation}
+where $p(Z) = 1 - \exp(-M_{\mathrm{exc}} Z \lambda T_r)$.
+\end{enumerate}
+Every scenario in \code{proved_nines_receipt.json} satisfies $U_{\mathrm{cascade}}^{\mathrm{hi}} \ge U_{\mathrm{parallel}}^{\mathrm{hi}}$ (independently checked across all $78$ certified intervals by \code{proved_nines_kat.py}).
+
+\subsection{Empirical Backblaze Telemetry Inputs}
+\label{sec:bounds-inputs}
+
+All empirical hazard inputs are loaded programmatically from our frozen Backblaze Drive Stats receipts (\code{hdd_laws_receipt.json} and \code{phantom_durability_receipt.json}, documented in a companion empirical study~\cite{Kurz2026Hdd}):
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+\item \textbf{Fleet baseline:} $267{,}446{,}913$ drive-days, $10{,}508$ failures, $401{,}772$ unique drives, empirical fleet $\AFR = 1.4351\%$.
+\item \textbf{Aged cohorts ($\ge 5\text{ yr}$):} ungraded $\ge 5\text{ yr}$ drives at $2.963\%$ $\AFR$ vs.\ baseline-clean Grade~A $\ge 5\text{ yr}$ drives at $1.046\%$ $\AFR$.
+\item \textbf{Batch-frailty model:} $102$ deployment batches ($\ge 20$ drives, $81{,}065$ newly deployed drives, Pearson $\chi^2 = 178.22$ on $96$ df, permutation $p = 0.001$), lognormal dispersion $\hat{\sigma} = 0.507$ ($\hat{v}^2 = 0.2931$).
+\item \textbf{Post-failure pod-excitation model:} Mantel--Haenszel within-pod $\IRR = 3.5882$ during the $1$--$7$-day post-failure window ($95\%$ CI $[3.3164, 3.8823]$).
+\item \textbf{Rebuild windows:} $24.0\text{ h}$ baseline rebuild, $72.0\text{ h}$ slow-rebuild stress case, and two parametric rebuild-speedup scenario assumptions modeling accelerated repair windows ($1.51\times \to 15.89\text{ h}$; $2.27\times \to 10.57\text{ h}$; evaluated as sensitivity assumptions rather than measured multi-rack cluster rebuild benchmarks).
+\end{itemize}
+
+\subsection{Single-Site Certified Durability Matrix}
+\label{sec:bounds-single}
+
+Table~\ref{tab:single-site} presents the complete single-site certified durability lower bounds ($-\log_{10}(\ADLP_{\mathrm{hi}})$) across all $11$ scenarios (\texttt{S1}--\texttt{S6c}) for $[12, 9]$, $[14, 10]$, and $[20, 16]$. Figure~\ref{fig:hero}(a) visualizes the core collapse and recovery trajectory.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{$[12, 9]$ ($r=3$)} & \multicolumn{2}{c}{$[14, 10]$ ($r=4$)} & \multicolumn{2}{c}{$[20, 16]$ ($r=4$)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Scenario & Cascade & Parallel & Cascade & Parallel & Cascade & Parallel \\
+\midrule
+\texttt{S1} Naive i.i.d.\ baseline model ($24\text{h}$) & 10.986 & 11.764 & 14.086 & 15.466 & 13.197 & 14.577 \\
+\texttt{S2} Same-batch lognormal frailty only ($\sigma=0.507$, $24\text{h}$) & 10.312 & 11.090 & 12.965 & 14.344 & 12.077 & 13.456 \\
+\texttt{S3} Same-pod post-failure excitation only ($\IRR=3.5882$, $24\text{h}$) & 9.322 & 10.099 & 11.867 & 13.247 & 10.979 & 12.358 \\
+\texttt{S4} Correlated fleet (batch frailty + pod excitation, $24\text{h}$) & \textbf{8.649} & 9.426 & \textbf{10.749} & 12.126 & \textbf{9.863} & 11.238 \\
+\texttt{S4b} Correlated fleet (upper $95\%$ CI excitation $3.8823$, $24\text{h}$) & 8.547 & 9.324 & 10.613 & 11.990 & 9.726 & 11.102 \\
+\texttt{S4c} Correlated aged $\ge 5\text{ yr}$ ungraded ($2.963\%$ $\AFR$, $24\text{h}$) & 7.393 & 8.168 & 9.180 & 10.554 & 8.297 & 9.667 \\
+\texttt{S4d} Correlated fleet under $72\text{h}$ slow rebuild & 7.223 & 7.997 & 8.851 & 10.222 & 7.970 & 9.336 \\
+\midrule
+\texttt{S5} Batch-diverse + pod-diverse placement ($24\text{h}$) & 10.986 & 11.764 & 14.086 & 15.466 & 13.197 & 14.577 \\
+\texttt{S6a} Diverse + $1.51\times$ parametric rebuild speedup ($15.89\text{h}$) & 11.523 & 12.301 & 14.802 & 16.182 & 13.913 & 15.293 \\
+\texttt{S6b} Diverse + $2.27\times$ parametric rebuild speedup ($10.57\text{h}$) & \textbf{12.054} & 12.832 & \textbf{15.510} & 16.890 & \textbf{14.621} & 16.001 \\
+\texttt{S6c} Grade-A $\ge 5\text{ yr}$ ($1.046\%$ $\AFR$) + diverse + $2.27\times$ param. & 12.603 & 13.381 & 16.196 & 17.576 & 15.307 & 16.688 \\
+\bottomrule
+\end{tabular}}
+\caption{Certified lower bounds on annual durability nines ($-\log_{10}(\ADLP_{\mathrm{hi}})$) across single-site erasure codes from \code{proved_nines_receipt.json}. Every lognormal frailty scenario has certified two-sided Darboux bracket width $\le 0.011$ nines and truncation tail certificate $\le 1.789 \times 10^{-33}$. All values are modeled guarantees conditional on the empirical Backblaze hazard model.}
+\label{tab:single-site}
+\end{table}
+
+On $[12, 9]$ ($r = 3$, $24\text{h}$ rebuild), same-batch frailty (\texttt{S2}) erodes $0.674$ nines and same-pod post-failure excitation (\texttt{S3}) erodes $1.664$ nines; combined (\texttt{S4}), realized durability collapses from $10.986$ i.i.d.\ nines to \textbf{8.649 certified nines}, a $2.337$-nine deficit ($217\times$ higher annual loss upper bound). Under aged ungraded drives (\texttt{S4c}) or $72\text{h}$ congested rebuilds (\texttt{S4d}), $[12, 9]$ falls further to $7.393$ and $7.223$ nines. Even $r=4$ codes ($[14, 10]$ and $[20, 16]$) fall below $11$ nines on the conservative cascade bound under correlated deployment ($10.749$ and $9.863$ nines, a $3.337$ and $3.334$-nine deficit).
+
+Conversely, enforcing batch-diverse and pod-diverse placement (\texttt{S5}, assuming ideal decorrelation of batch and pod hazards) recovers $+2.337$ to $+3.337$ nines without adding any parity drives. Pairing placement diversity with the parametric $2.27\times$ rebuild-speedup assumption (\texttt{S6b}, $10.57\text{ h}$ window) contributes an additional $r \log_{10}(2.27) = +1.068$ nines on $r=3$ and $+1.424$ nines on $r=4$, lifting total modeled single-site certified durability to \textbf{12.054 nines} on $[12, 9]$ ($+3.405$ nines over \texttt{S4}), \textbf{15.510 nines} on $[14, 10]$ ($+4.761$ nines), and \textbf{14.621 nines} on $[20, 16]$ ($+4.758$ nines at only $1.25\times$ storage overhead).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig1_proved_nines_and_dst.pdf}
+\caption{Two-half Proved Nines synthesis generated directly from \texttt{proved\_nines\_receipt.json} and \texttt{dst\_bug\_catch\_receipt.json}. \textbf{(a)} Certified conservative cascade lower-bound nines ($-\log_{10}(\ADLP_{\mathrm{hi}})$) showing the correlated-fleet collapse (\texttt{S4}) below the $11$-nines SLA target and the modeled $+3.40$ to $+4.76$ nine recovery from diverse placement (\texttt{S5}) and a parametric $2.27\times$ rebuild-speedup scenario (\texttt{S6b}). \textbf{(b)} Deterministic simulation testing (DST) 20-mutant seeded bug kill test ($15$ trials per mutant, $20/20$ caught, grand median $1.0$ seed, $100\%$ deterministic replay) alongside $0$ violations across $10{,}000$ hardened reference runs.}
+\label{fig:hero}
+\end{figure}
+
+\subsection{Multi-Site $3\times 12$ Maximally Recoverable Grid ($T_{3\times 12}(1, 1, 2)$)}
+\label{sec:bounds-mrgrid}
+
+Single-site erasure codes cannot protect against correlated whole-site disasters: any single-site cluster exposed to a permanent site-loss hazard of $0.05/\text{yr}$ ($1$-in-$20$-year event) drops to $-\log_{10}(0.05) = 1.301$ nines regardless of local parity width $r$. We therefore certify a $3$-site $\times$ $12$-shard Maximally Recoverable (MR) grid code $T_{3\times 12}(1, 1, 2)$ ($h = 2$ global parities, $1$ local parity per site, one parity per column; constructed in characteristic $2$ over $\GF(256)$ in our companion paper~\cite{Kurz2026Grid}). By Gopalan et al.'s cycle-rank characterization on $K_{3,12}$~\cite{Gopalan2017}, $T_{3\times 12}(1, 1, 2)$ satisfies two exact structural properties:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+\item \textbf{Mode A (all $3$ sites operational):} Every erasure pattern of weight $\le 7$ across the $36$ drives is recoverable ($d_{\min} = 8$, with minimal uncorrectable supports $K_{2,4}$ and $K_{3,3} - e$). Bounding Mode~A above by \emph{any} $\ge 8$ failures among $36$ drives ($r_{\mathrm{eff}} = 7$) yields a strictly conservative upper bound.
+\item \textbf{Mode B (complete $1$-site correlated outage lasting $T_{\mathrm{site}}$):} Losing an entire $12$-drive site leaves the grid recoverable against any $\le 3$ permanent drive failures in the surviving two sites; data loss requires $\ge 4$ concurrent permanent failures in one surviving $12$-drive site or $\ge 5$ across the $24$ surviving drives. Taking the union bound over $3$ sites at outage rate $\lambda_{\mathrm{site}} = 0.05/\text{yr}$ gives $U_{\mathrm{MR}}(Z) = \min(1, U_{\mathrm{Mode\,A}}(Z) + U_{\mathrm{Mode\,B}}(Z))$.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+$3\times 12$ MR-grid scenario ($T_{3\times 12}(1, 1, 2)$, $h = 2$) & Cascade nines & Parallel nines & Cascade $\ADLP_{\mathrm{hi}}$ \\
+\midrule
+\texttt{S1} Naive i.i.d.\ + $0.05/\text{yr}$, $72\text{h}$ exogenous site outage & 12.153 & 12.153 & $7.035 \times 10^{-13}$ \\
+\texttt{S4} Correlated fleet (batch+pod) + $0.05/\text{yr}$, $72\text{h}$ outage & 9.738 & 9.738 & $1.828 \times 10^{-10}$ \\
+\texttt{S5} Diverse placement + $0.05/\text{yr}$, $72\text{h}$ exogenous site outage & \textbf{12.153} & 12.153 & $7.035 \times 10^{-13}$ \\
+\texttt{S6b} Diverse + parametric $31.7\text{h}$ WAN-rebuild outage ($72\text{h}/2.27$)* & 13.582 & 13.582 & $2.617 \times 10^{-14}$ \\
+\texttt{S7a} Pure $3$-site drive durability, correlated fleet ($\ge 8$ failures, $24\text{h}$) & 13.631 & 17.294 & $2.341 \times 10^{-14}$ \\
+\texttt{S7b} Pure $3$-site drive durability, diverse + $2.27\times$ param.\ ($\ge 8$ failures) & \textbf{23.090} & 26.792 & $8.132 \times 10^{-24}$ \\
+\bottomrule
+\end{tabular}}
+\caption{Certified durability bounds for multi-site $T_{3\times 12}(1, 1, 2)$ from \texttt{proved\_nines\_receipt.json}. *Crucial distinction: \texttt{S5} certifies $12.153$ nines under a $72\text{h}$ exogenous full-site outage, whereas \texttt{S6b} ($13.582$ nines) applies only when the exposure window is governed by WAN capacity rebuild ($72\text{h}/2.27 = 31.7\text{h}$); faster drive repair does not shorten an exogenous power or fiber cut.}
+\label{tab:mr-grid}
+\end{table}
+
+Table~\ref{tab:mr-grid} summarizes the certified $3\times 12$ MR-grid bounds. Under a $72$-hour exogenous full-site outage at $0.05/\text{yr}$, correlated same-batch, same-pod placement (\texttt{S4}) drops to $9.738$ nines, whereas diverse placement (\texttt{S5}) certifies \textbf{12.153 nines} ($\ADLP_{\mathrm{hi}} = 7.035 \times 10^{-13}$). We distinguish explicitly between \texttt{S5} and \texttt{S6b} ($13.582$ nines): faster cross-site WAN rebuild shortens recovery of lost site capacity onto surviving sites ($72\text{h}/2.27 = 31.7\text{h}$), but does \emph{not} shorten an exogenous site power or network outage. With all three sites operational, pure drive durability certifies $13.631$ nines correlated (\texttt{S7a}) and $23.090$ nines under diverse placement plus the parametric $2.27\times$ rebuild speedup (\texttt{S7b}). Table~\ref{tab:gains} decomposes the certified delta-nines gained by each architectural lever, explicitly separating three distinct $3\times 12$ MR-grid comparisons: correlated \texttt{MR S4} ($9.738$ nines) versus correlated single-site drive-loss \texttt{S4} ($+1.089$, $-1.011$, and $-0.125$ nines, showing that a correlated $3\times 12$ grid under the $72\text{h}$, $0.05/\text{yr}$ site outage does not beat correlated $[14, 10]$ or $[20, 16]$ on single-site drive-loss alone, whereas any single-site cluster suffers $\approx 1.30$ nines under site loss), diverse \texttt{MR S5} ($12.153$ nines) versus correlated single-site \texttt{S4} ($+3.504$, $+1.404$, and $+2.290$ nines), and diverse \texttt{MR S5} versus a single-site cluster under the $0.05/\text{yr}$ site-outage hazard ($\approx +10.85$ nines).
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccl@{}}
+\toprule
+Architectural intervention (cascade lower bound) & $[12, 9]$ & $[14, 10]$ & $[20, 16]$ & Mechanism / comparison baseline \\
+\midrule
+(i) Batch-diverse + pod-diverse placement (\texttt{S5} $-$ \texttt{S4}) & $+2.337$ & $+3.337$ & $+3.334$ & Decouples batch frailty and pod excitation \\
+(ii) Parametric $1.51\times$ rebuild speedup (\texttt{S6a} $-$ \texttt{S5}) & $+0.537$ & $+0.716$ & $+0.716$ & Parametric window reduction ($r\log_{10} 1.51$) \\
+(ii) Parametric $2.27\times$ rebuild speedup (\texttt{S6b} $-$ \texttt{S5}) & $+1.068$ & $+1.424$ & $+1.424$ & Parametric window reduction ($r\log_{10} 2.27$) \\
+\textbf{Combined single-site gain (i)+(ii) (\texttt{S6b} $-$ \texttt{S4})} & $\mathbf{+3.405}$ & $\mathbf{+4.761}$ & $\mathbf{+4.758}$ & Lifts to $12.054$, $15.510$, $14.621$ nines \\
+\midrule
+(iii-a) Correlated $3\times 12$ MR-grid, $72\text{h}$ outage (\texttt{MR S4} $-$ \texttt{S4}) & $+1.089$ & $-1.011$ & $-0.125$ & $9.738$ vs.\ single-site drive-loss \texttt{S4} (site loss $\approx 1.30$) \\
+(iii-b) Diverse $3\times 12$ MR-grid, $72\text{h}$ outage (\texttt{MR S5} $-$ \texttt{S4})$^{\dagger}$ & $+3.504$ & $+1.404$ & $+2.290$ & $12.153$ vs.\ correlated single-site drive-loss \texttt{S4} \\
+(iii-c) Diverse $3\times 12$ MR-grid vs.\ site loss (\texttt{MR S5} $-$ site loss)$^{\dagger}$ & $\approx +10.85$ & $\approx +10.85$ & $\approx +10.85$ & $12.153$ vs.\ single-site $0.05/\text{yr}$ outage ($\approx 1.30$ nines) \\
+(iii-d) Diverse $3\times 12$ MR-grid, $31.7\text{h}$ WAN rebuild (\texttt{MR S6b} $-$ \texttt{S4}) & $+4.933$ & $+2.833$ & $+3.720$ & $13.582$ vs.\ \texttt{S4}; only when WAN rebuild sets window \\
+(iii-e) Diverse $3\times 12$ MR-grid pure drive (\texttt{MR S7b} $-$ \texttt{S4}) & $+14.441$ & $+12.341$ & $+13.227$ & $23.090$ vs.\ \texttt{S4}; raises min.\ uncorrectable weight to $d_{\min} = 8$ \\
+\bottomrule
+\end{tabular}}
+\caption{Certified extra durability nines gained by each architectural lever under the conservative cascade bound. Rows without a dagger come directly from the \texttt{certified\_intervention\_gains} fields of \code{proved_nines_receipt.json} relative to the correlated same-batch, same-pod single-site baseline \texttt{S4} ($8.649$, $10.749$, and $9.863$ nines), including row~(iii-a) (\texttt{gain\_iii\_mr\_grid\_3x12\_\allowbreak outage\_\allowbreak over\_correlated\_single\_site\_nines}, showing that a correlated $3\times 12$ grid under the $72\text{h}$, $0.05/\text{yr}$ site outage does not beat correlated $[14, 10]$ or $[20, 16]$ on single-site drive-loss alone, whereas single-site suffers $-\log_{10}(0.05) \approx 1.30$ nines under site loss). Daggered rows ($^{\dagger}$) are derived differences from certified receipt scenarios: (iii-b) subtracts single-site \texttt{S4} from diverse \texttt{MR S5} ($12.153$ nines), and (iii-c) subtracts the single-site $0.05/\text{yr}$ site-outage ceiling ($1.301$ nines) from \texttt{MR S5} ($12.153$ nines).}
+\label{tab:gains}
+\end{table}
+
+\section{Related Work and Roadmap to Production Verification}
+\label{sec:related}
+
+\paragraph{Formal methods in distributed storage.}
+Lamport's TLA+~\cite{Lamport2002} pioneered specification-level model checking of distributed protocols, later applied at industrial scale to verify distributed consensus and replication protocols in production cloud storage systems~\cite{Newcombe2015}. More recently, Bornholt et al.~\cite{Bornholt2021} introduced \emph{lightweight formal methods} for a Rust key-value storage node, pairing executable storage code with property-based specification conformance testing to check crash consistency and garbage-collection invariants continuously. On the full-program verification side, Lattuada et al.~\cite{Lattuada2023} developed \emph{Verus}, an SMT-backed verifier using Rust's linear ownership and ghost types to prove functional correctness and crash safety of low-level systems code directly in Rust. Our Half~1A formalization in pure-kernel Lean~4~\cite{deMouraUllrich2021} complements both approaches: unlike bounded TLA+ model checking, our inductive proof covers arbitrary stripe widths $(k, r)$ and unbounded execution lengths with zero external SMT oracle in the kernel, while our three reachable counterexample witnesses illustrate concrete protocol-failure executions when safety guards are weakened or bypassed.
+
+\paragraph{Deterministic simulation testing and crash consistency.}
+FoundationDB~\cite{Zhou2021} established deterministic simulation testing (DST) as the gold standard for exercising distributed storage protocols under reproducible network partitions, message reordering, and crash restarts. Pillai et al.~\cite{Pillai2014} demonstrated through ALICE that application-level crash bugs frequently stem from subtle filesystem ordering omissions such as missing parent-directory \texttt{fsync} after atomic rename (modeled directly by our \texttt{M20} mutant). Half~1B adapts this DST discipline to erasure-coded stripes, verifying end-to-end $\GF(256)$ Cauchy MDS reconstruction across $800{,}000$ simulated cluster steps and quantifying testbed sensitivity via a $20$-mutant kill test.
+
+\paragraph{Correlated hardware reliability and erasure coding.}
+Schroeder and Gibson~\cite{SchroederGibson2007} and Ford et al.~\cite{Ford2010} documented that real-world drive failures deviate sharply from independent exponential assumptions and cluster temporally across racks and domains. Our companion fleet study~\cite{Kurz2026Hdd} quantifies batch frailty ($\hat{\sigma} = 0.507$) and within-pod post-failure excitation ($\IRR = 3.5882$) across $267.4\text{M}$ Backblaze drive-days; companion preprints~\cite{Kurz2026Grid,Kurz2026Trace} construct the byte-field $T_{3\times 12}(1, 1, 2)$ MR grid~\cite{Gopalan2017} and trace-repair bandwidth reductions motivating our parametric rebuild-speedup sensitivity scenarios in Half~2. Half~2 advances reliability analysis by replacing uncertified Monte Carlo or floating-point CTMC point estimates with $50$-digit directed-rounding Darboux--Mills interval certificates.
+
+\paragraph{Concrete roadmap from formal state machine to production daemon.}
+Because \texttt{ForgeRepairSafety.lean} verifies a reference state machine rather than compiled daemon binaries, closing the spec-to-code gap requires three concrete engineering stages:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item \textbf{Trace-refinement conformance bridge~\cite{Bornholt2021}:} Emit a trace-refinement checker mapping concrete RPC, metadata, and disk-commit events from a Rust/Go storage daemon directly onto the nine transitions of \texttt{Step cfg}, verifying that every production state transition refines a proved Lean~4 step.
+\item \textbf{Verus linear-ghost verification in Rust~\cite{Lattuada2023}:} Implement the stripe metadata manager, epoch-fencing gate, and atomic write-rename-fsync layer in Rust with Verus specifications encoding \texttt{SafeInvariant} and \texttt{fsync}/\texttt{dir\_fsync} ordering as machine-checked proof obligations over the actual executable code.
+\item \textbf{Kernel-level crash testing:} Replace the simulated \texttt{DiskNode} power-loss model with Linux \texttt{dm-log-writes} / \texttt{dm-flakey} block-device replay against real ext4/XFS filesystems to validate durability beneath the POSIX syscall boundary.
+\end{enumerate}
+
+\section{Threats to Validity and Epistemic Boundaries}
+\label{sec:threats}
+
+Five explicit limitations govern interpretation of our results:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \textbf{Specification-to-implementation gap.} \code{ForgeRepairSafety.lean} proves safety of the abstract reference repair state machine, not a production Go/Rust storage daemon. Serialization bugs, memory corruption, lock-ordering deadlocks, or kernel filesystem quirks outside the modeled transitions are not ruled out by Half~1A alone.
+\item \textbf{Seeded mutants in a self-authored simulator.} The $20/20$ ($100.0\%$) DST kill rate validates the sensitivity and determinism of \code{forge_dst_sim.py} against $20$ known durability bug patterns injected by the author; it does not guarantee $100\%$ detection of arbitrary unknown defects in an external storage codebase.
+\item \textbf{Conditional hazard-model assumptions.} Half~2's $50$-digit directed-rounding intervals certify mathematical exactness \emph{given} the empirical Backblaze hazard model, not unconditional physical truth. All empirical parameters originate from a single operator (Backblaze)~\cite{Kurz2026Hdd}; lognormal batch frailty and multiplicative post-failure excitation are parametric models; and \texttt{S5} assumes ideal batch and pod decorrelation, whereas production racks may retain residual power-domain, firmware, or operator-error correlation.
+\item \textbf{Parametric rebuild-speedup and site-outage modeling.} The $1.51\times$ ($15.89\text{ h}$) and $2.27\times$ ($10.57\text{ h}$) rebuild scenarios in \texttt{S6a}/\texttt{S6b} are explicit \emph{parametric rebuild-speedup scenario assumptions} illustrating sensitivity to shorter repair windows ($r\log_{10}(\text{speedup})$), not measured multi-rack production cluster rebuild benchmarks. Furthermore, as noted in Table~\ref{tab:mr-grid}, faster drive rebuild accelerates WAN capacity restoration (\texttt{S6b}, $13.582$ nines) only when WAN rebuild sets the exposure window, and does not shorten an exogenous full-site power or fiber outage (\texttt{S5}, $12.153$ nines).
+\item \textbf{Safety vs.\ liveness.} Half~1A proves reachability \emph{safety} (no acknowledged stripe drops below $k$ intact shards) and single-step repair margin recovery (\texttt{repair\_recovers\_margin}), but does not prove temporal \emph{liveness} (eventual repair completion under arbitrary network delays or fairness assumptions).
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Advertising ``11 nines'' of object durability from i.i.d.\ Markov spreadsheets leaves storage operators exposed to both unverified repair protocols and $2.34$--$3.34$ nines of unmodeled correlated hardware risk. \emph{Proved Nines} demonstrates how to replace marketing approximations with a reproducible, two-half certificate: (1) pure-kernel Lean~4 safety and counterexample-witness proofs ($38$ theorems, $13$ audited \texttt{\#print axioms} checks, $0$ \texttt{sorry}, $0$ custom axioms) paired with deterministic simulation testing ($10{,}000$ clean hardened histories, $20/20$ seeded durability bugs caught at grand median $1.0$ seed), and (2) $50$-digit directed-rounding Darboux--Mills interval bounds grounded in $267.4\text{M}$ Backblaze drive-days showing how batch/pod-diverse placement and parametric rebuild-window reductions lift modeled correlated durability by $+3.405$ to $+4.761$ nines without extra parity drives, while $3\times 12$ MR-grid parity certifies $12.153$ nines through $72$-hour exogenous site outages. Connecting the formal state machine to a production Rust storage daemon via trace-refinement conformance checking~\cite{Bornholt2021} and Verus verification~\cite{Lattuada2023} is the natural next step toward end-to-end machine-checked cloud durability.
+
+\paragraph{AI-Use Disclosure (arXiv 2026 Policy).}
+Large language model assistants were used across Sections~1--7 for manuscript drafting and editing, adversarial scope and epistemic-honesty auditing (Sections~1--6), Python simulator and directed-rounding interval-engine scaffolding (Sections~3--4), and Lean~4 proof engineering (Section~2). All formal proofs, simulation runs, and durability bounds were subjected to multi-stage adversarial auditing and standalone executable verification: every theorem was checked by the standalone Lean~4.20.0 kernel with zero \texttt{sorry}, zero custom axioms, and zero \texttt{native\_decide}, and every DST and durability statistic was verified directly from frozen machine-readable JSON receipts and an executable known-answer test (\code{proved_nines_kat.py}). The human author takes full responsibility for all scientific claims, mathematical derivations, and scope boundaries.
+
+\paragraph{Artifact Availability.}
+All Lean~4 proofs, Python simulation and interval-certification scripts, frozen receipts, offline known-answer tests, and the one-command verification script (\code{reproduce.sh}) are archived in the accompanying artifact bundle (\code{ForgeRepairSafety.lean}, \code{lean_proved_nines.log}, \code{forge_dst_sim.py}, \code{dst_bug_catch_receipt.json}, \code{certified_nines_bound.py}, \code{proved_nines_receipt.json}, and \code{proved_nines_kat.py}).
+
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1pt}
+\setlength{\parskip}{0pt}
+\small
+\raggedright
+
+\bibitem{Bornholt2021}
+J.~Bornholt, R.~Joshi, V.~Astrauskas, B.~Cully, B.~Kragl, S.~Markle, K.~Sauri, D.~Schleit, G.~Slatton, S.~Tasiran, J.~Van~Geffen, and A.~Warfield, ``Using Lightweight Formal Methods to Validate a Key-Value Storage Node in Amazon S3,'' in \emph{Proc.\ 28th ACM Symp.\ on Operating Systems Principles (SOSP '21)}, Oct. 2021, pp.~836--850.
+
+\bibitem{Lattuada2023}
+A.~Lattuada, T.~Hance, C.~Cho, M.~Brun, I.~Subasinghe, Y.~Zhou, J.~Howell, B.~Parno, and C.~Hawblitzel, ``Verus: Verifying Rust Programs using Linear Ghost Types,'' \emph{Proc.\ ACM Program.\ Lang.}, vol.~7, OOPSLA1, Article~85, Apr. 2023, pp.~286--315.
+
+\bibitem{Lamport2002}
+L.~Lamport, \emph{Specifying Systems: The TLA+ Language and Tools for Hardware and Software Engineers}. Boston, MA, USA: Addison-Wesley, 2002.
+
+\bibitem{Newcombe2015}
+C.~Newcombe, T.~Rath, F.~Zhang, B.~Munteanu, M.~Brooker, and M.~Deardeuff, ``How Amazon Web Services Uses Formal Methods,'' \emph{Commun.\ ACM}, vol.~58, no.~4, pp.~66--73, Apr. 2015.
+
+\bibitem{deMouraUllrich2021}
+L.~de~Moura and S.~Ullrich, ``The Lean~4 Theorem Prover and Programming Language,'' in \emph{Proc.\ 28th Int.\ Conf.\ on Automated Deduction (CADE-28)}, LNCS~12699, Jul. 2021, pp.~625--635.
+
+\bibitem{Zhou2021}
+J.~Zhou, M.~Xu, A.~Shraer, B.~Namasivayam, A.~Miller, E.~Tschannen, S.~Atherton, A.~J.~Beamon, R.~Sears, J.~Leach, D.~Rosenthal, X.~Dong, W.~Wilson, B.~Collins, D.~Scherer, A.~Grieser, Y.~Liu, A.~Moore, B.~Muppana, X.~Su, and V.~Yadav, ``FoundationDB: A Distributed Unbundled Transactional Key Value Store,'' in \emph{Proc.\ 2021 Int.\ Conf.\ on Management of Data (SIGMOD '21)}, Jun. 2021, pp.~2653--2666.
+
+\bibitem{Pillai2014}
+T.~S.~Pillai, V.~Chidambaram, R.~Alagappan, S.~Al-Kiswany, A.~C.~Arpaci-Dusseau, and R.~H.~Arpaci-Dusseau, ``All File Systems Are Not Created Equal: On the Complexity of Crafting Crash-Consistent Applications,'' in \emph{Proc.\ 11th USENIX Symp.\ on Operating Systems Design and Implementation (OSDI '14)}, Oct. 2014, pp.~433--448.
+
+\bibitem{SchroederGibson2007}
+B.~Schroeder and G.~A.~Gibson, ``Disk Failures in the Real World: What Does an MTTF of 1,000,000 Hours Mean to You?,'' in \emph{Proc.\ 5th USENIX Conf.\ on File and Storage Technologies (FAST '07)}, Feb. 2007, pp.~1--16.
+
+\bibitem{Ford2010}
+D.~Ford, F.~Labelle, F.~I.~Popovici, M.~Stokely, V.-A.~Truong, L.~Barroso, C.~Grimes, and S.~Quinlan, ``Availability in Globally Distributed Storage Systems,'' in \emph{Proc.\ 9th USENIX Symp.\ on Operating Systems Design and Implementation (OSDI '10)}, Oct. 2010, pp.~61--74.
+
+\bibitem{Gopalan2017}
+P.~Gopalan, G.~Hu, S.~Kopparty, S.~Saraf, C.~Wang, and S.~Yekhanin, ``Maximally Recoverable Codes for Grid-like Topologies,'' in \emph{Proc.\ 28th ACM--SIAM Symp.\ on Discrete Algorithms (SODA '17)}, Jan. 2017, pp.~2092--2108.
+
+\bibitem{Kurz2026Hdd}
+J.~Kurz, ``Lagged Health Grading and Long-Horizon Survival in Enterprise Hard-Drive Fleets: Evidence from 267.4 Million Backblaze Drive-Days,'' Filecoin Foundation Preprint, Dec. 2026.
+
+\bibitem{Kurz2026Grid}
+J.~Kurz, ``Characteristic-2 Maximally Recoverable Grid Codes: Exact Tricolored Sum-Free Equivalence, Quaternary $(3/4)h$ Exponents, and a Non-Moore Norm-One Family,'' Filecoin Foundation Preprint, Dec. 2026.
+
+\bibitem{Kurz2026Trace}
+J.~Kurz, ``Zero-Migration Trace Repair for Multi-Site Maximally Recoverable Grid Codes and Wide-Stripe Reed--Solomon Arrays,'' Filecoin Foundation Preprint, Dec. 2026.
+
+\end{thebibliography}
+
+\end{document}

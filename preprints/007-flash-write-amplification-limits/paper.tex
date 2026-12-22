@@ -1,0 +1,907 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[left=0.67in,right=0.67in,top=0.55in,bottom=0.55in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\titlespacing*{\section}{0pt}{8.5pt plus 2pt minus 2pt}{3.5pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{7pt plus 1.5pt minus 1pt}{2.5pt plus 1pt}
+\titlespacing*{\paragraph}{0pt}{4.5pt plus 1pt}{6pt}
+\setlist{topsep=2pt,itemsep=1.5pt,parsep=0pt}
+
+% Theorem environments
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Notation macros
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\1}{\mathbf{1}}
+\newcommand{\WA}{\mathrm{WA}}
+\newcommand{\Fbar}{\overline{F}}
+\newcommand{\esssup}{\operatorname{ess\,sup}}
+\newcommand{\calF}{\mathcal{F}}
+\newcommand{\calH}{\mathcal{H}}
+\newcommand{\calG}{\mathcal{G}}
+\newcommand{\calL}{\mathcal{L}}
+\newcommand{\calD}{\mathcal{D}}
+\newcommand{\calJ}{\mathcal{J}}
+\newcommand{\Var}{\operatorname{Var}}
+
+\setlength{\parskip}{1.0pt}
+\setlength{\parindent}{13pt}
+\setlength{\abovedisplayskip}{4pt plus 1.5pt minus 1.5pt}
+\setlength{\belowdisplayskip}{4pt plus 1.5pt minus 1.5pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+
+\title{\textbf{Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage}}
+
+\author{
+James Kurz\\
+Filecoin Foundation\\
+\texttt{james@fil.org}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Modern flash SSDs expose host-controlled write streams through NVMe Flexible Data Placement (FDP) to mitigate garbage-collection (GC) write amplification (WA). We establish a unified information-theoretic and finite-stream characterization of WA in log-structured storage as a function of over-provisioning $\rho$, arrival lifetime hints $H$, and simultaneously active open erase blocks $S$, under an explicit average-space relaxation with large blocks $B$.
+
+For unbounded streams ($S \to \infty$), we prove a policy-independent adaptive-GC converse: every causal death-observing placement and victim-selection rule obeys $\WA \ge 1 + m^*(\rho) - o(1)$, where $m^*(\rho)$ solves the Barlow-Hunter-Proschan inspection problem. This yields the finite-$\rho$ rate-distortion floor $g(m^*(\rho)) \ge [h(T \mid H) - \ln(e\rho L)]_+$ (tight for reversed truncated exponentials) and the exact small-$\rho$ law $\lim_{\rho\to 0}\rho L m^*(\rho) = \Phi^2/2$.
+
+For finite $S$, interval-graph $S$-colouring and schedule entropy establish the clairvoyant converse $\WA \ge 1 + Q_S(\rho) - o(1)$ without $\ln n$ or $\ln L = o(B)$ penalties. Under unlimited-burst dynamic-role GC, $S$ taxes only exogenous host arrivals: oracle WA equals $1 + Q_S(\rho)$ ($Q_S^{\mathrm{multi}} \equiv Q_S$), while causal no-hint WA equals $1 + m^*(\rho)$ for all $S \ge 1$. Under fixed-role streams, hazard quantization yields $J_S/(2\rho)$ with exact two-stream Pareto crossover $\alpha_* = 2$. As $\rho \to 0$, the leading asymptotic R\'enyi-$1/2$ critical count $S_c(\rho) = e^{h_{1/2}(T)}/(2\rho L)$ is relocation-invariant, and both dynamic and fixed-role re-streaming attain $1 + q(S/S_c)$. We provide cancellation-free Monge DP and log-domain solvers (1,049 tests passed) and matched controls on 1.26M LLM KV-cache reuse spans.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Garbage collection (GC) in log-structured flash translation layers (FTLs) and append-only storage engines copies live pages out of partially invalidated erase blocks before reclaiming space, producing physical writes in excess of logical host writes. The resulting write amplification factor, $\WA = \text{physical writes} / \text{host writes}$, governs SSD endurance, tail latency, and effective write throughput~\cite{hu2009write,desnoyers2014analytic,rosenblum1992design}. To mitigate WA, recent systems deploy controller-side age segregation such as MiDAS~\cite{oh2024midas}, online virtual-to-physical stream clustering such as MINOS~\cite{guo2027minos}, or host-driven stream hints via NVMe Flexible Data Placement (FDP)~\cite{nvme22,song2026warp,purandare2025valet}, which exposes a finite number $S$ of active Reclaim Unit Handles (typically $S \in \{8, 16\}$) so the host can segregate pages by expected lifetime.
+
+Despite extensive empirical work and queueing analyses of specific victim-selection heuristics (such as Greedy, FIFO, and Cost-Benefit)~\cite{hu2009write,desnoyers2014analytic,vanhoudt2013mean,li2013stochastic}, three foundational theoretical questions have remained open:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{Policy-independent causal limit.} What is the minimum achievable WA over \emph{all} causal, death-observing placement and adaptive GC victim-selection policies given over-provisioning $\rho$ and arrival lifetime signal $H$, without assuming fixed victim rules or uncoupled erase times?
+\item \emph{Role of finite stream count $S$ under dynamic relocation.} When at most $S$ erase blocks may be open simultaneously, does $S$ constrain multi-generation GC relocations as well as fresh host writes, or can dynamic relocation bypass the stream bottleneck?
+\item \emph{Critical stream scaling and hint interaction.} How many open FDP streams $S$ are necessary and sufficient to approach $\WA = 1$, and how does the value of additional streams depend on whether the host supplies arrival lifetime signals?
+\end{enumerate}
+
+This paper answers all three questions in a single mathematically consistent framework. Our main results reveal a sharp structural dichotomy between arrival hints and stream counts:
+
+\paragraph{1. Exact adaptive-GC inspection reduction and entropy limits (Section~\ref{sec:unbounded}).}
+Under an explicit average-space relaxation with conditionally independent page lifetimes given hints (Assumption~\ref{assump:indep}), we prove (Theorem~\ref{thm:adaptive_converse}) that every adaptive, death-observing policy obeys $\WA \ge 1 + m^*(\rho) - o(1)$ as block size $B \to \infty$ with $\ln(L + SB) = o(B)$, where $m^*(\rho)$ is the exact optimum of the single-page Barlow-Hunter-Proschan inspection problem~\cite{barlow1963optimum}. Our proof resolves the classical technical barrier of adaptive erase-time dependence by anchoring counterfactual erase offsets at each block's opening time $t_1$, enlarging the block filtration sequentially by earlier pages' full lifetimes, and applying a weighted union bound over all integer offsets simultaneously so the realized adaptive erase time $\sigma$ can be substituted pathwise. From $m^*(\rho)$, we establish: (i) an exact asymptotic characterization of $\WA = 1$ (Theorem~\ref{thm:wa_one}), explicitly qualified for large $B$ via a $B=2$ geometric counterexample; (ii) a universal finite-$\rho$ rate-distortion lower bound $g(m^*(\rho)) \ge [h(T \mid H) - \ln(e\rho L)]_+$ (Theorem~\ref{thm:entropy}), shown exponentially tight for reversed truncated exponential lifetimes; and (iii) the exact small-$\rho$ asymptotic law $\lim_{\rho \to 0} \rho L m^*(\rho) = \Phi^2/2$ (Theorem~\ref{thm:small_rho}), where $\Phi = \E_H \int \sqrt{f_H \Fbar_H}\,dt$.
+
+\paragraph{2. Finite-stream converses and dynamic-relocation equivalence (Sections~\ref{sec:finite_converse} and~\ref{sec:dynamic}).}
+When at most $S$ blocks are open simultaneously, we prove a clairvoyant converse (Theorem~\ref{thm:clairvoyant_converse}) using interval-graph $S$-colouring of host-bearing block lifetimes and a finite family of re-anchored deterministic schedules: every policy, even one with full foreknowledge of all lifetimes $(T_1,\dots,T_n)$, satisfies $\WA \ge 1 + Q_S(\rho) - o(1)$ uniformly over policies and $S \ge 1$, with no $\ln n$ horizon penalty and no $\ln L = o(B)$ condition. We also establish the corresponding causal finite-$S$ converse for arbitrary arrival signal $H$ (Theorem~\ref{thm:causal_finite_s}).
+
+Surprisingly, the first-copy converse $1 + Q_S(\rho)$ cannot be tightened by charging subsequent relocations. Under the average-space, unlimited-burst batch-sorted relocation model, host pages arrive in an exogenous order the controller cannot permute, whereas relocated survivors can be sorted by residual lifetime or age and written sequentially through a single recycled open block. Consequently:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \emph{Oracle dynamic-relocation equivalence (Theorem~\ref{thm:oracle_dyn}):} Optimal $S$-stream oracle WA equals $1 + Q_S(\rho)$ exactly ($Q_S^{\mathrm{multi}} \equiv Q_S$).
+\item \emph{Causal single-stream collapse (Theorem~\ref{thm:causal_dyn}):} Without arrival hints ($H = \emptyset$), optimal causal death-observing WA equals $1 + m^*(\rho)$ for \emph{every} $S \ge 1$, for every finite-mean lifetime distribution $F$.
+\end{itemize}
+In practical terms, adding NVMe FDP streams without arrival hints cannot beat $1 + m^*(\rho)$ asymptotically. Conversely, under \emph{fixed-role} stream policies (where each stream serves a static dwell or hazard class without burst sorting), finite $S$ imposes a real penalty $m_S^{\mathrm{fix}}(\rho) \sim J_S / (2\rho)$ (Theorem~\ref{thm:hazard_quant}), and we prove that for Pareto($\alpha$) lifetimes the optimal two-stream hazard partition strictly beats isolating the zero-hazard interval $[0, t_{\min})$ if and only if $1 < \alpha < 2$ (exact crossover $\alpha_* = 2$).
+
+\paragraph{3. Leading asymptotic critical stream count $S_c(\rho)$ and R\'enyi-$1/2$ phase transition (Section~\ref{sec:sc_scaling}).}
+In the small-$\rho$ scaling limit $S = c \cdot S_c(\rho)$ (taken after $L, B \to \infty$, or jointly with $SB = o(\rho L)$), we prove (Theorem~\ref{thm:sc_scaling}) that the leading asymptotic critical stream count is
+\begin{equation}
+\label{eq:sc_intro}
+S_c(\rho) = \frac{\big(\int \sqrt{g(x)}\,dx\big)^2}{2\rho} = \frac{e^{h_{1/2}(T)}}{2\rho L},
+\end{equation}
+where $h_{1/2}(T) = 2\ln\int \sqrt{f(t)}\,dt$ is the R\'enyi-$1/2$ differential entropy. Below $S_c$, $\WA \ge 1 + q(c)$ for a general variational functional $q(c)$ that properly handles density plateaus (such as $\mathrm{Uniform}[0,2]$, where $q(c) = 1 - \sqrt{c}$). Above $S_c$, oracle excess WA vanishes. Crucially, $S_c(\rho)$ is invariant under arbitrary relocation and cascading, and we close the fixed-role achievability problem across \emph{all} $c > 0$ via spatial plateau selection combined with a two-digit mixed-radix auxiliary alphabet using $2\lceil\rho^{-2/3}\rceil = o(S_c)$ extra streams. Quantitatively, this refutes optimistic rules of thumb: at enterprise over-provisioning $\rho = 0.07$ on $\mathrm{Exp}(1)$, $S_c \approx 28.6$, so a single-Reclaim-Group configuration with $S = 8$ active physical Reclaim Units cannot beat $\WA = 1.2294$ even with a perfect oracle.
+
+\paragraph{4. Numerically certified algorithms and matched KV-cache trace validation (Section~\ref{sec:algo_eval}).}
+We provide an $O(S n \log n)$-per-dual-solve Monge dynamic program (\texttt{oracle\_dp}) in shifted coordinates $u_k = x_k - x_0$ with exact binary-preserving \texttt{Decimal.from\_float} fallback, an overflow- and cancellation-free telescoping Pareto recurrence valid through $S = 1024$, and a cancellation-free hazard-partition DP (\texttt{hazard\_dp}), passing 1,049 automated tests with $0$ failures (including $0.00$ error on extreme-offset integer and quarter-increment $10^{15}$ counterexamples). Finally, strictly matched controls on 1,258,316 reused LLM KV-cache block spans derived from Mooncake~\cite{qin2025mooncake} and Qwen-Bailian access traces (matching block size $B$, mean live population $\overline{L}$ to within $0.25\%$, and effective $\rho_{\mathrm{eff}}$ to within $0.20$\,pp) isolate a $4.0\times$--$4.6\times$ excess-WA reduction from request-level death correlation, while tight-$\rho_{\mathrm{eff}}$ renewal sweeps demonstrate the finite-$B$ open-block space penalty $O(SB/L)$.
+
+\section{System Model, Capacity Semantics, and NVMe FDP Mapping}
+\label{sec:model}
+
+We formalize the discrete-time log-structured storage model and state all capacity, migration, and hardware-mapping conventions explicitly so that every converse and achievability statement has unambiguous scope.
+
+\subsection{Discrete-Time Arrival, Lifetime, and Block-Generation Model}
+
+Time is slotted by host page writes $j = 1, 2, \dots, n$. In slot $j$, logical host page $j$ arrives with side-information signal (hint) $H_j$ and lifetime $T_j > 0$ (integer-valued $T_j \ge 1$ in the base discrete-time formulation; scaled continuous laws $T_j = \lceil L X_j \rceil$ with $\E[X_j] = 1$ are linked in Lemma~\ref{lem:continuous}). Page $j$ is \emph{live} at the end of slot $t \ge j$ if and only if $T_j > t - j$, and \emph{dead} (invalidated) otherwise. Let $L = \E[T_j] < \infty$ denote the mean logical live population.
+
+\begin{assumption}[Conditional Independence Given Hints]
+\label{assump:indep}
+The signals $(H_j)_{j \ge 1}$ have a common marginal distribution (with arbitrary dependence permitted across $j$ in Theorem~\ref{thm:adaptive_converse}, and i.i.d.\ pairs $(T_j, H_j)$ in Theorems~\ref{thm:clairvoyant_converse}--\ref{thm:causal_finite_s}). Conditionally on the entire sequence $(H_j)_{j \ge 1}$, the lifetimes $(T_j)_{j \ge 1}$ are mutually independent with $T_j \sim \kappa(H_j, \cdot)$.
+\end{assumption}
+
+\begin{remark}[Scope of Assumption~\ref{assump:indep}]
+Assumption~\ref{assump:indep} captures independent object lifetimes (such as renewal caches, independent sessions, and shuffled traces), where $H_j$ encapsulates all arrival-time knowledge including LBA metadata or workload predictors. It excludes unmodeled cross-page death correlations, such as overwrite-coupled fixed-LBA spaces or multi-block requests evicted simultaneously; Section~\ref{sec:kv_eval} quantifies the exact effect of such correlations on real LLM KV-cache traces.
+\end{remark}
+
+\paragraph{Blocks, handles, and single-copy invariant.}
+Physical flash memory is partitioned into erase blocks of capacity $B \ge 2$ pages. Each opening-to-erasure cycle of a physical block constitutes a distinct \emph{block generation}. We enforce the following operational invariants:
+\begin{enumerate}[label=(\textbf{C\arabic*}),leftmargin=*,itemsep=2pt]
+\item \emph{Single active copy and immediate migration.} Each host page has at most one current physical copy. Additional physical programs of a page occur only as immediate migrations when its containing block generation is erased. In particular, the same logical page cannot be programmed twice into a single unerased block generation.
+\item \emph{Open-block limit and padding.} At the end of every slot, at most $S \ge 1$ block generations are open (partially filled). A block generation may be erased only once closed (full); if a controller closes a partially filled block early, every unused slot is padded and counted as a physical write.
+\item \emph{Information and causality.} Let $\xi$ denote the policy's private randomization seed, independent of $(H_j, T_j)_{j \ge 1}$. A \emph{causal death-observing policy} makes all slot-$t$ placement, closure, and erasure decisions measurably with respect to the filtration
+\begin{equation}
+\label{eq:filtration}
+\calF_t = \sigma\big(\xi,\ (H_j)_{j \ge 1},\ \min(T_j, t - j + 1) : 1 \le j \le t\big),
+\end{equation}
+which reveals all arrivals, all hints (even future hints, strengthening the converse), and all deaths occurring up to slot $t$ across the entire drive. A \emph{clairvoyant (oracle) policy} may additionally observe the complete lifetime sequence $(T_1,\dots,T_n)$ in advance.
+\end{enumerate}
+
+\paragraph{Accounting.}
+Let $R_n$ be the cumulative number of relocation writes through slot $n$, $Z_n$ the cumulative number of padding writes, and $P_n = n + R_n + Z_n$ the total physical writes. Define total non-host writes $U_n = P_n - n = R_n + Z_n \ge R_n$. The asymptotic write amplification factor is $\WA = \liminf_{n\to\infty} \E[P_n]/n$ (or $\limsup$ for upper bounds). Let $Q_t$ denote the number of programmed, unerased physical page slots (live, dead, or padded) at the end of slot $t$.
+
+\subsection{Average-Space Relaxation vs.\ Hard Instantaneous Capacity}
+
+Throughout our main theorems, over-provisioning $\rho > 0$ is enforced as an \emph{average programmed-page occupancy constraint}:
+\begin{equation}
+\label{eq:avg_space}
+\limsup_{n \to \infty} \frac{1}{n} \sum_{t=1}^n \E[Q_t] \le (1 + \rho) L.
+\end{equation}
+Because the expected live population at slot $t$ is $\sum_{a=0}^{t-1} \Prob(T > a) \uparrow L$, constraint~\eqref{eq:avg_space} is equivalent to bounding the asymptotic average non-live (dead plus padded) slot-time per host write by $\rho L$.
+
+\begin{remark}[Infeasibility of Pathwise Hard Capacity for Unbounded Lifetimes]
+\label{rem:hard_cap}
+It is essential not to conflate~\eqref{eq:avg_space} with a deterministic, pathwise instantaneous capacity limit $Q_t \le C := (1+\rho)L$ for all $t$. Under i.i.d.\ unbounded lifetimes (such as Exponential or Pareto), let $m = \lfloor C \rfloor + 1$. The event $\{T_j > m - j \text{ for all } 1 \le j \le m\}$ has strictly positive probability, and at slot $m$ all $m > C$ pages are simultaneously live; no garbage collection or compaction can reduce the live count below $m$. Consequently, a strict lossless infinite-horizon theorem under hard instantaneous capacity requires either bounded lifetime support, admission control/stalling, or an explicit overflow tolerance. All achievability constructions in Sections~\ref{sec:unbounded}--\ref{sec:sc_scaling} operate rigorously under the average-space relaxation~\eqref{eq:avg_space}, with padding, safe read-before-erase ordering, and temporary staging occupancy explicitly accounted for.
+\end{remark}
+
+\subsection{Taxonomy of Stream Policies and NVMe FDP Mapping}
+\label{sec:fdp_mapping}
+
+Because finite $S$ interacts differently with host arrivals and GC relocations, we distinguish four operational classes:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{Static streams (no re-streaming):} Each stream $s \in \{1,\dots,S\}$ has a fixed dwell $\Delta_s$, and every page remains permanently in its initial stream across relocations, yielding inspection ages $k \Delta_s$ ($k \ge 1$).
+\item \emph{Fixed-role streams with re-streaming:} Each stream $s$ maintains a fixed dwell $\Delta_s$ (or fixed hazard class), but surviving pages may be re-routed upon erasure into any stream $s' \in \{1,\dots,S\}$ based on $(H, \text{age})$.
+\item \emph{Dynamic-role streams (unlimited-burst batch-sorted GC):} At most $S$ blocks are open simultaneously, stream roles may change arbitrarily over time, and multiple due blocks may be evacuated in a single slot with survivors read from unerased victims, sorted by class, and written sequentially through a recycled open handle before victim erasure.
+\item \emph{Bounded-bandwidth GC:} At most $r_{\mathrm{gc}}$ relocation writes are permitted per host slot. We emphasize that reserving a dedicated GC handle supplies a stream slot, \emph{not} write bandwidth: sustaining excess write amplification $m > 0$ requires $r_{\mathrm{gc}} > m$ (e.g., $\mathrm{Exp}(1)$ at $\rho = 0.07$ requires $m^* \approx 6.82$ relocation writes per host write, which is infeasible at $r_{\mathrm{gc}} = 1$ regardless of $S$).
+\end{enumerate}
+
+\paragraph{Mapping to NVMe Base Specification 2.2--2.4 FDP.}
+In NVMe Flexible Data Placement (introduced in TP4146 and ratified in NVMe Base Specifications 2.2 on March 11, 2025, 2.3 on August 1, 2025, and carried forward intact in Revision 2.4 ratified July 31, 2026; ratification dates are distinct from subsequent public release dates~\cite{nvme22}), a host tags each write with a \emph{Placement Identifier} comprising a \emph{Reclaim Group} (RG) identifier and a namespace-scoped \emph{Placement Handle} (PH), which maps to an Endurance-Group-scoped \emph{Reclaim Unit Handle} (RUH). Crucially, per NVMe Base Specification 2.3/2.4 (\S3.2.4), each RUH references an active \emph{Reclaim Unit} (RU, corresponding to one or more physical NAND erase blocks or superblocks of size $B$) \emph{in each Reclaim Group}. Moreover, as characterized empirically in WARP~\cite{song2026warp}, SSD controllers may maintain additional internal write pointers for garbage collection alongside host-facing RUHs. Consequently, a configuration exposing $H_{\mathrm{RUH}}$ handles across $G_{\mathrm{RG}}$ Reclaim Groups plus $S_{\mathrm{gc}}$ internal GC frontiers corresponds to $S \le G_{\mathrm{RG}} H_{\mathrm{RUH}} + S_{\mathrm{gc}}$ simultaneously active physical RUs; our numerical examples at $S = 8$ and $S = 16$ therefore represent illustrative \emph{single-Reclaim-Group} ($G_{\mathrm{RG}} = 1$) operating points with $8$ or $16$ active physical RUs in total. NVMe FDP further distinguishes \emph{Initially Isolated} (II) RUHs, which segregate host writes only upon initial placement, from \emph{Persistently Isolated} (PI) RUHs, which preserve handle isolation across internal relocations. Neither isolation mode dictates controller victim-selection policy or dwell scheduling: PI isolation does not prescribe a fixed dwell per handle, and II isolation does not guarantee the batch-sorted GC relocation assumed in Theorems~\ref{thm:oracle_dyn}--\ref{thm:causal_dyn}; internal relocation behavior remains vendor-specific~\cite{nvme22,song2026warp}.
+
+\section{Unbounded-Stream Adaptive-GC Converse and Entropy Limits}
+\label{sec:unbounded}
+
+We first establish the exact policy-independent limit when the stream count $S$ is unconstrained, providing the foundation for our finite-stream comparison.
+
+\subsection{The Single-Page Inspection Problem and Duality}
+
+For a page with hint $H$, an \emph{inspection schedule} is a sequence of ages $0 = x_0 < x_1 < x_2 < \cdots$ chosen measurably from $(H, U)$, where $U$ is an independent uniform randomizer. When $T$ is integer-valued, inspection ages may be restricted without loss of generality to integers (flooring each $x_k$ and deleting duplicates or zero preserves survival decisions without increasing rewrites or dead time). Define
+\begin{equation}
+\label{eq:single_page_ND}
+N = \#\{k \ge 1 : x_k < T\}, \qquad D = x_{N+1} - T \ge 0,
+\end{equation}
+where $N$ counts live inspections (rewrites) and $D$ measures post-death waiting time until the next inspection. The optimal single-page rewrite expectation is
+\begin{equation}
+\label{eq:mstar_def}
+m^*(\rho) := \inf\big\{\E[N] : \E[D] \le \rho L\big\},
+\end{equation}
+which is the Barlow-Hunter-Proschan optimal inspection problem~\cite{barlow1963optimum} conditioned on side information $H$.
+
+\begin{lemma}[Convexity, Duality, and A Priori Bounds]
+\label{lem:duality}
+For every $\rho > 0$ and every finite-mean law $(H, T)$ with $L = \E[T] < \infty$:
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+\item $m^*(\rho)$ is convex, nonincreasing, and satisfies $m^*(\rho) \le 1/\rho$.
+\item There exists a supporting multiplier $\mu^* \in [0, 4/\rho^2]$ such that, setting $\lambda^* = \mu^*/L$, every inspection schedule satisfies $\E[N] + \lambda^*\E[D] \ge m^*(\rho) + \mu^*\rho$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Convexity follows from randomizing schedules via $U$. For integer $T$, periodic inspection with gap $G_0 = \lfloor \rho L \rfloor + 1$ yields $D \le G_0 - 1 \le \rho L$ and $N < T/G_0 < T/(\rho L)$, so $m^*(\rho) \le 1/\rho$ (for continuous $T$, period $\rho L$ yields the same bound). Let $-\mu^*$ be a subgradient of $m^*$ at $\rho$. Convexity and $m^* \ge 0$ give $\mu^* \le (m^*(\rho/2) - m^*(\rho))/(\rho/2) \le (2/\rho)(2/\rho) = 4/\rho^2$. If $\mu^* > 0$, the subgradient inequality yields $\E[N] + \lambda^*\E[D] \ge m^*(\rho') + \mu^*\rho' \ge m^*(\rho) + \mu^*\rho$ for $\rho' = \E[D]/L$. If $\mu^* = 0$, then $m^*(\rho) \le m^*(\rho') \le 1/\rho' \to 0$ as $\rho' \to \infty$, forcing $m^*(\rho) = 0$.
+\end{proof}
+
+To handle unbounded lifetimes without truncating $T$, fix $\lambda > 0$ and $K = \lambda G$ with $G \in \N$. For every $(h, a)$ with $\Prob(T > a \mid H=h) > 0$, define the \emph{capped inspection potential}
+\begin{equation}
+\label{eq:capped_V}
+V(h, a) := \inf_{a < x_1 < x_2 < \cdots \le \infty} \E\big[\#\{k : x_k < T\} + \min(\lambda D, K) \;\big|\; H=h,\ T > a\big],
+\end{equation}
+where choosing ``never inspect again'' ($x_1 = \infty$) costs $K$; set $V(h,a) = 0$ on null survival events.
+
+\begin{lemma}[Capped Potential Properties]
+\label{lem:capped_V}
+The potential $V$ satisfies:
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+\item $0 \le V(h,a) \le K$, and $V$ is measurable.
+\item \emph{Bellman inequality:} For every integer delay $d \ge 0$,
+\begin{equation}
+\label{eq:bellman_V}
+V(h,a) \le \E\big[\1_{T > a+d}(1 + V(h,a+d)) + \1_{T \le a+d}\min(\lambda(a+d-T), K) \;\big|\; H=h,\ T > a\big].
+\end{equation}
+\item \emph{Cap removal:} $\E[V(H, 0)] \ge \inf \E[N + \lambda D] - \lambda L / K$. Moreover, if $T \le T_{\max}$ a.s.\ and $G = T_{\max}$ ($K = \lambda T_{\max}$), the error term is identically $0$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Truncating any schedule after $x_k$ increases its capped cost by at most $K \Prob(T > x_k \mid H=h, T > a) \to 0$, so the infimum can be taken over the countable set of finite integer schedules, ensuring measurability and measurable near-optimal selection.
+(ii) For $d \ge 1$, inspecting at $a+d$ and continuing near-optimally gives~\eqref{eq:bellman_V}; for $d=0$, the right-hand side is $1 + V(h,a) \ge V(h,a)$.
+(iii) Given any schedule $0 = x_0 < x_1 < \cdots$ (including a terminal infinite gap), insert inspections at $x_k + G, x_k + 2G, \dots$ strictly below $x_{k+1}$ in every gap. Each inserted inspection at $y < T$ owns the disjoint interval $(y-G, y] \subset (0, T)$, so fewer than $T/G = \lambda T/K$ inserted inspections occur while the page is live, while the resulting dead delay is at most $\min(D, G)$, costing at most $\min(\lambda D, K)$. Taking expectations yields (iii). If $T \le T_{\max}$ a.s., inserting a single inspection at $T_{\max}$ adds zero live rewrites and caps dead delay at $T_{\max}$.
+\end{proof}
+
+\subsection{Opening-Time Martingale and Policy-Independent Adaptive-GC Converse}
+
+The central subtlety in proving a policy-independent converse is that adaptive victim selection (Greedy, Cost-Benefit, or global death-observing rules) chooses a block's erase time $\sigma$ based on observed deaths \emph{inside} that block and across the entire drive. Anchoring counterfactual erase times at the random fill time $t_{\mathrm{fill}}$ fails, because a policy could hold a block open until page~1 dies and then fill it. Instead, we anchor at the block's \emph{opening time} $t_1$.
+
+\begin{lemma}[Conditional Product Structure Under Stopping Times]
+\label{lem:cond_indep}
+Let $\tau$ be an $(\calF_t)$-stopping time and $J_1, \dots, J_k \le \tau$ be distinct $\calF_\tau$-measurable page indices. On $\{\tau < \infty\}$, given $\calF_\tau$, the lifetimes $T_{J_1}, \dots, T_{J_k}$ are mutually independent; if page $J_\ell$ is live at $\tau$, its conditional law is $\calL(T \mid H = H_{J_\ell},\, T > \tau - J_\ell)$.
+\end{lemma}
+
+\begin{proof}
+Partitioning on $\{\tau = t, J = (j_1,\dots,j_k)\} \in \calF_t$ reduces the claim to deterministic $t$ and fixed indices. Conditionally on $(\xi, (H_j))$, the lifetimes $(T_j)$ are independent by Assumption~\ref{assump:indep}, and $\calF_t$ reveals only coordinatewise censorings $\min(T_j, t - j + 1)$, which preserve product structure. On the live event $\{T_j > t - j\}$, the censoring conveys precisely that survival event.
+\end{proof}
+
+Consider the $m$-th block generation opened by the policy. Let $t_1 \le t_2 \le \dots \le t_B$ be the stopping times at which its $B$ page slots are programmed (with $t_i = \infty$ if slot $i$ is never filled), placing distinct live pages $J_1, \dots, J_B$ at ages $a_i = t_i - J_i$ (distinctness follows from (\textbf{C1})). Write $V_i = V(H_{J_i}, a_i)$ on $\{t_i < \infty\}$ (and $0$ otherwise), and for $s \ge t_i$ set
+\[
+Z_i(s) := \1_{T_{J_i} > s - J_i}\big(1 + V(H_{J_i}, s - J_i)\big) + \1_{T_{J_i} \le s - J_i}\min\big(\lambda(s - J_i - T_{J_i}), K\big) \in [0, 1+K].
+\]
+Define $\tilde{T}_\ell = T_{J_\ell}\1_{t_\ell < \infty}$ and the enlarged nested block filtration
+\begin{equation}
+\label{eq:enlarged_H}
+\calH_i := \calF_{t_i} \vee \sigma(\tilde{T}_1, \dots, \tilde{T}_{i-1}) \quad (1 \le i \le B), \qquad \calH_{B+1} := \calF_{t_B} \vee \sigma(\tilde{T}_1, \dots, \tilde{T}_B).
+\end{equation}
+
+\begin{lemma}[Simultaneous Pathwise Block Inequality]
+\label{lem:block_uniform}
+For any fixed deterministic integer $u \ge 0$, define the piecewise increment $\xi_i(u) := \E[Z_i(t_1+u) \mid \calH_i] - Z_i(t_1+u)$ on $\{t_i \le t_1 + u\}$ and $\xi_i(u) := 0$ otherwise. Then $(\xi_i(u))_{i=1}^B$ is an $(\calH_i)$-martingale difference sequence with conditional range length at most $1+K$, and $\E[Z_i(t_1+u) \mid \calH_i] \ge V_i$ on $\{t_i \le t_1+u\}$. Consequently, setting $x_u := (1+K)\sqrt{\frac{B}{2}(\ln B + 2\ln(u+2))}$, there exists an event $\calG_m$ with $\Prob(\calG_m^c \mid \calF_{t_1}) \le 0.65/B$ on $\{t_1 < \infty\}$ such that on $\calG_m$, for \emph{every} finite random erase time $\sigma \ge t_B$ regardless of its dependence on deaths,
+\begin{equation}
+\label{eq:pathwise_block}
+\sum_{i=1}^B \big(V_i - Z_i(\sigma)\big) \le x_{\sigma - t_1}.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Since $t_1 \le t_i \le t_{i+1}$, the filtrations satisfy $\calH_i \subset \calH_{i+1}$, and $t_1, t_i, J_i, H_{J_i}, \1_{t_i \le t_1+u}$ are $\calH_i$-measurable while $Z_i(t_1+u)\1_{t_i \le t_1+u}$ is $\calH_{i+1}$-measurable. By Lemma~\ref{lem:cond_indep} at $\tau = t_i$, $T_{J_i}$ is conditionally independent of $(T_{J_1}, \dots, T_{J_{i-1}})$ given $\calF_{t_i}$, so enlarging by $\sigma(\tilde{T}_1, \dots, \tilde{T}_{i-1})$ leaves $\calL(T_{J_i} \mid \calH_i) = \calL(T \mid H = H_{J_i}, T > a_i)$ unchanged. Since $d = t_1 + u - t_i \ge 0$ is $\calH_i$-measurable on $\{t_i \le t_1+u\}$, Lemma~\ref{lem:capped_V}(ii) yields $\E[Z_i(t_1+u) \mid \calH_i] \ge V_i$. Applying conditional Hoeffding along $\calH_B, \dots, \calH_1$ gives
+\[
+\Prob\!\left(\sum_{i=1}^B \xi_i(u) \ge x_u \;\middle|\; \calH_1\right) \le \exp\!\left(-\frac{2x_u^2}{B(1+K)^2}\right) = \frac{1}{B(u+2)^2}.
+\]
+Summing over $u \ge 0$ yields $\sum_{u=0}^\infty \frac{1}{B(u+2)^2} = (\pi^2/6 - 1)/B < 0.65/B$. On the complement $\calG_m$, we have $\sum_{i : t_i \le t_1+u} (V_i - Z_i(t_1+u)) \le x_u$ for all $u \ge 0$ simultaneously on each sample path. Substituting $u = \sigma(\omega) - t_1(\omega)$ (which includes all $i=1,\dots,B$ because $\sigma \ge t_B$) yields~\eqref{eq:pathwise_block}.
+\end{proof}
+
+\begin{theorem}[Adaptive-GC Converse, Unbounded $S$]
+\label{thm:adaptive_converse}
+Fix $\rho > 0$, $B \ge 2$, $S \ge 1$, and any law $(H,T)$ satisfying Assumption~\ref{assump:indep} with $L = \E[T] < \infty$. Put $\Lambda = \ln((1+\rho)L + SB + 2)$ and $\beta = (\Lambda/B)^{1/4}$. Every causal, death-observing policy satisfying (\textbf{C1})--(\textbf{C3}) and average occupancy~\eqref{eq:avg_space} obeys
+\begin{equation}
+\label{eq:adaptive_converse_bound}
+\WA \;\ge\; 1 + m^*(\rho) - 3\beta\sqrt{\mu^*(1+m^*(\rho))} - 2\beta^2(1+m^*(\rho))\!\left(1 + \frac{\mu^*}{L}\right),
+\end{equation}
+with $m^*(\rho) \le 1/\rho$ and $\mu^* \le 4/\rho^2$. The error vanishes uniformly over all finite-mean laws (at fixed $\rho > 0$) whenever $\ln(L + SB) = o(B)$. If $T \le \kappa L$ a.s., the total error improves to $2(1+m^*)(1+\kappa\mu^*)\sqrt{\Lambda/B}$.
+\end{theorem}
+
+\begin{proof}
+If $\mu^* = 0$, then $m^*(\rho) = 0$ and the bound is trivial. Otherwise let $\lambda = \lambda^* = \mu^*/L$ and assume $\E[U_n] < \infty$ for all $n$ (where $U_n = P_n - n = R_n + Z_n$ denotes total non-host writes). Assign dummy zero potential $V_i = 0$ and $Z_i(s) = 0$ to any padded slot (a padded slot never generates a live relocation and contributes its occupancy to $Q_t$ and $\calD_n$, so Lemma~\ref{lem:block_uniform} holds unchanged with zero martingale increment on padded slots). By (\textbf{C1}), telescoping $Z - V$ across all erased block generations up to slot $n$ cancels every intermediate relocation potential, leaving (since $R_n \le U_n$)
+\begin{equation}
+\label{eq:telescope}
+n\,\E[V(H, 0)] \le \E[U_n] + \lambda\,\E[\calD_n] + K\,\E[Q_n] + \E\!\sum_{\text{erased}}(V - Z),
+\end{equation}
+where $\calD_n$ is total non-live (dead plus padded) slot-time through slot $n$ and $Q_n$ bounds unerased copies (each with $V \le K$). Let $A_n \le P_n/B$ be the number of erased generations and $M_n \le P_n/B + S$ the number of opened generations by slot $n$. On bad events $\calG_m^c$, each block deficit is at most $BK$, so Tonelli and Lemma~\ref{lem:block_uniform} give expected bad-event loss at most $0.65 K(\E[P_n]/B + S)$. On good events $\calG_m$, let $f(u) = \sqrt{\ln B + 2\ln(u+2)}$ (increasing and concave) and define the cumulative block-lifetime sum $W_n := \sum_{\text{erased}}(\sigma - t_1)$. At each slot $t < n$, every full unerased generation contributes $B$ pages to $Q_t$ and at most $S$ generations are open, so pathwise $W_n \le \frac{1}{B}\sum_{t \le n} Q_t + Sn$. Because the perspective $(p, w) \mapsto p\,f(w/p)$ is jointly concave, Jensen yields
+\[
+\E\!\sum_{\text{erased}} x_{\sigma - t_1} \le \frac{1+K}{\sqrt{2B}}\,\E[P_n]\,f(\bar{q}_n + SB),
+\]
+where $\bar{q}_n = \frac{1}{n}\sum_{t \le n} \E[Q_t]$. To eliminate the terminal term $K\E[Q_n]/n$, let $u := \liminf_n \E[U_n]/n$ (so $\WA = 1 + u$ consistently in the presence of padding), pick $n_k$ with $\E[U_{n_k}]/n_k \to u$, and average $\E[Q_t]$ over $(n_k - \sqrt{n_k}, n_k]$ to select $n_k'$ satisfying $\E[Q_{n_k'}]/n_k' \to 0$. Monotonicity of $U_n = R_n + Z_n$ gives $\limsup_k \E[U_{n_k'}]/n_k' \le u$, and hence $\E[U_{n_k'}]/n_k' \to u$ and $\E[P_{n_k'}]/n_k' \to 1 + u$. Setting
+\[
+\varepsilon := \frac{(1+K)f((1+\rho)L + SB)}{\sqrt{2B}} + \frac{0.65K}{B} \le 2(1+K)\sqrt{\Lambda/B},
+\]
+dividing~\eqref{eq:telescope} by $n_k'$, and letting $k \to \infty$ gives $\E[V(H,0)] \le u + \mu^*\rho + \varepsilon(1+u)$. Combining Lemma~\ref{lem:duality} and Lemma~\ref{lem:capped_V}(iii) yields $u \ge m^* - \mu^*/K - \varepsilon(1+m^*)$. Optimizing $K = \lambda^*\lceil K_0/\lambda^*\rceil$ with $K_0 = \beta^{-1}\sqrt{\mu^*/(1+m^*)}$ produces~\eqref{eq:adaptive_converse_bound}; for $T \le \kappa L$, taking $G = \lfloor \kappa L \rfloor$ eliminates the $\mu^*/K$ term.
+\end{proof}
+
+\paragraph{Achievability and continuous-lifetime bridge.}
+Conversely, rounding an optimal schedule for budget $\rho - 4\eta$ to a finite grid of step $g = \lceil \eta L \rceil$ up to horizon $A = g\lceil ML/g \rceil$ (with periodic tail gap $G = \lceil \rho L \rceil$) requires at most $C = 2^{q+1}$ open streams ($q = \lceil M/\eta \rceil$). Using scheduled post-fill delays (without selecting victims by observed invalid fraction) ensures $R_n \le \sum_{j \le n} N_j^{\mathrm{base}}$ and $\calD_n \le \sum_{j \le n} D_j^{\mathrm{base}} + CBn$, which yields $\WA \le 1 + m^*(\rho) + (64\rho^{-2} + 3)\eta$ whenever $S \ge 2^{q+1}$ and $2^{q+1}B \le \eta L$. Moreover, integer discretization preserves $m^*$:
+
+\begin{lemma}[Continuous-Law Scaling Bridge]
+\label{lem:continuous}
+Let $T^\circ > 0$ be real-valued with mean $L^\circ < \infty$, and let $T_n = \lceil n T^\circ \rceil$. Then $m^*_n(\rho) \to m^*(\rho)$ as $n \to \infty$ for every $\rho > 0$.
+\end{lemma}
+
+\begin{proof}
+Rounding a real schedule $x_k$ up to $\lceil n x_k \rceil$ does not increase $N$ and bounds dead delay by $n D + 1$; conversely, scaling an integer schedule $y_k$ to $y_k/n$ preserves $N$ exactly (since $T_n \le y_k \iff T^\circ \le y_k/n$) and gives $D^\circ \le (D_n + 1)/n$. Applying Lemma~\ref{lem:duality}'s uniform slope bound near $\rho > 0$ yields $m^*_n(\rho) \to m^*(\rho)$.
+\end{proof}
+
+\subsection{Zero-Amplification, Entropy Floor, and Small-\texorpdfstring{$\rho$}{rho} Law}
+
+We now collect the three core information-theoretic consequences of the single-page functional $m^*(\rho)$.
+
+\begin{theorem}[Zero-Excess-WA Characterization]
+\label{thm:wa_one}
+For every $\rho \ge 0$ and finite-mean $(H, T)$, $m^*(\rho) = 0$ if and only if $\E[\esssup(T \mid H)] \le (1+\rho)\E[T]$, in which case a single inspection at $s(H) = \esssup(T \mid H)$ attains $m^*(\rho) = 0$. Furthermore, if $\esssup T = \infty$, then:
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+\item For every $\rho > 0$, there exists a countable hint $H = \lceil \log_{1+\rho} T \rceil$ with finite Shannon entropy (whenever $\E|\log T| < \infty$) achieving $m^*(\rho; H) = 0$.
+\item For every $\rho \ge 0$ and every fixed finite alphabet size $2^b$, $\inf\{m^*(\rho; H) : |{\cal H}| \le 2^b\} > 0$ (even over randomized encoders). Under the large-block scaling of Theorem~\ref{thm:adaptive_converse} (for $\rho > 0$), the limiting optimal physical WA is strictly greater than $1$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+If $\E[s(H)] \le (1+\rho)L$, inspecting once at $s(H)$ gives $N=0$ and $\E[D] = \E[s(H)] - L \le \rho L$. Conversely, if $\E[N_n] \to 0$ with $\E[D_n] \le \rho L$ driven by a shared uniform $U$, pass to a subsequence with $\sum_n \E[N_n] < \infty$; Borel-Cantelli gives $X := \liminf_n X_n \ge T$ a.s., conditional independence of $U$ and $T$ given $H$ forces $X \ge s(H)$ a.s., and Fatou on $X_n \1_{T \le X_n}$ gives $\E[s(H)] \le \E[X] \le (1+\rho)L$. Part (i) follows from $T \le (1+\rho)^H < (1+\rho)T$. For (ii), derandomizing via Markov produces deterministic first inspections $x_h^n$; passing to a subsequence where $x_h^n \to x_h^\infty \in [0,\infty]$, symbols with $x_h^\infty = \infty$ must have vanishing probability (else $\E[D_n] \to \infty$), while bounded symbols cannot cover unbounded $T$ without positive rewrite mass, contradicting $\E[N_n] \to 0$.
+\end{proof}
+
+\begin{remark}[Finite-$B$ Qualification of Theorem~\ref{thm:wa_one}]
+Theorem~\ref{thm:wa_one}(ii) governs the inspection optimum $m^*(\rho)$ and hence the large-$B$ physical limit, \emph{not} tiny block sizes $B$. For example, with $H = \emptyset$, $B = 2$, and i.i.d.\ $\mathrm{Geometric}(1/2)$ lifetimes ($\Prob(T=k) = 2^{-k}$, $L=2$), pairing consecutive arrivals and erasing each block when both pages die achieves $\WA = 1$ identically at average occupancy $\frac{1}{2}\E[\max(T_1, 1+T_2) + \max(T_1, 1+T_2) - 1] = 17/6$, corresponding to $\rho = 5/12$. Yet the inspection optimum at $\rho = 5/12$ is $m^*(5/12) = 7/24 > 0$ (verified in Section~\ref{sec:algo_eval}, achieved by mixing periods $2$ and $3$). This does not contradict Theorem~\ref{thm:adaptive_converse}, whose $O(B^{-1/4})$ error term accommodates finite-$B$ gains.
+\end{remark}
+
+\begin{theorem}[Rate-Distortion and Differential-Entropy Converse]
+\label{thm:entropy}
+Let $g(m) := (m+1)\ln(m+1) - m\ln m$ be the binary-geometric maximum-entropy function. Suppose $T \mid H$ is conditionally absolutely continuous with finite conditional differential entropy $h(T \mid H)$ and mean $L = \E[T]$. Then every inspection schedule satisfies
+\begin{equation}
+\label{eq:entropy_bound}
+g(m^*(\rho)) \;\ge\; \big[h(T \mid H) - \ln(e\rho L)\big]_+ \;=\; \big[h(\log T \mid H) - J_{\mathrm{gap}} - \ln(e\rho)\big]_+,
+\end{equation}
+where $J_{\mathrm{gap}} := \ln\E[T] - \E[\ln T] \ge 0$ is the Jensen gap of $\ln T$. Moreover,~\eqref{eq:entropy_bound} is asymptotically tight: for any $m > 0, \theta > 0, r > 0$ with $\Delta = r\theta$, letting $N \sim \mathrm{Geom}(1/(m+1))$ and $D$ have truncated exponential density $e^{-x/\theta}/(\theta(1-e^{-r}))$ on $(0,\Delta)$ independently, the lifetime $T = (N+1)\Delta - D$ satisfies $g(m) - (e^r - 1)^{-1} \le g(m^*(\rho)) \le g(m)$ at $\rho = \E[D]/\E[T]$.
+\end{theorem}
+
+\begin{proof}
+Given $(H, U)$, the schedule is fixed and $T = x_{N+1} - D$ is a piecewise unit-slope translation bijection between $T$ and $(N, D)$. Hence $h(T \mid H) = h(T \mid H, U) = H(N \mid H, U) + h(D \mid N, H, U)$. Maximizing discrete entropy on $\N_0$ at mean $\E[N]$ gives $H(N \mid H,U) \le g(\E[N])$, maximizing differential entropy on $(0,\infty)$ at mean $\E[D]$ gives $h(D \mid N,H,U) \le \ln(e\E[D])$, and $h(T \mid H) = h(\log T \mid H) + \E[\ln T]$ yields~\eqref{eq:entropy_bound}. For tightness, periodic inspection at $k\Delta$ achieves $m^*(\rho) \le m$, while direct integration gives $\E[D] = \theta(1 - r/(e^r-1))$ and $\ln(e\E[D]) - h(D) \le -\ln(1 - e^{-r}) \le (e^r-1)^{-1}$, so~\eqref{eq:entropy_bound} matches $g(m)$ up to $(e^r-1)^{-1}$.
+\end{proof}
+
+Notice why the Jensen gap $J_{\mathrm{gap}}$ is indispensable in~\eqref{eq:entropy_bound}: for heavy-tailed Pareto($\alpha$) as $\alpha \downarrow 1$ or wide log-uniform distributions as $W \to \infty$, $h(\log T)$ stays constant or diverges while $J_{\mathrm{gap}} \to \infty$ and $m^*(\rho) \to 0$, refuting any naive lower bound depending solely on $(\rho, h(\log T \mid H))$. When $I(H; T)$ is finite,~\eqref{eq:entropy_bound} implies the high-WA exchange rate $\WA \ge \exp(h(T) - I(H;T))/(e^2\rho L)$: in the entropy floor (and exactly for shifted-exponential hints $T = H + E$), one bit of lifetime mutual information is worth one doubling of over-provisioning $\rho$.
+
+\begin{theorem}[Exact Small-$\rho$ Asymptotic Law]
+\label{thm:small_rho}
+Let $T \mid H=h$ have density $f_h$ and survival function $\Fbar_h$ with finite mean $L = \E[T]$, and define
+\begin{equation}
+\label{eq:Phi_def}
+\Phi := \E_H \int_0^\infty \sqrt{f_H(t)\,\Fbar_H(t)}\,dt \;\le\; \sqrt{L}.
+\end{equation}
+Then:
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+\item \emph{Exact asymptotics:} $\lim_{\rho \to 0} \rho L\,m^*(\rho) = \Phi^2 / 2$ (no smoothness or connected-support hypothesis required).
+\item \emph{Entropy inequality:} If $h(T \mid H) > -\infty$, then $\Phi^2 \ge e^{h(T \mid H) - 1}$, with equality if and only if the conditional hazard rate $f_H(T)/\Fbar_H(T)$ equals a single constant $c > 0$ almost surely on the support.
+\item \emph{Connected-support characterization:} If $\{f_h > 0\}$ is an interval with left endpoint $t_0(h)$ for a.e.\ $h$, equality holds in (ii) if and only if $T = t_0(H) + E$ with $E \sim \mathrm{Exp}(c)$ independent of $H$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+For the lower bound in (i), any gap $(x, x']$ of width $\delta$ with $q = \Fbar(x)$ and $I = \int_x^{x'} (x'-s)f(s)\,ds$ contributes local scaled cost $c_\lambda(t) = (q + \lambda I)/(\delta\sqrt{2\lambda})$ satisfying $\liminf_{\lambda\to\infty} c_\lambda(t) \ge \sqrt{f(t)\Fbar(t)}$ at every Lebesgue point $t$ with $f(t) > 0$ (by AM-GM when $\delta \to 0$, and divergence when $\delta \not\to 0$); Fatou and weak duality at $\lambda = \Phi^2/(2\rho^2 L^2)$ give $\liminf \rho L m^*(\rho) \ge \Phi^2/2$. For the upper bound, partitioning time into cells $C_j$ of width $\eta$ with local spacing $\delta_j = \sqrt{2\eta \Fbar_j / (\lambda p_j)}$, applying Fej\'er's lemma on each cell, and taking $\eta \to 0$ via $L^2$ convergence of $\sqrt{f_\eta}$ and $\sqrt{\Fbar_\eta}$ yields $\limsup \rho L m^*(\rho) \le \Phi^2/2$. Parts (ii)--(iii) follow from applying Jensen's inequality to $\Phi = \E[\sqrt{\Fbar_H(T)/f_H(T)}]$ using $\E[\ln \Fbar_H(T)] = -1$.
+\end{proof}
+
+In unit-mean coordinates ($L = 1$, density $g$ and survival $\Fbar$), we write $\calJ := \int \sqrt{g\,\Fbar}\,dx \le 1$, so no-hint $m^*(\rho) \sim \calJ^2 / (2\rho)$, with $\calJ^2 = 1$ if and only if $T$ is exponential. Table~\ref{tab:sc_table} records exact values for canonical distributions: both decreasing-hazard-rate (DFR, Pareto) and increasing-hazard-rate (IFR, Weibull $k=2$) distributions satisfy $\calJ^2 < 1$, proving that hazard non-constancy in either direction lowers optimal causal WA relative to constant-period collection $1/(2\rho)$.
+
+\section{Finite-Stream Converses via Combinatorial Entropy and Martingales}
+\label{sec:finite_converse}
+
+We now enforce the finite-stream constraint (\textbf{C2}): at most $S$ erase blocks may be open simultaneously. Measure lifetimes in normalized units $X_j = T_j / L$ with $\E[X_j] = 1$, and normalized multiplier $\lambda = \mu L$. Define the first-copy cost functions
+\begin{equation}
+\label{eq:first_copy_cost}
+c(x; d) := \1_{\{x > d\}} + \lambda(d - x)^+, \qquad c_K(x; d) := \1_{\{x > d\}} + \min\big(\lambda(d - x)^+, K\big),
+\end{equation}
+with $c_K(x; \infty) = K$ ($K > 2$). For any threshold menu $A \subset [0, \infty]$ of cardinality $|A| \le S$, set $c(x; A) := \min_{d \in A} c(x; d)$, $L_S(\lambda) := \inf_{|A| \le S} \E[c(X; A)]$, and analogously $c_K(x; A), L_S^K(\lambda)$. The convexified finite-$S$ first-copy optimum is
+\begin{equation}
+\label{eq:QS_def}
+Q_S(\rho) := \sup_{\lambda \ge 0} \big[L_S(\lambda) - \lambda \rho\big],
+\end{equation}
+which equals the minimum first-copy rewrite probability subject to mean first-copy dead time at most $\rho$ (allowing randomization over menus $A$ of size at most $S$). Since $0 \le Q_S(\rho) \le 1$, a maximizer $\lambda^*$ exists in $[0, 1/\rho]$.
+
+\begin{remark}[Why Capping at $1$ Fails]
+Replacing $c(x;d)$ by $\min(1, \lambda(d-x)^+)$ introduces a spurious $(S+1)$-st threshold at $d=0$ and strictly underestimates $L_S(\lambda)$ (e.g., for $S=1$, $X \approx 0$ w.p.\ $0.1$, $X = M$ w.p.\ $0.9$, $\lambda M = 100$, the cap-at-$1$ value is $0.1$ while $L_1(\lambda) = 0.9$). Capping at $K > 2$ and letting $K \to \infty$ avoids this error completely:
+\end{remark}
+
+\begin{lemma}[Cap Removal Without Free Thresholds]
+\label{lem:cap_removal}
+For every $S \ge 1$, $\lambda > 0$, and $K > 2$,
+\begin{equation}
+\label{eq:cap_removal}
+L_S(\lambda) - \frac{2\lambda}{K} \;\le\; L_S^K(\lambda) \;\le\; L_S(\lambda).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+The upper bound is immediate. Because $A = \{0\}$ achieves $L_S(\lambda) \le 1$, it suffices to consider menus $A$ with smallest element $d_1 < \infty$ and $\E[c_K(X; A)] \le 1$. For $x > d_1$, both $c(x;A)$ and $c_K(x;A)$ are at most $1$ and coincide. For $x \le d_1$, the excess $c(x;A) - c_K(x;A) = (\lambda(d_1 - x) - K)^+ = \lambda(y - x)^+$ where $y = d_1 - K/\lambda$. On $\{X < y\}$ the capped cost equals $K$, so $\Prob(X < y) \le 1/K < 1/2$. By Markov's inequality and $\E[X] = 1$, $\Prob(X < 2) \ge 1/2$, forcing $y \le 2$. Hence $\E[c(X;A) - c_K(X;A)] \le \lambda \cdot 2 \cdot \Prob(X < y) \le 2\lambda/K$.
+\end{proof}
+
+\subsection{Theorem~\ref{thm:clairvoyant_converse}: Clairvoyant Finite-\texorpdfstring{$S$}{S} Converse}
+
+\begin{theorem}[Clairvoyant Finite-$S$ Converse]
+\label{thm:clairvoyant_converse}
+Under i.i.d.\ normalized lifetimes $X_j = T_j/L > 0$ ($\E[X_j] = 1$) and (\textbf{C1})--(\textbf{C2}), let $\Pi_{B,L,S}(\rho)$ denote the class of all policies (even clairvoyant oracles knowing all lifetimes in advance) satisfying the asymptotic average-occupancy constraint~\eqref{eq:avg_space}. Then, taking the infinite-horizon limit $\WA(\pi) = \liminf_{n\to\infty} \E[P_n]/n$ first and the storage-scale limit second,
+\begin{equation}
+\label{eq:clairvoyant_bound}
+\liminf_{B \to \infty,\; L \to \infty} \;\inf_{S \ge 1}\;\inf_{\pi \in \Pi_{B,L,S}(\rho)} \big(\WA(\pi) - Q_S(\rho)\big) \;\ge\; 1.
+\end{equation}
+No relation between $\ln L$ and $B$ is required. Equivalently, under finite-horizon occupancy $\frac{1}{n}\sum_{t\le n}\E[Q_t] \le (1+\rho)L$ and terminal bound $\E[Q_n]/n = o(1)$, we have $\E[P_n]/n \ge 1 + Q_S(\rho) - o(1)$ as $B, L, n/(L+B) \to \infty$.
+\end{theorem}
+
+\begin{proof}
+Condition on the policy's private seed $\xi$. We proceed in six steps.
+
+\emph{Step 0 (Reduction to bounded $S$).} Fix $\rho > 0$ and $\epsilon > 0$. A uniform grid of spacing $\rho$ covering mass $1 - \epsilon$ yields some $S_0(\epsilon, \rho, F)$ with $Q_{S_0}(\rho) \le \epsilon$; for $S \ge S_0$ the bound follows trivially from $P_n \ge n$. Assume $S \le S_0$ and pick a maximizer $\lambda \in (0, 1/\rho]$ of~\eqref{eq:QS_def} (if $\lambda = 0$, $Q_S(\rho) = 0$).
+
+\emph{Step 1 (Pathwise first-copy accounting).} Let $\sigma_{m(j)}$ be the erase time of host page $j$'s first block generation and $d_j = (\sigma_{m(j)} - j)/L$. If this generation is erased by slot $n$, then either page $j$ is never relocated (so $X_j \le d_j$ and its first slot is dead for $L(d_j - X_j)$ slots) or it is relocated, even early (costing at least $1$ rewrite plus stale occupancy at least $L(d_j - X_j)^+$). Either way its contribution is at least $c_K(X_j; d_j)$. Unfinished first copies at slot $n$ contribute at most $K Q_n$ in expectation, so using $R_n \le U_n = P_n - n$ gives
+\begin{equation}
+\label{eq:thmA_step1}
+U_n + \mu \calD_n \;\ge\; \sum_{j=1}^n c_K(X_j; d_j) - K Q_n,
+\end{equation}
+where $\E[\calD_n] \le \rho L n + \omega_n L n$ with $\omega_n \to 0$ as $n/L \to \infty$ (since the live count is exogenous).
+
+\emph{Step 2 (Interval-graph $S$-colouring).} For each block generation $m$ receiving at least one host page, let $[a_m, b_m]$ span its first to last host page arrival. Because generation $m$ remains open throughout $[a_m, b_m]$, at most $S$ such intervals cover any slot $j$ by (\textbf{C2}). An interval graph of clique number at most $S$ is $S$-colourable, so every host-bearing generation receives a handle $h(m) \in \{1,\dots,S\}$ with pairwise disjoint intervals within each handle.
+
+\emph{Step 3 (Re-anchored deterministic schedules).} Fix $D \ge 4K/\lambda$, $\delta \in (0, 1/\lambda]$, and window $w = \lceil DL/2 \rceil$. Assign block $m$ anchors $\alpha = a_m, a_m + w, a_m + 2w, \dots \le b_m$, with label $\ell = \lceil (\sigma_m - \alpha)/(\delta L) \rceil$ if $\sigma_m - \alpha \le DL$ and $\ell = \infty$ otherwise, giving $G = \lceil D/\delta \rceil + 2$ label values. A \emph{schedule} $\theta$ is a set of triples $(\text{slot } \alpha, \text{handle } h, \text{label } \ell)$. For every slot $j$, $\theta$ determines a deterministic menu $A_j^\theta$ of size at most $S$: each handle's most recent event at or before $j$ decodes to dwell $\max(0, (\alpha - j)/L + \ell\delta)$ (if finite) or $\infty$ (if $\ell = \infty$ or no prior event occurred on that handle). Mapping stale negative decoded dwells to $0$ preserves $c_K(x; d)$ for $x > 0$ and never adds extra thresholds beyond $S$. On the realized schedule $\theta$:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item If page $j$'s block carries a finite label at its latest anchor $\alpha \le j$, then $d_j \le \hat{d}_j < d_j + \delta$, and $c_K(x; \hat{d}_j) \le c_K(x; d_j) + \lambda\delta$ for all $x > 0$ (verified directly on $x \le d_j$, $d_j < x \le \hat{d}_j$ using $\lambda\delta \le 1$, and $x > \hat{d}_j$).
+\item If its label is $\infty$, then $\sigma_m - \alpha > DL$ while $j - \alpha < w \le DL/2 + 1$, so $d_j > D/2 - 1/L \ge K/\lambda + D/4$ for large $L$, giving $c_K(x; d_j) \ge K - K\1_{\{x > D/4\}}$.
+\end{itemize}
+Therefore, pathwise for the realized $\theta$,
+\begin{equation}
+\label{eq:thmA_step3}
+\sum_{j=1}^n c_K(X_j; d_j) \;\ge\; \sum_{j=1}^n c_K(X_j; A_j^\theta) - n\lambda\delta - K \sum_{j=1}^n \1_{\{X_j > D/4\}}.
+\end{equation}
+
+\emph{Step 4 (Combinatorial entropy rate).} Split pathwise on $\{U_n \le n\}$ versus $\{U_n > n\}$. On $\{U_n \le n\}$, total physical writes satisfy $P_n = n + U_n \le 2n$. By (\textbf{C2}), at most $2n/B + S$ host-bearing generations exist and at most $Sn/w \le 2Sn/(DL)$ re-anchorings occur, so the total event count is at most $\bar{M} = 2n/B + 2Sn/(DL) + 2S$. With $N = nS$ slot-handle positions and $\sum_{i \le \bar{M}} \binom{N}{i} G^i \le (e N G / \bar{M})^{\bar{M}}$, we obtain
+\begin{equation}
+\label{eq:entropy_rate}
+\frac{\ln |\Theta|}{n} \;\le\; \frac{2}{B}\ln\!\left(\frac{eSBG}{2}\right) + \frac{2S}{DL}\ln\!\left(\frac{eDLG}{2}\right) + \frac{2S}{n}\ln\!\left(\frac{eSBG}{2}\right) \;\longrightarrow\; 0
+\end{equation}
+as $B, L, n/(L+B) \to \infty$ (with $S, D, \delta$ fixed). Crucially, $n$ cancels inside $N/\bar{M} \lesssim B$, eliminating $\ln n$, and $\ln L$ appears only divided by $L$.
+
+\emph{Step 5 (Uniform concentration before substitution).} For each fixed $\theta \in \Theta$, the variables $c_K(X_j; A_j^\theta)$ ($1 \le j \le n$) are independent, lie in $[0, K]$, and have mean at least $L_S^K(\lambda)$. Hoeffding's inequality and a union bound over $\Theta$ give
+\[
+\Prob\!\left(\exists \theta \in \Theta : \sum_{j=1}^n c_K(X_j; A_j^\theta) < n(L_S^K(\lambda) - \eta)\right) \;\le\; \exp\!\left(\ln|\Theta| - \frac{2n\eta^2}{K^2}\right) =: \pi_n \longrightarrow 0.
+\]
+On $\{U_n > n\}$, we immediately have $U_n \ge n \ge n L_S^K(\lambda)$.
+
+\emph{Step 6 (Conclusion).} Combining~\eqref{eq:thmA_step1}--\eqref{eq:thmA_step3}, taking expectations along the subsequence $n_k'$ achieving $\E[U_{n_k'}]/n_k' \to \liminf_n \E[U_n]/n$ with $\E[Q_{n_k'}]/n_k' \to 0$ (as in Theorem~\ref{thm:adaptive_converse}), and applying Lemma~\ref{lem:cap_removal} gives
+\[
+\frac{\E[U_{n_k'}]}{n_k'} \;\ge\; L_S(\lambda) - \lambda\rho - \left[\frac{2\lambda}{K} + \eta + \lambda\delta + K\Prob(X > D/4) + \frac{K\E[Q_{n_k'}]}{n_k'} + \lambda\omega_{n_k'} + K\pi_{n_k'}\right].
+\]
+Letting $k \to \infty$ first (which eliminates $\E[Q_{n_k'}]/n_k'$, $\omega_{n_k'}$, and $\pi_{n_k'}$ for every policy $\pi \in \Pi_{B,L,S}(\rho)$), then taking $B, L \to \infty$ uniformly over $S \le S_0$ and $\pi$, then $D \to \infty$ and $\delta, \eta \to 0$, and finally $K \to \infty$ yields~\eqref{eq:clairvoyant_bound}.
+\end{proof}
+
+\subsection{Theorem~\ref{thm:causal_finite_s}: Causal Finite-\texorpdfstring{$S$}{S} Converse with Arbitrary Signal \texorpdfstring{$H$}{H}}
+
+For causal policies observing i.i.d.\ $(T_j, H_j)$ and deaths in $\calF_t$, let $V^K(h, a) \in [0, K]$ be the capped single-page potential of~\eqref{eq:capped_V} (monotone limit of value iteration $V_{k+1} = \inf_{d \ge a} G_a[V_k]$), where
+\[
+G_a[V](h, d) := \E\big[\1_{T > d}(1 + V(h, d)) + \min(\mu(d - T)^+, K) \;\big|\; H = h,\ T > a\big], \qquad G_a(h, \infty) = K.
+\]
+Set $\bar{G}(h, d) := \min(G_0[V^K](h, d), K)$ for $d \ge 0$ (extended by $\bar{G}(h,0)$ for $d < 0$), and define
+\[
+W_S^K(\lambda) := \inf_{|A| \le S} \E_H\!\left[\min_{d \in A} \bar{G}(H, d)\right], \qquad W_S(\lambda) := \sup_{K > 2} W_S^K(\lambda).
+\]
+
+\begin{theorem}[Causal Finite-$S$ Converse with Arbitrary Signal $H$]
+\label{thm:causal_finite_s}
+Under i.i.d.\ $(T_j, H_j)$, (\textbf{C1})--(\textbf{C3}), and fixed $S \ge 1$, let $\Pi_{B,L,S}^{\mathrm{causal}}(\rho)$ be the class of causal death-observing policies satisfying the asymptotic average-occupancy constraint~\eqref{eq:avg_space}. Taking the infinite-horizon limit $\WA(\pi) = \liminf_{n\to\infty}\E[P_n]/n$ first, followed by $B \to \infty$ and $L \to \infty$ with $SB = o(L)$ and $\ln L = o(B)$,
+\begin{equation}
+\label{eq:causal_finites_bound}
+\liminf_{\substack{B, L \to \infty \\ SB = o(L),\; \ln L = o(B)}} \;\inf_{\pi \in \Pi_{B,L,S}^{\mathrm{causal}}(\rho)} \WA(\pi) \;\ge\; 1 + \sup_{\lambda \ge 0} \big[W_S(\lambda) - \lambda\rho\big].
+\end{equation}
+\end{theorem}
+
+\begin{proof}[Proof outline]
+For each block generation opened at $t_1$ and each exact integer offset $u \in \{0, \dots, \lceil DL \rceil\} \cup \{\infty\}$, define the predictable indicator $I_i(u) = \1_{\{t_i \le t_1 + u\}} \in \calH_i$ in the enlarged filtration~\eqref{eq:enlarged_H}. On $\{t_i < \infty\}$, the page contribution $Z_i(u) \in [0, K+1]$ (set to $0$ when $I_i(u)=0$) satisfies $\E[Z_i(u) \mid \calH_i] = I_i(u) G_{a_i}(h_i, d_i(u))$. Conditional Hoeffding over $B$ steps and a union bound over all $\lceil DL \rceil + 2$ exact offsets yield bad-block probability $p_B = (\lceil DL \rceil + 3)\exp(-2\eta^2 B/(K+1)^2) \to 0$ since $\ln L = o(B)$, with conservative bad-block loss bounded by $(K+1)B$. For label $\infty$ ($D \ge 4K/\lambda$), a copy pays less than $K$ only if the page survives at least $DL/4$ inside that copy (at most $4n/D$ expected copies total) or enters a block open longer than $DL/2$ (at most $SB(2n/(DL)+1) = o(n)$ copies by $SB = o(L)$). Telescoping over erased blocks on $\{U_n \le Kn\}$ (charging both unfinished host first copies and unfinished relocated copies via $K Q_n$) leaves $U_n + \mu\calD_n \ge \sum_{j \le n} \bar{G}(H_j, d_j) - o(n)$. Repeating Steps~2--5 of Theorem~\ref{thm:clairvoyant_converse} with exact integer labels (entropy rate $O((K/B)(\ln(SB) + \ln(DL))) \to 0$) completes the proof.
+\end{proof}
+
+Two specializations of Theorem~\ref{thm:causal_finite_s} illuminate the entire finite-stream theory:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \emph{Oracle limit ($H = T$):} For integer-valued $T$ (and asymptotically for continuous $T$ via Lemma~\ref{lem:continuous}), inspecting at $T$ gives $V^K \equiv 0$, so $W_S(\lambda) = L_S(\lambda)$ and~\eqref{eq:causal_finites_bound} recovers $1 + Q_S(\rho)$.
+\item \emph{No-hint limit ($H = \emptyset$):} Since $\bar{G}(\emptyset, d) \ge V^K(\emptyset, 0)$ for every $d$, $W_S(\lambda)$ is \emph{independent of $S$} and recovers the unbounded-$S$ value $1 + m^*(\rho)$ (using Lemma~\ref{lem:capped_V}(iii) to identify $\sup_K$ with the uncapped optimum). Section~\ref{sec:dynamic} proves that this $S$-independence is exact, not slack.
+\end{itemize}
+
+\subsection{Exact Recurrences and Closed-Form Neyman-Pearson Lower Bound}
+
+For unimodal or nonincreasing densities, $Q_S(\rho)$ admits exact low-dimensional recurrences and a distribution-wide closed-form lower bound.
+
+\begin{proposition}[Exact Decreasing-Density Recurrences and Neyman-Pearson Converse]
+\label{prop:recurrences_np}
+Let $X$ have a nonincreasing density $g$ on $[t_0, \infty)$ with $L = 1$ (or unnormalized $f$ on $[t_0,\infty)$ with mean $L$).
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+\item \emph{Exact $Q_S$ stationarity:} Optimal covered cells are contiguous with $d_0 = t_0 < d_1 < \dots < d_S$, satisfying $F(d_i) - F(d_{i-1}) = f(d_i)(d_{i+1} - d_i)$ for $i=1,\dots,S$ (with $d_{S+1} - d_S := 1/\mu$), $Q_S = \Fbar(d_S)$, and $\sum_{i=1}^S \E[(d_i - T)\1_{d_{i-1} < T \le d_i}] = \rho L$. In particular:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+\item \emph{Exponential($1$)} ($\Delta_i = d_i - d_{i-1}$): $\Delta_{i+1} = e^{\Delta_i} - 1$, $\E[D]/L = \Delta_1 - e^{-d_{S-1}} + e^{-d_S}$, $Q_S = e^{-d_S}$.
+\item \emph{Pareto($\alpha$)} ($t_{\min} = 1$, $r_i = d_i/d_{i-1}$): $r_{i+1} = 1 + (r_i^\alpha - 1)/\alpha$, $\E[D]/L = (r_1 - 1) - \frac{r_S - r_S^{1-\alpha}}{\alpha} d_{S-1}^{1-\alpha}$, $Q_S = d_S^{-\alpha}$.
+\end{itemize}
+\item \emph{Closed-form converse (every $S, \rho$):} Let $u^* : [0,\infty) \to [0,1]$ maximize $\int u f$ subject to $\int u\sqrt{f} \le \sqrt{2 S \rho L}$ (selecting the superlevel set $\{f > c\}$ plus a partial fraction of $\{f = c\}$ if needed). Then every $S$-stream policy satisfies $\WA \ge 1 + (1 - \int u^* f) - o(1)$. Specifically:
+\begin{equation}
+\label{eq:np_closed}
+\WA_{\mathrm{Exp}} \;\ge\; 1 + \Big[1 - \sqrt{\tfrac{S\rho}{2}}\Big]_+^2, \qquad \WA_{\mathrm{Pareto}(\alpha)} \;\ge\; 1 + \Big[1 - \sqrt{\tfrac{(\alpha-1)S\rho}{2}}\Big]_+^{\frac{2\alpha}{\alpha-1}}.
+\end{equation}
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+For (i), if cell $i$ were detached from cell $i-1$, nonincreasing $f$ implies $F(d_i) - F(d_i - 1/\mu) \ge f(d_i)/\mu$, so shifting $d_i$ left cannot increase the Lagrangian; differentiating yields the recursion and Abel summation gives the dead-time identities. For (ii), on any covered cell $(a, d]$ with $f$ nonincreasing,
+\[
+\Big(\int_a^d \sqrt{f}\Big)^2 = 2 \iint_{a < s < t < d} \sqrt{f(s)f(t)}\,ds\,dt \le 2 \iint_{a < s < t < d} f(s)\,ds\,dt = 2 \int_a^d f(s)(d - s)\,ds,
+\]
+twice the cell's dead time. Cauchy-Schwarz across $S$ cells gives $(\int_A \sqrt{f})^2 \le 2S\E[D] \le 2S\rho L$. Minimizing $\Prob(A^c)$ under this budget is a Neyman-Pearson problem with likelihood ratio $f/\sqrt{f} = \sqrt{f}$, whose optimizer is $u^*$; evaluating $\int_{0}^{x} \sqrt{f}$ for Exponential and Pareto($\alpha$) gives~\eqref{eq:np_closed}.
+\end{proof}
+
+\section{Dynamic-Relocation Equivalence and Finite-Stream Tightness}
+\label{sec:dynamic}
+
+Because Theorem~\ref{thm:clairvoyant_converse} charges only each page's \emph{first} copy, it is natural to ask whether a tighter multi-generation converse $Q_S^{\mathrm{multi}} > Q_S$ holds when all relocated copies must also enter one of the $S$ open blocks. We prove that the answer is \emph{no}: in the average-space, unlimited-burst dynamic-role model, $S$ taxes only the exogenous host arrival stream, while batch-sorted GC relocation completely eliminates the stream bottleneck for relocated data.
+
+\begin{theorem}[Oracle Dynamic-Relocation Equivalence]
+\label{thm:oracle_dyn}
+Under the average-space relaxation~\eqref{eq:avg_space}, unlimited-burst dynamic-role relocation, and $L, B \to \infty$ with $SB = o(L)$, the optimal $S$-stream oracle write amplification satisfies
+\begin{equation}
+\label{eq:oracle_dyn_eq}
+\inf \WA \;=\; 1 + Q_S(\rho) + o(1), \qquad \text{i.e., } Q_S^{\mathrm{multi}}(\rho) \equiv Q_S(\rho).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+The lower bound is Theorem~\ref{thm:clairvoyant_converse}. For achievability, fix $\rho' = \rho - \epsilon > 0$ and take an optimal convex combination of at most two finite threshold menus $A^{(1)}, A^{(2)}$ of size at most $S$ achieving rewrite probability $Q_S(\rho')$ and dead time $\rho'$ (bounded above by largest finite threshold $H$). Alternate the two menus across macro-windows of length $\zeta L$. Fix an epoch grid spacing $\delta > 0$ and residual truncation $M > 1$.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{Host writes and timing.} Within each epoch of length $\delta L$, arriving pages assigned to threshold $d_s$ enter stream $s$. Schedule each host block for erasure at time $(\text{epoch end}) + \lceil d_s / \delta \rceil \delta L$, ensuring no block is erased before closure (even if $d_s < \delta$) while adding at most $2\delta L$ dead time. At each epoch boundary, pad and close all open host blocks (at most $SB$ padded slots per $\delta L$ writes).
+\item \emph{Safe read-before-erase batch sorting.} At each epoch boundary, collect all blocks due for erasure. Without erasing victims first, read their surviving pages in ascending order of residual lifetime $r_1 \le \dots \le r_m \le M$ into sequentially filled and closed destination blocks using \emph{one} open handle, setting each destination block's erase time to its largest page's rounded residual. Survivors with residual $> M$ are written sequentially into fallback blocks due at offset $M$ and re-sorted at that time. Only after all survivors of a victim block are written safely to destination blocks is the victim block erased.
+\item \emph{Accounting for dead space, staging space, and extra rewrites.} For sorted residuals $r_1 \le \dots \le r_m \le M$ partitioned into full blocks of size $B$, the per-block dead-time sum telescopes:
+\[
+\sum_{\text{full blocks}} \sum_{i \in \text{block}} (r_{\max} - r_i) \;\le\; B \sum_{\text{full blocks}} (r_{\max} - r_{\min}) \;\le\; BM.
+\]
+Using this aggregate per-epoch bound (valid even when an epoch has few or zero survivors), together with at most $S$ padded host blocks (each held up to time $H$), at most $2$ partial destination blocks per epoch (held up to $M$), and temporary staging occupancy (an instantaneous read-before-erase burst contributes zero end-of-slot duplicate occupancy; even if spread over a staging window of width $\delta L$, its time-averaged duplicate occupancy across all due cohorts and tail continuations is bounded by $\delta L \cdot \WA_{\mathrm{reloc}} = O(\delta L)$ since total expected relocations per host write are at most $Q_S(\rho') + O(1/M) \le 2$), the total normalized excess dead space (including padding and staging) satisfies
+\[
+\Delta D \;=\; O\!\left(\delta + \frac{B(SH + M)}{\delta L}\right).
+\]
+Extra rewrites come from padding ($(S+2)B$ per $\delta L$ writes), window-switch closures ($SB$ per $\zeta L$ writes), and tail continuations beyond $M$, whose expected count is bounded by $\sum_{k \ge 1} \Fbar(kM) \le \frac{1}{M}\int_0^\infty \Fbar(x)\,dx = \frac{1}{M}$:
+\[
+\Delta \WA \;=\; O\!\left(\frac{(S+2)B}{\delta L} + \frac{SB}{\zeta L} + \frac{1}{M}\right).
+\]
+\end{enumerate}
+Letting $L, B \to \infty$ with $SB/L \to 0$ first, then $\delta, \zeta \to 0$, $M \to \infty$, and $\epsilon \to 0$ (using continuity of convex $Q_S$ on $(0,\infty)$) yields $\WA \le 1 + Q_S(\rho) + o(1)$.
+\end{proof}
+
+The exact same burst-sorting mechanism collapses the causal death-observing problem all the way to $S = 1$:
+
+\begin{theorem}[Causal Single-Stream Collapse]
+\label{thm:causal_dyn}
+Under the average-space relaxation~\eqref{eq:avg_space}, unlimited-burst dynamic-role relocation, no arrival hints ($H = \emptyset$), and large blocks $L, B \to \infty$ with $B = o(L)$ and $\ln L = o(B)$, optimal causal death-observing write amplification satisfies
+\begin{equation}
+\label{eq:causal_dyn_eq}
+\inf \WA \;=\; 1 + m^*(\rho) + o(1) \qquad \text{for every } S \ge 1,
+\end{equation}
+for every finite-mean lifetime distribution $F$ (continuous or atomic).
+\end{theorem}
+
+\begin{proof}
+The lower bound is Theorem~\ref{thm:adaptive_converse}. For achievability with $S = 1$, fix $\epsilon > 0$ and take a near-optimal convex combination of at most two deterministic inspection schedules for budget $\rho - \epsilon$. Truncate each infinite inspection sequence after a large age $A$ by switching to a constant inspection gap $h > 0$: the tail rewrite contribution is at most $\sum_{k \ge 0} \Fbar(A + kh) \le \Fbar(A) + \frac{1}{h}\int_A^\infty \Fbar(x)\,dx \to 0$ as $A \to \infty$, and tail dead space is at most $h\Fbar(A) \to 0$. Thus $K < \infty$ age classes suffice. On an epoch grid of spacing $\delta$, fresh host pages are indistinguishable to a causal controller and enter the single open block. At each epoch boundary, pad and close the host block, then evacuate all due blocks one age class at a time through the same single open handle (reading safely before victim erasure and scheduling each class's next inspection by \emph{absolute age from original birth epoch} to prevent cumulative rounding drift), and resume host writes. Padding is at most $(K+1)B$ per $\delta L$ writes and staging occupancy is $O(\delta L)$, both vanishing as $B/L \to 0$ followed by $\delta \to 0$, $A \to \infty$, and $\epsilon \to 0$.
+\end{proof}
+
+\begin{remark}[No-Cross-Block Sorting and Bounded-Bandwidth Caveats]
+If cross-block sorting is forbidden (every survivor of one victim must be written before touching the next victim), Theorem~\ref{thm:causal_dyn} still holds (each victim contains a single age class), whereas Theorem~\ref{thm:oracle_dyn} for $S < S_c$ may fail because mixed residuals inside a victim cannot be globally sorted. Under bounded relocation bandwidth $r_{\mathrm{gc}}$ per host slot, reserving one stream for GC does not by itself yield optimality: feasibility additionally requires service capacity $r_{\mathrm{gc}} > m^*(\rho)$ (or $r_{\mathrm{gc}} > Q_{S-1}(\rho)$), queue stability, and accounting for queued-victim dead space.
+\end{remark}
+
+\begin{table}[t]
+\centering
+\caption{Verified excess write amplification ($\WA - 1$) at $\rho = 0.10$ comparing dynamic-role benchmarks against fixed-role policies. Constant-menu values are lower bounds $\sum_{k\ge 1}\Fbar(k d_2)$ for repeating the $Q_2$ threshold menu on every copy (for Pareto($1.5$), exact integral tail bounds bracket the infinite series in $[0.671737399, 0.671737422]$). For Pareto($1.5$) and Pareto($2.0$), entries marked $^\ast$ are certified feasible upper bounds $m^*(0.1) \le R_{\mathrm{upper}}$ from stationary tridiagonal-Newton Euler-Lagrange BVP schedules (residual $< 4 \times 10^{-16}$) with periodic tail continuation, independently certified strictly feasible ($D_{\mathrm{upper}} < 0.1$, zero slack) in 50-digit \texttt{Decimal} arithmetic: $2.305361$ ($\alpha=1.5$) and $2.000820$ ($\alpha=2.0$); stationarity certifies feasibility rather than a matching global lower bound. Both unconvexified (u) and convexified (c) fixed-role values are reported where they differ.}
+\label{tab:rho01}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\multirow{2}{*}{Distribution} & \multicolumn{3}{c}{Perfect Oracle} & \multicolumn{4}{c}{Causal No-Hint ($H = \emptyset$)} \\
+\cmidrule(lr){2-4} \cmidrule(l){5-8}
+& $Q_1$ & $Q_2$ & Const.\ LB & Dyn.\ $m^*$ / UB$^\ast$ ($S{\ge}1$) & Fix $S{=}1$ (u) & Fix $S{=}1$ (c) & Fix $S{=}2$ (u) \\
+\midrule
+Exponential($1$)     & 0.6168 & 0.4808 & $\ge 0.9261$ & 4.6775 & 4.6775 & 4.6775 & 4.6775 \\
+Pareto($1.5$)        & 0.4087 & 0.2571 & $\ge 0.6717$ & 2.3054$^\ast$ & 4.0753 & 4.0753 & 3.0268 \\
+Pareto($2.0$)        & 0.4118 & 0.2551 & $\ge 0.4197$ & 2.0008$^\ast$ & 4.2433 & 4.2179 & 2.2361 \\
+Bimodal $\{0.1,10\}$ & 0.0899 & 0.0000 & $0.0000$     & 0.0899 & 4.2727 & 4.2385 & 0.0909$^\dagger$ \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+
+\footnotesize{$^\ast$Certified feasible upper bound $m^*(0.1) \le R_{\mathrm{upper}}$ (strict 50-digit feasibility $D_{\mathrm{upper}} < 0.1$, not a global lower bound). $^\dagger$Time-sharing the fixed $S=2$ bimodal policy reduces $1/11 \approx 0.0909$ to the convexified optimum $89/990 \approx 0.0899$.}
+\end{table}
+
+Table~\ref{tab:rho01} and Figure~\ref{fig:fig1} quantify the separation between dynamic-role and fixed-role policies at $\rho = 0.10$. The bimodal workload $X \in \{0.1, 10\}$ ($\Prob(0.1) = 10/11$, $\Prob(10) = 1/11$) is especially stark: a dynamic $S=1$ causal policy inspects fresh blocks at age $0.1$, isolates all surviving long-lived pages into recycled blocks of dwell $9.9$, and time-shares $1/90$ of blocks at dwell $10$, achieving $m^*(0.1) = Q_1(0.1) = 89/990 \approx 0.0899$ ($\WA = 1.0899$). By contrast, a fixed-role $S=1$ policy suffers $\WA - 1 = 47/11 \approx 4.2727$ unconvexified ($4.2385$ convexified), a $47\times$ excess-WA penalty.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_finite_s_wa_curves.pdf}
+\caption{(a) Exact oracle excess write amplification $Q_S(\rho)$ versus simultaneously open stream count $S$ at $\rho = 0.07$ and $\rho = 0.14$ for Exponential($1$), Pareto($1.5$), and Pareto($2$), overlaid with causal $m^*(0.07)$ baselines and critical thresholds $S_c(\rho) = e^{h_{1/2}(T)}/(2\rho L)$. At $\rho = 0.07$ on Exponential($1$), $S=8$ simultaneously active physical RUs cannot beat $\WA = 1.2294$. (b) Dynamic-role versus fixed-role separation at $\rho = 0.10$ across four workloads, illustrating both causal single-stream collapse ($S=1$ matches $S=\infty$) and the $47\times$ gap between dynamic and fixed $S=1$ on bimodal $\{0.1, 10\}$.}
+\label{fig:fig1}
+\end{figure}
+
+\section{Critical Stream Count \texorpdfstring{$S_c(\rho)$}{Sc(rho)} and Fixed-Role Scaling Laws}
+\label{sec:sc_scaling}
+
+We now determine the exact small-$\rho$ scaling of $Q_S(\rho)$, proving that the R\'enyi-$1/2$ critical stream count $S_c(\rho)$ is invariant under dynamic relocation and achievable even under fixed-role re-streaming, and we establish the exact fixed-role hazard-rate quantization theory.
+
+\subsection{Theorem~\ref{thm:sc_scaling}: Critical Stream Count and Generalized Tradeoff Curve}
+
+\begin{theorem}[Critical Stream Count $S_c(\rho)$ and Tradeoff Curve $q(c)$]
+\label{thm:sc_scaling}
+Let $X = T/L$ have a density $g$ on $(0,\infty)$ such that $\sqrt{g}$ is directly Riemann integrable with $A := \int_0^\infty \sqrt{g(x)}\,dx < \infty$, and define the leading asymptotic critical stream count
+\begin{equation}
+\label{eq:sc_def}
+S_c(\rho) := \frac{A^2}{2\rho} = \frac{e^{h_{1/2}(T)}}{2\rho L}, \qquad h_{1/2}(T) = 2\ln \int_0^\infty \sqrt{f(t)}\,dt.
+\end{equation}
+Consider the iterated limit $L, B \to \infty$ (with $SB = o(L)$) followed by $\rho \downarrow 0$ with $S / S_c(\rho) \to c \in (0, \infty)$ (or any joint limit with $SB = o(\rho L)$). Under \emph{both} dynamic-role relocation and fixed-role re-streaming, the optimal oracle write amplification converges to $1 + q(c)$, where
+\begin{equation}
+\label{eq:qc_general}
+q(c) := 1 - \sup\left\{\int_0^\infty u(x)\,g(x)\,dx \;:\; 0 \le u \le 1,\; \int_0^\infty u(x)\sqrt{g(x)}\,dx \le \sqrt{c}\,A\right\}
+\end{equation}
+for $0 < c < 1$, and $q(c) = 0$ for $c \ge 1$. When $g(X)$ has no atom at the Neyman-Pearson cutoff $\tau$, $q(c) = \Prob(g(X) \le \tau)$ with $\int_{\{g > \tau\}} \sqrt{g} = \sqrt{c}\,A$; when $g$ has flat plateaus, the optimizer selects a partial fraction of $\{g = \tau\}$ (e.g., for $\mathrm{Uniform}[0,2]$, $S_c(\rho) = 1/\rho$ and $q(c) = 1 - \sqrt{c}$).
+\end{theorem}
+
+\begin{proof}
+\emph{Converse (valid under arbitrary dynamic relocation and cascading).} By Theorem~\ref{thm:clairvoyant_converse}, it suffices to bound $Q_S(\rho)$ as $\rho \downarrow 0$. Partition $[0, M]$ into $J$ bins with upper density bounds $\hat{g}_j = \sup_{B_j} g$. If bin $j$ receives $N_j$ thresholds (creating at most $N_j + 1$ sub-cells) and covers total mass $M_j$ without first-copy rewrite, then any sub-cell of mass $m$ to the left of a threshold incurs dead time at least $\int_0^{m/\hat{g}_j} \hat{g}_j t\,dt = m^2/(2\hat{g}_j)$. Applying Cauchy-Schwarz within each bin and then across bins gives
+\[
+\rho \;\ge\; \sum_{j=1}^J \frac{M_j^2}{2(N_j + 1)\hat{g}_j} \;\ge\; \frac{\big(\sum_{j=1}^J M_j / \sqrt{\hat{g}_j}\big)^2}{2(S + J)}.
+\]
+Since $J$ is fixed while $S = \Theta(1/\rho) \to \infty$, refining the bins (using direct Riemann integrability of $\sqrt{g}$) shows that any limiting covered fraction $u(x) \in [0,1]$ obeys $\int u\sqrt{g} \le \sqrt{2 S \rho}(1 + o(1)) = \sqrt{c}\,A(1+o(1))$, establishing $\liminf Q_S(\rho) \ge q(c)$. No multi-generation cascade can evade this first-copy charge.
+
+\emph{Achievability (valid for both dynamic-role and fixed-role re-streaming, for all $c > 0$).} Fix any $\eta > 0$ and $\epsilon \in (0, 1/8)$. Set $c' := (1 - 4\epsilon)\min(c, 1)$ (reserving explicit stream-count slack before adding auxiliary streams) and let $u^* : [0,\infty) \to [0,1]$ attain $q(c')$ in~\eqref{eq:qc_general} (with $u^* \equiv 1$ if $c' \ge 1$). Because Lebesgue measure on $\R_+$ is atomless, on any density level set $\{g = \tau\}$ where $u^*$ takes a fractional value $\gamma \in (0, 1)$, we may replace $u^*$ by the spatial indicator $\1_{E}$ of a measurable subset $E \subset \{g = \tau\}$ of measure $\gamma\,\mathrm{meas}(\{g = \tau\})$. The resulting selector $\tilde{u} = \1_{G}$ is $\{0,1\}$-valued a.e., achieves the exact same covered mass $\int \tilde{u}\,g = \int u^*\,g = 1 - q(c')$ and constraint integral $\int \tilde{u}\sqrt{g} = \int u^*\sqrt{g} \le \sqrt{c'}\,A$, and crucially satisfies $\sqrt{\tilde{u}\,g} = \tilde{u}\sqrt{g}$ identically (avoiding the strict Jensen loss $\int\sqrt{u^* g} > \int u^*\sqrt{g}$ of fractional selectors). Choose $M_0$ large enough that $\int_{M_0}^\infty \tilde{u}\,g \le \eta/4$. Split $[0, M_0]$ into $N_0$ bins $B_k$ of width $h = M_0/N_0$, and define the bin averages $g_h, \tilde{u}_h$ and covered density $\tilde{g} := \tilde{u}\,g$ with bin masses $p_k := \int_{B_k} \tilde{g}$. Because $\|\sqrt{\tilde{g}_h} - \sqrt{\tilde{g}}\|_{L^2([0,M_0])}^2 \le \|\tilde{g}_h - \tilde{g}\|_{L^1([0,M_0])} \to 0$ as $h \to 0$, pick $h$ small enough that
+\[
+I_{N_0} := \sum_{k=1}^{N_0} \sqrt{h p_k} = \int_0^{M_0} \sqrt{\tilde{g}_h} \;\le\; (1 + \epsilon)\int_0^{M_0} \sqrt{\tilde{u}\,g} \;=\; (1 + \epsilon)\int_0^{M_0} \tilde{u}\sqrt{g} \;\le\; (1+\epsilon)\sqrt{c'}\,A.
+\]
+
+1. \emph{Covered region (randomized bin-shifted grid).} Allocate dead-time budget $\rho_1 = (1 - \epsilon)\rho$ to the covered set $G \cap [0, M_0]$. In each bin $B_k$ with $p_k > 0$, place a grid of spacing $w_k = h/n_k$ with $n_k = \lceil \sqrt{h p_k} I_{N_0} / (2\rho_1) \rceil$, shifted by $U_k \sim \mathrm{Unif}[0, w_k)$, using at most $n_k + 1$ thresholds (including the right-boundary threshold). Route an arriving page with $X \in G \cap B_k$ to its next threshold up in bin $B_k$. Averaging over $U_k$, the forward distance is uniform on $[0, w_k)$, so expected dead time is $\sum_k p_k w_k/2 \le \sum_k \sqrt{h p_k} \rho_1 / I_{N_0} = \rho_1 = (1-\epsilon)\rho$, with $0$ rewrites. Some deterministic shift realization achieves this bound, using at most $I_{N_0}^2 / (2\rho_1) + 2N_0$ fixed-role streams.
+
+2. \emph{Uncovered and tail continuation via two-digit mixed-radix fixed-role alphabet.} To route all remaining pages ($X \notin G \cap [0, M_0]$) legally using \emph{fixed-role streams} with total dead time at most $\epsilon\rho$ and at most $1 + o(1)$ expected rewrites per uncovered page, add $2m$ auxiliary fixed-role streams with
+\[
+m := \lceil \rho^{-2/3} \rceil, \qquad \delta_f := \epsilon\rho, \qquad \delta_c := m\,\delta_f = \epsilon\rho\lceil\rho^{-2/3}\rceil,
+\]
+consisting of fine dwells $\{j\delta_f : 1 \le j \le m\}$ and coarse dwells $\{q\delta_c : 1 \le q \le m\}$. The largest letter is $R_{\max} := m\delta_c = m^2\delta_f \ge \epsilon\rho^{-1/3} \to \infty$. For any uncovered page with lifetime $x > 0$, write $k = \lceil x/\delta_f \rceil = t m^2 + q m + r$ with $t \ge 0$, $0 \le q < m$, $0 \le r < m$. Assign the page sequentially to $t$ copies of $R_{\max}$, one copy of $q\delta_c$ (if $q \ge 1$), and one copy of $r\delta_f$ (if $r \ge 1$). The dwell sum equals $k\delta_f \in [x, x + \delta_f)$, so dead time satisfies $D < \delta_f = \epsilon\rho$ pathwise (contributing at most $\epsilon\rho$ to $\E[D]$). The total number of stream visits is at most $t + 2$, so the rewrite count is $N \le t + 1$. Whenever $x \le R_{\max} - \delta_f$, we have $t = 0$ and hence $N \le 1$; for $x > R_{\max} - \delta_f$, $t \le (x + \delta_f)/R_{\max}$. Taking expectations over the uncovered set $U^c := (G \cap [0, M_0])^c$:
+\[
+\E[N \1_{U^c}] \;\le\; \Prob(U^c) + \frac{\E[X\1_{\{X > R_{\max}-\delta_f\}}] + \delta_f}{R_{\max}} \;\longrightarrow\; \Prob(U^c) \;\le\; q(c') + \frac{\eta}{4}
+\]
+as $\rho \downarrow 0$ (since $R_{\max} \to \infty$ and $\E[X] = 1$). Total expected dead time is at most $(1-\epsilon)\rho + \epsilon\rho = \rho$. Because $(1+\epsilon)^2(1-4\epsilon)/(1-\epsilon) < 1 - \epsilon$ for $\epsilon \in (0, 1/8)$, the total stream count satisfies
+\[
+S \;\le\; \frac{(1+\epsilon)^2 (1-4\epsilon)\min(c,1)}{1-\epsilon}\,S_c(\rho) + 2N_0 + 2\lceil\rho^{-2/3}\rceil \;<\; \min(c, 1)\,S_c(\rho)
+\]
+for all sufficiently small $\rho$ (since $2N_0 + 2\lceil\rho^{-2/3}\rceil = o(S_c(\rho))$). Using continuity of $q(\cdot)$ on $(0, \infty)$ as $\epsilon \downarrow 0$ and letting $\eta \downarrow 0$ completes the proof for fixed-role re-streaming, and hence also for dynamic roles.
+\end{proof}
+
+\begin{remark}[Finite-$\rho$ Behavior and Tolerance Refinement $S_\eta$]
+For unbounded support, $S_c(\rho)$ is a leading asymptotic equivalent, not a finite-$\rho$ point where $Q_S$ reaches zero: for example, $\mathrm{Exp}(1)$ at $\rho = 0.1$ has $S_c = 20$, yet $Q_{20}(0.1) = 8.3067 \times 10^{-4} > 0$. For a fixed tolerance $\WA \le 1 + \eta$, Theorem~\ref{thm:sc_scaling} yields the leading stream requirement $S_\eta(\rho) = (\int_{A_\eta} \sqrt{g})^2/(2\rho)$, where $A_\eta$ is the highest-density region of mass $1 - \eta$. Thus $S_\eta / S_c$ equals $(1 - \sqrt{\eta})^2$ for $\mathrm{Exp}(1)$ ($0.81$ at $\eta = 0.01$) and $(1 - \eta^{(\alpha-1)/(2\alpha)})^2$ for $\mathrm{Pareto}(\alpha)$ ($0.4675$ at $\alpha = 2, \eta = 0.01$). Table~\ref{tab:sc_table} lists $S_c(\rho)$ across canonical workloads.
+\end{remark}
+
+\begin{table}[t]
+\centering
+\caption{Leading asymptotic critical stream count $S_c(\rho) = e^{h_{1/2}(T)}/(2\rho L)$ and small-$\rho$ causal constant $\calJ^2 = (\int\sqrt{g\Fbar})^2$ across canonical unit-mean lifetime laws.}
+\label{tab:sc_table}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Distribution & $S_c(\rho)$ formula & $\rho = 0.07$ & $\rho = 0.14$ & $\rho = 0.28$ & Causal $\calJ^2$ \\
+\midrule
+Exponential($1$)        & $2/\rho$                              & $28.57$    & $14.29$    & $7.14$     & $1.0000$ \\
+Pareto($2.0$)           & $2/\rho$                              & $28.57$    & $14.29$    & $7.14$     & $0.4444$ \\
+Pareto($1.5$)           & $4/\rho$                              & $57.14$    & $28.57$    & $14.29$    & $0.5000$ \\
+Log-Normal (scale $s$)  & $\sqrt{2\pi}\,s/\rho$                 & $35.81\,s$ & $17.90\,s$ & $8.95\,s$  & $0.9495\,(s{=}1),\; 0.6025\,(s{=}2)$ \\
+Weibull($k=2$, IFR)     & $\sqrt{2}\,\Gamma(3/4)^2/(\sqrt{\pi}\rho)$ & $17.12$    & $8.56$     & $4.28$     & $0.8472$ \\
+Weibull($k=0.5$, DFR)   & $\pi/\rho$                            & $44.88$    & $22.44$    & $11.22$    & $0.7854$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fixed-\texorpdfstring{$S$}{S} Separation (\texorpdfstring{$\rho \to 0$}{rho -> 0}) and Fixed-Role Hazard-Rate Quantization}
+
+When $S$ is held fixed while $\rho \downarrow 0$ under a bounded continuous density $g \le g_{\max}$, the three placement architectures separate sharply:
+
+\begin{proposition}[Fixed-$S$, Small-$\rho$ Oracle Separation]
+\label{prop:fixed_s_small_rho}
+Assume $X$ has a bounded density $g \le g_{\max}$ and finite mean $1$. For fixed $S \ge 1$ as $\rho \downarrow 0$:
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+\item \emph{Static streams:} $\E[N] = \Theta(1/(S\rho))$ (each stream offers only multiples $k\Delta_s$, yielding at most $S(K+1)$ grid points up to $K$ rewrites).
+\item \emph{Fixed-role with re-streaming:} $\E[N] = \Theta(S\rho^{-1/S})$. Specifically, expanding $X$ greedily in base $b = \rho^{-1/S}$ using dwells $\{1/b, 1/b^2, \dots, 1/b^S = \rho\}$ achieves $D \le \rho$ and $\E[N] \le S\rho^{-1/S}$; conversely, at most $\binom{K+1+S}{S}$ distinct sums use at most $K+1$ letters, giving $\E[N] \ge \frac{1}{2}[(S/e)(16 g_{\max}\rho)^{-1/S} - S - O(1)]$.
+\item \emph{Dynamic-role streams:} $\E[N] = Q_S(\rho) \le 1$, tending to $1$ as $\rho \downarrow 0$.
+\end{enumerate}
+Moreover, an $S$-state automaton whose memory is solely the current stream ID is strictly weaker than age-aware fixed-role re-streaming (e.g., for $T \in \{1, 2, 12\}$ and dwells $\{1, 10\}$, the schedule $1, 1, 10$ achieves $D=0$, whereas a stream-ID automaton can only produce $1,1,1,\dots$ or $1,10,\dots$).
+\end{proposition}
+
+For causal or imperfect-hint workloads ($H$ not revealing $T$ exactly) under \emph{fixed-role streams}, each stream $s \in \{1,\dots,S\}$ holds a fixed dwell $\Delta_s$ serving a measurable subset $C_s$ of $(h, \text{age})$ space. Let $A_s = \E_H \int_{C_s} \Fbar_H(x)\,dx$ (live page-time) and $B_s = \E_H \int_{C_s} f_H(x)\,dx$ (death mass) denote the cell integrals.
+
+\begin{theorem}[Fixed-Role Hazard-Rate Quantization and Exact Pareto Crossover]
+\label{thm:hazard_quant}
+Suppose $T \mid H$ has a bounded, piecewise-Lipschitz density with mean $L$. For fixed-role streams and fixed $S \ge 1$, as $\rho \downarrow 0$,
+\begin{equation}
+\label{eq:JS_functional}
+m_S^{\mathrm{fix}}(\rho) = (1 + o(1))\,\frac{J_S}{2\rho}, \qquad J_S := \frac{1}{L} \inf_{\text{S-cell partitions } \{C_s\}} \left(\sum_{s=1}^S \sqrt{A_s B_s}\right)^2,
+\end{equation}
+where $J_1 = 1$ and $J_S \downarrow J_\infty = \Phi^2/L$. Optimal streams partition $(h, \text{age})$ by \emph{hazard rate} $\lambda(x \mid h) = f_h(x)/\Fbar_h(x)$: cell $s$ has mean hazard $\bar{\lambda}_s = B_s/A_s$, optimal dwell $\Delta_s = \sqrt{2/(\mu \bar{\lambda}_s)}$, and optimal boundaries at the geometric-mean hazards $\lambda = \sqrt{\bar{\lambda}_s \bar{\lambda}_{s+1}}$.
+
+For no-hint $\mathrm{Pareto}(\alpha)$ ($t_{\min} = 1$, $L = \alpha/(\alpha-1)$, $J_\infty = (\alpha-1)/(\alpha - 1/2)^2$), the exact two-stream hazard-partition minimum is
+\begin{equation}
+\label{eq:J2_pareto}
+J_2(\alpha) = \frac{1}{\alpha} \inf_{0 \le u \le 1} \left[\sqrt{(1 - u^{\alpha-1})(1 - u^\alpha)} + \sqrt{(\alpha - 1 + u^{\alpha-1})\,u^\alpha}\right]^2,
+\end{equation}
+achieved by partitioning into $C_0 = [0,1) \cup (x, \infty)$ (zero plus ultra-low hazard) and $C_1 = [1, x]$ ($u = 1/x$). Its exact crossover is $\alpha_* = 2$:
+\begin{equation}
+\label{eq:alpha_star_2}
+J_2(\alpha) < \frac{1}{\alpha} \quad \text{for all } 1 < \alpha < 2, \qquad\text{and}\qquad J_2(\alpha) = \frac{1}{\alpha} \quad \text{for all } \alpha \ge 2.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+In the fixed-role small-$\rho$ limit, a stream of dwell $q_s$ serving cell $C_s$ incurs $A_s / q_s$ visits and $\frac{1}{2} q_s B_s$ dead time; optimizing over $(q_s)$ yields $\E[N]\E[D] \ge \frac{1}{2}(\sum_s \sqrt{A_s B_s})^2$ (non-shrinking dwells contribute $O(\sqrt{\rho})$ death mass and drop out; concavity of $\sqrt{AB}$ rules out randomized partitions). Differentiating $\sum_s \sqrt{A_s B_s}$ with respect to boundary points gives $\lambda = \sqrt{\bar{\lambda}_s \bar{\lambda}_{s+1}}$.
+
+For $\mathrm{Pareto}(\alpha)$ with $t_{\min} = 1$, the hazard rate is $0$ on $[0, 1)$ and $\alpha/x$ (strictly decreasing) on $[1, \infty)$. Thus any two-cell hazard partition has the form $C_0 = [0, 1) \cup (x, \infty)$ and $C_1 = [1, x]$ for $x = 1/u \in [1, \infty]$, with
+\[
+A_0 = 1 + \frac{u^{\alpha-1}}{\alpha-1}, \quad B_0 = u^\alpha, \qquad A_1 = \frac{1 - u^{\alpha-1}}{\alpha-1}, \quad B_1 = 1 - u^\alpha,
+\]
+yielding~\eqref{eq:J2_pareto} after dividing by $L = \alpha/(\alpha-1)$. Let $h_\alpha(u) = \sqrt{(1 - u^{\alpha-1})(1 - u^\alpha)} + \sqrt{(\alpha - 1 + u^{\alpha-1})u^\alpha}$, so $h_\alpha(0) = 1$ gives $1/\alpha$.
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Case $1 < \alpha < 2$:} As $u \downarrow 0$, $\alpha - 1 < \alpha/2$, so
+\[
+h_\alpha(u) = 1 - \tfrac{1}{2}u^{\alpha-1} + \sqrt{\alpha - 1}\,u^{\alpha/2} + o(u^{\alpha-1}) < 1
+\]
+for sufficiently small $u > 0$, proving $J_2(\alpha) < 1/\alpha$ strictly.
+\item \emph{Case $\alpha \ge 2$:} Put $v = u^{\alpha-1} \in [0,1]$ and $q = u^\alpha \in [0,1]$. Because $\alpha \ge 2$, $\alpha \le 2(\alpha - 1)$, hence $q \ge v^2$. Since $\alpha - 1 \ge 1$, $h_\alpha(u) \ge \psi_v(q) := \sqrt{(1-v)(1-q)} + \sqrt{(1+v)q}$. The function $q \mapsto \psi_v(q)$ is concave on $[v^2, 1]$, and at both endpoints it satisfies
+\[
+\psi_v(v^2) = (1-v)\sqrt{1+v} + v\sqrt{1+v} = \sqrt{1+v} \ge 1, \qquad \psi_v(1) = \sqrt{1+v} \ge 1.
+\]
+Hence $h_\alpha(u) \ge \psi_v(q) \ge 1$ for all $u \in [0,1]$, with equality at $u=0$, proving $J_2(\alpha) = 1/\alpha$. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{remark}[Hazard Partitions vs.\ Contiguous Age Partitions]
+Restricting to a naive contiguous age split $[0, x]$ versus $(x, \infty)$ forbids merging $[0,1)$ with the low-hazard tail $(x,\infty)$ and yields a strictly worse restricted crossover $\alpha_{\mathrm{res}} \approx 1.2725781153$. At $\alpha = 1.5$, the true hazard partition $C_0 = [0,1) \cup (25.766, \infty)$ achieves the analytically certified global minimum $J_2(1.5) = 0.6216782367$ ($J_2/J_\infty = 1.2434$, solving $48 v^4 + 69 v^3 + 31 v^2 + v - 2 = 0$ in $v = 1/\sqrt{x}$), strictly below the contiguous-age value $2/3$ ($J_2/J_\infty = 1.3333$). For higher $S \ge 3$, stationary Lloyd-Max hazard-partition upper-bound solutions saturate rapidly: for $\mathrm{Pareto}(1.5)$, $J_S/J_\infty$ drops from $2.000$ ($S=1$) to $1.243$ ($S=2$), $1.095$ ($S=3$), $1.048$ ($S=4$), $1.010$ ($S=8$), and $1.002$ ($S=16$); for $\mathrm{Pareto}(2.0)$, from $2.250$ ($S=1$) to $1.125$ ($S=2$), $1.042$ ($S=3$), $1.021$ ($S=4$), $1.004$ ($S=8$), and $1.001$ ($S=16$). Thus, $S=4$ fixed-role streams already achieve $95.2\%$--$98.3\%$ of the age-segregation gain on Pareto workloads (scaling as $1 + 9/[4(2\alpha-1)^2(S-1)^2]$).
+\end{remark}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_fdp_signal_vs_streams.pdf}
+\caption{(a) NVMe FDP design phase diagram in $(\rho, S)$ space showing the R\'enyi-$1/2$ critical boundary $S_c(\rho) = e^{h_{1/2}(T)}/(2\rho L)$ for Exponential($1$)/Pareto($2$) and Pareto($1.5$), overlaid with illustrative single-Reclaim-Group ($G_{\mathrm{RG}} = 1$) operating points at $S = 8$ and $S = 16$ active physical RUs and standard over-provisioning points ($7\%, 14\%, 28\%$). (b) Arrival signal versus open streams at $\rho = 0.07$: without arrival hints, dynamic-role policies remain flat at $m^*(0.07)$ for all $S \ge 1$ and fixed-role Pareto policies saturate near $S = 4$, whereas arrival-hinted streams follow $Q_S(0.07)$ down across $S_c(\rho)$ (yielding a $99\times$ excess-WA drop at $S=16$ on Exponential($1$)).}
+\label{fig:fig2}
+\end{figure}
+
+Figure~\ref{fig:fig2} synthesizes the two-axis NVMe FDP design space. In a single-Reclaim-Group configuration, expanding from $8$ to $16$ active physical RUs pays off only when arrival lifetime hints are sharp and $\rho$ is modest (for instance, moving $(14\%, 8)$ with $Q_8 = 0.074$ across the leading asymptotic threshold $S_c = 14.3$ to $(14\%, 16)$ with $Q_{16} = 2.2 \times 10^{-6}$). Across the evaluated Pareto lifetime laws without arrival hints, expanding $S$ beyond $4$ fixed-role streams (or $1$ dynamic-role stream under average-space, unlimited-burst relocation) yields diminishing asymptotic return (already capturing $95.2\%$--$98.3\%$ of the age-segregation gain at $S=4$).
+
+\section{Numerically Certified Algorithms and 1.26M KV-Block Validation}
+\label{sec:algo_eval}
+
+Computing exact finite-stream bounds on large empirical traces ($n \approx 10^6$) requires both sub-quadratic dynamic programming and careful floating-point engineering to prevent overflow and catastrophic cancellation.
+
+\subsection{Cancellation-Free Monge DP, Overflow-Free Recurrences, and Certification}
+
+\paragraph{1. Shifted-coordinate $O(S n \log n)$-per-dual-solve Monge DP (\texttt{oracle\_dp}).}
+Given sorted empirical lifetime atoms $x_1 < \dots < x_n$ with masses $p_1, \dots, p_n$ ($\sum p_k = 1$), optimal thresholds may be placed on atoms. For fixed dual slope $\mu > 0$, define the segment cost for atoms between thresholds $x_i$ and $x_j$ by $w(i, j) = \sum_{i < k \le j} p_k \min(1, \mu(x_j - x_k)/L)$, while the \emph{first} segment uses uncapped cost $\sum_{k \le j} p_k \mu(x_j - x_k)/L$ (avoiding the free-threshold-at-$0$ error). Because $\phi(z) = \min(1, \mu z)$ is nondecreasing, $w$ satisfies the quadrangle (Monge) inequality $w(a, d) - w(b, d) \ge w(a, c) - w(b, c)$ for $a \le b \le c \le d$, so leftmost optimal transitions are monotone in $j$ and divide-and-conquer computes each DP layer in $O(n \log n)$ time ($O(S n \log n)$ per dual solve). To evaluate $Q_S(\rho)$ exactly at dual kinks without bisection tolerance error, we trace lower-convex-hull vertices via slope updates $\mu = (r_{\mathrm{lo}} - r_{\mathrm{hi}})/(d_{\mathrm{hi}} - d_{\mathrm{lo}})$ until a supporting line is shared, taking $O(V S n \log n)$ time where $V$ is the number of visited hull vertices.
+
+A naive prefix-moment formula $X_j(P_j - P_m) - (M_j - M_m)$ on normalized $X_j = x_j/L$ suffers catastrophic cancellation when atoms are clustered around a large offset. For example, on the valid input $x = 10^{15} + (1, 2, 3, 4)$, $p = (0.1, 0.2, 0.4, 0.3)$, $S=2$, $\rho = 10^{-16}$, naive normalization returns $0.449880$ instead of the exact rational optimum $0.2999999999999997$. Likewise, converting floats to decimal via \texttt{Decimal(repr(x))} alters binary quarter-increments $x = 10^{15} + (0.25, 0.5, 0.75, 1.0)$, wrongly returning $0.0375$ instead of $0.0$. Our companion verification suite eliminates both defects by shifting coordinates \emph{before} normalization, $u_k = x_k - x_1 \ge 0$, computing $L = x_1 + \sum_k p_k u_k$ and $v_k = u_k/L$, accumulating final dead times via positive \texttt{math.fsum} sums, and automatically escalating to 60-digit \texttt{Decimal} arithmetic via exact \texttt{Decimal.from\_float} conversions whenever internal gap ratios exceed $10^7$ or $\rho < 10^{-13}$.
+
+\paragraph{2. Cancellation-free telescoping Pareto recurrence and \texttt{hazard\_dp}.}
+Direct evaluation of $r_{i+1} = 1 + (r_i^\alpha - 1)/\alpha$ overflows IEEE-754 floats for $\alpha = 3, S = 16$, and naive log-domain subtraction of $\ln r_S + (1-\alpha)\ln d_{S-1}$ suffers catastrophic cancellation for large $S$ (e.g., $S \ge 128$). Using the exact identity $c_i := \frac{r_i - r_i^{1-\alpha}}{\alpha} d_{i-1}^{1-\alpha} = (r_{i+1} - 1) d_i^{1-\alpha}$ gives the cancellation-free multiplicative update
+\[
+c_{i+1} \;=\; c_i \cdot \frac{1 - r_{i+1}^{-\alpha}}{\alpha(1 - r_{i+1}^{-1})},
+\]
+whose multiplier lies strictly in $(1/\alpha, 1)$ for every $r_{i+1} > 1, \alpha > 1$. This guarantees $0 < \E[D]/L = u - c_S < u$ with zero overflow, zero negative dead times, and zero \texttt{NaN} across all $S \ge 1$ (tested through $S = 1024$), while preserving the exact $(\E[D]/L, Q_S, \ln Q_S)$ recurrence API and serializing underflowed $\log_{10} Q_S$ as \texttt{null} in strict RFC~8259 JSON. Similarly, in \texttt{hazard\_dp}, replacing prefix-sum subtraction $a_j - a_i$ with reverse positive accumulation over $i = j-1, \dots, 0$ eliminates tiny-mass erasure (returning the exact $1.0 \times 10^{-20}$ on $A = (1, 10^{-20}), B = (0, 1), S = 2$ instead of $0.0$).
+
+\begin{table}[t]
+\centering
+\caption{All 45 certified oracle finite-stream write amplification values $1 + Q_S(\rho)$ (exact under dynamic-role relocation and universal lower bound for all $S$-stream policies). Values with $Q_S < 10^{-3}$ are written as $1 + Q_S$; for Pareto($2$), $S=16, \rho=0.28$, 80-digit \texttt{Decimal} certifies $Q_{16} = 3.673008 \times 10^{-125} > 0$.}
+\label{tab:oracle45}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}rccccccccc@{}}
+\toprule
+& \multicolumn{3}{c}{Exponential($1$)} & \multicolumn{3}{c}{Pareto($1.5$)} & \multicolumn{3}{c}{Pareto($2.0$)} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(l){8-10}
+$S$ & $\rho{=}0.07$ & $0.14$ & $0.28$ & $\rho{=}0.07$ & $0.14$ & $0.28$ & $\rho{=}0.07$ & $0.14$ & $0.28$ \\
+\midrule
+1  & 1.6710 & 1.5598 & 1.4255 & 1.4694 & 1.3512 & 1.2386 & 1.4752 & 1.3512 & 1.2314 \\
+2  & 1.5506 & 1.4093 & 1.2511 & 1.3214 & 1.2002 & 1.1029 & 1.3233 & 1.1944 & 1.0911 \\
+4  & 1.4006 & 1.2369 & 1.0841 & 1.1797 & 1.0814 & 1.0244 & 1.1744 & 1.0701 & 1.0149 \\
+8  & 1.2294 & 1.0739 & $1{+}4.39{\times}10^{-4}$ & 1.0707 & 1.0172 & 1.0014 & 1.0596 & 1.0088 & $1{+}7.56{\times}10^{-5}$ \\
+16 & 1.0687 & $1{+}2.20{\times}10^{-6}$ & $1{+}Q_{16}^\ddagger$ & 1.0139 & $1{+}7.08{\times}10^{-4}$ & $1{+}2.21{\times}10^{-7}$ & 1.0063 & $1{+}3.15{\times}10^{-6}$ & $1{+}3.67{\times}10^{-125}$ \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+
+\footnotesize{$^\ddagger$Tower-exponential decay for Exponential($1$) at $S=16, \rho=0.28$ gives $0 < Q_{16} \ll 10^{-308}$, never identically $0$.}
+\end{table}
+
+\paragraph{Verification receipt.}
+Our companion verification suite (supporting a read-only \texttt{-{}-no-write} mode and strict RFC~8259 JSON validation) passes \textbf{1,049/1,049} checks with $0$ failures: (i) all 45 Table~\ref{tab:oracle45} entries match target $\rho$ to $< 10^{-13}$ and obey~\eqref{eq:np_closed}, while \texttt{pareto\_point} stays finite and nonnegative through $S = 1024$; (ii) 700 fixed-dual comparisons of $O(S n \log n)$ Monge DP against independent $O(S n^2)$ DP across Exponential, Pareto($1.2, 1.5, 2.0$), and random multimodal laws have max error $6.66 \times 10^{-16}$; (iii) 225 exhaustive exact-rational subset comparisons have max error $2.22 \times 10^{-16}$; (iv) the integer-offset ($10^{15} + (1,2,3,4)$, returning $0.2999999999999997$), mixed-scale ($[1, 10^{15}+1, 10^{15}+2, 10^{15}+3]$, returning $0.4249999999999998$), and binary quarter-increment ($10^{15} + (0.25, 0.5, 0.75, 1.0)$, returning $0.0$) counterexamples all match exact \texttt{Fraction} enumeration with $0.00$ error; (v) 50-digit \texttt{Decimal} checks certify strict zero-slack feasibility ($D_{\mathrm{upper}} < 0.1$) of the Table~\ref{tab:rho01} Pareto causal feasible upper-bound BVP schedules, and exact integral tail bounds bracket the Pareto($1.5$) constant-menu lower bound in $[0.671737399, 0.671737422]$ (matching Table~\ref{tab:rho01}'s $0.6717$); (vi) \texttt{hazard\_dp} matches $10^{-20}$ to $10^{-14}$ relative accuracy; and (vii) $\mathrm{Uniform}[0,2]$ at $n=4000, S=25, \rho=0.02$ ($c=0.5$) yields $Q_{25} = 0.2898$ versus asymptotic $1 - \sqrt{0.5} = 0.2929$.
+
+\subsection{Strictly Matched Evaluation on 1.26M LLM KV-Cache Reuse Spans}
+\label{sec:kv_eval}
+
+To ground our theoretical assumptions in modern storage workloads, we evaluate our conservation-invariant C99 FTL simulator on 1,258,316 reused KV-cache blocks derived from three production LLM serving traces: \emph{Mooncake Conversation} (44,143 blocks, $B=32$), \emph{Mooncake ToolAgent} (39,479 blocks, $B=32$)~\cite{qin2025mooncake}, and \emph{Qwen-Bailian Trace A} (1,174,694 blocks, $B=64$). We emphasize an important methodological caveat: because these traces log request-level block accesses rather than SSD hardware evictions, treating each block's first-to-last reuse span as its lifetime (and its final reuse as invalidation) constitutes a \emph{synthetic invalidation model derived from real access traces}, not observed SSD eviction times.
+
+Because chronological traces exhibit non-stationary live counts (peak-to-mean ratio $1.25$--$1.64$), physical capacity sized to accommodate the peak live population yields a much larger effective average over-provisioning $\rho_{\mathrm{eff}} = (N_{\mathrm{blocks}} B / \overline{L}) - 1$ than steady-state renewal runs sized around a constant mean. To isolate death correlation cleanly without capacity, population, or block-size confounding, Table~\ref{tab:kv_traces} reports \emph{strictly matched controls}: for each trace, the i.i.d.\ renewal control uses the exact same block size $B$, the identical empirical lifetime marginal, post-preconditioning steady-state measurement matching the chronological mean live population $\overline{L}$ to within $0.25\%$, and a calibrated physical block count matching the chronological replay's $\rho_{\mathrm{eff}}$ to within $0.20$\,pp. Separately, the bottom panel of Table~\ref{tab:kv_traces} reports tight-$\rho_{\mathrm{eff}}$ steady-state i.i.d.\ renewal runs to illustrate finite-$B$ open-block space taxation under realistic over-provisioning.
+
+\begin{table}[t]
+\centering
+\caption{Strictly matched chronological versus i.i.d.\ renewal Greedy WAF on 1,258,316 KV-cache reuse spans (Mooncake Conversation, Mooncake ToolAgent, Qwen-Bailian Trace A). Top panel matches block size $B$, lifetime marginal, mean live count $\overline{L}$ (within $0.25\%$), and effective over-provisioning $\rho_{\mathrm{eff}}$ (within $0.20$\,pp). Bottom panel separately reports tight-$\rho_{\mathrm{eff}}$ i.i.d.\ renewal sweeps demonstrating open-block space taxation $O(SB/L)$.}
+\label{tab:kv_traces}
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\multirow{2}{*}{Trace \& Mode ($B$, $\overline{L}$)} & \multirow{2}{*}{$\rho_{\mathrm{eff}}$} & \multicolumn{3}{c}{Quantile Streams $K$} & \multicolumn{2}{c}{Host Hints (WAF)} \\
+\cmidrule(lr){3-5} \cmidrule(l){6-7}
+& & $K{=}1$ & $K{=}4$ & $K{=}16$ & \texttt{prefix\_pos\_16} & \texttt{input\_len\_16} \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Panel A: Strictly matched chronological vs.\ i.i.d.\ renewal controls (same $B$, marginal; $\overline{L}$ within $0.25\%$, $\rho_{\mathrm{eff}}$ within $0.20$\,pp)}} \\
+Mooncake Conv.\ chrono ($32$, $6.2$k)     & 43.63\% & 1.1739 & 1.0103 & 1.0000 & 1.9013 & 1.1666 \\
+Mooncake Conv.\ i.i.d.\ ren.\ ($32$, $6.3$k) & 43.81\% & 1.8036 & 1.3704 & 1.0000 & 1.8863 & 1.8723 \\
+Mooncake Tool chrono ($32$, $4.6$k)       & 42.45\% & 1.1902 & 1.0187 & 1.0013 & 1.9175 & 1.1875 \\
+Mooncake Tool i.i.d.\ ren.\ ($32$, $4.6$k)   & 42.43\% & 1.8037 & 1.3671 & 1.0000 & 1.9354 & 1.9409 \\
+Qwen-Bailian A chrono ($64$, $128$k)      & 68.60\% & 1.1365 & 1.0262 & 1.0018 & 1.4528 & 1.0968 \\
+Qwen-Bailian A i.i.d.\ ren.\ ($64$, $128$k)  & 68.61\% & 1.5427 & 1.0821 & 1.0000 & 1.5375 & 1.5353 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Panel B: Tight-$\rho_{\mathrm{eff}}$ steady-state i.i.d.\ renewal (open-block $O(SB/L)$ taxation)}} \\
+Mooncake Conv.\ ren.\ ($32$, $6.3$k)      & 14.13\% & 3.6814 & 3.4816 & 4.0799 & --     & --     \\
+Mooncake Tool ren.\ ($32$, $4.6$k)        & 18.11\% & 3.0492 & 2.8712 & 3.3722 & --     & --     \\
+Mooncake Conv.\ ren.\ ($32$, $98$k)$^\S$  &  8.95\% & 5.1315 & 4.9137 & 4.8686 & 5.2242 & 5.2187 \\
+Qwen-Bailian A ren.\ ($32$, $98$k)$^\S$   &  8.94\% & 5.2749 & 4.9755 & 4.9315 & 5.3779 & 5.3641 \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+
+\footnotesize{$^\S$At $K = 64$ on the $U = 98{,}304$ renewal controls, WAF rises to $5.0749$ (Mooncake Conv.) and $5.1464$ (Qwen-Bailian A).}
+\end{table}
+
+Three controlled empirical findings validate our theory:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{Isolated effect of Assumption~\ref{assump:indep} (Panel~A):} Holding $B$, the lifetime marginal, $\overline{L}$ (within $0.25\%$: $6{,}238$ vs.\ $6{,}253$, $4{,}605$ vs.\ $4{,}606$, and $127{,}661$ vs.\ $127{,}956$), and $\rho_{\mathrm{eff}}$ (within $0.20$\,pp) strictly matched, removing request-level death correlation raises $K=1$ excess WA ($\WA - 1$) by $4.6\times$ on Mooncake Conversation ($0.1739 \to 0.8036$), $4.2\times$ on Mooncake ToolAgent ($0.1902 \to 0.8037$), and $4.0\times$ on Qwen-Bailian A ($0.1365 \to 0.5427$). This cleanly isolates the role of correlated death cohorts without population or over-provisioning confounding.
+\item \emph{Finite-$B$ open-block space taxation (Panel~B):} Under tight $\rho_{\mathrm{eff}}$, increasing open streams $K$ beyond the regime where $K B \ll \rho_{\mathrm{eff}} \overline{L}$ \emph{increases} Greedy WAF: at $\overline{L} \approx 6.3\text{k}, B=32, \rho_{\mathrm{eff}}=14.1\%$, moving $K=4 \to 16$ raises Mooncake Conversation WAF from $3.4816$ to $4.0799$ ($16\cdot 32/6253 \approx 8.2\%$ of live space consumed by open blocks); similarly, at $\overline{L}=98\text{k}, \rho_{\mathrm{eff}} \approx 8.95\%$, moving $K=16 \to 64$ raises WAF from $4.8686 \to 5.0749$ (Mooncake) and $4.9315 \to 5.1464$ (Qwen-Bailian).
+\item \emph{Weak hints destroy temporal death locality (Panel~A):} Assigning $16$ handles by \texttt{prefix\_pos\_16} ($I \le 0.34$ bits) destroys request-level death correlation in chronological replay, elevating WAF from $1.1739$ to $1.9013$ on Mooncake Conversation (closely matching the uncorrelated renewal control's $1.8863$) and from $1.1365$ to $1.4528$ on Qwen-Bailian A (vs.\ renewal $1.5375$), consistent with the host-misclassification failure mode documented in WARP~\cite{song2026warp}.
+\end{enumerate}
+
+\section{Related Work, Limitations, and Conclusion}
+\label{sec:related}
+
+Classical analytical models of SSD write amplification compute exact steady-state WAF for specific victim-selection policies under uniform random or hot/cold workloads: Hu et al.~\cite{hu2009write} and Desnoyers~\cite{desnoyers2014analytic} derived closed-form Lambert-$W$ / FIFO formulas for Greedy and LRU/FIFO GC under exponential lifetimes, while Van~Houdt~\cite{vanhoudt2013mean} and Li et al.~\cite{li2013stochastic} developed mean-field and stochastic Markov models for randomized greedy and $d$-choices GC algorithms. Our work generalizes these policy-specific analyses to \emph{all} adaptive death-observing and clairvoyant policies, unifying them through the Barlow-Hunter-Proschan inspection problem~\cite{barlow1963optimum} and first-copy $S$-threshold quantization $Q_S(\rho)$. On the systems side, MiDAS~\cite{oh2024midas} dynamically adapts the number and size of age-segregated groups from update-interval distributions, Valet/Reshim~\cite{purandare2025valet} provides user-space host-guided data-placement shims for FDP and ZNS SSDs, and WARP~\cite{song2026warp} characterizes commercial NVMe FDP SSDs~\cite{nvme22} under noisy handles and host misclassification. Most recently, MINOS~\cite{guo2027minos} (USENIX FAST~'27) formulates a finite-stream threshold objective targeting $\WA = 1$ under a GC-free archival-tier abstraction (routing long-lived data into an archival tier without modeling ongoing GC relocation writes) and deploys online virtual-to-physical stream clustering to cut GC writes by $15.0\%$--$40.5\%$ across $170$ production workloads. Whereas MINOS optimizes practical stream clustering under that archival-tier abstraction, our work enforces full relocation and padding accounting under (\textbf{C1})--(\textbf{C3}) and establishes complementary policy-independent converses: the Barlow-Hunter-Proschan adaptive-GC converse (Theorem~\ref{thm:adaptive_converse}), causal single-stream collapse showing that adding streams without arrival hints cannot beat $1 + m^*(\rho)$ under average-space, unlimited-burst relocation (Theorem~\ref{thm:causal_dyn}), the exact Pareto $\alpha_* = 2$ fixed-role hazard-partition crossover (Theorem~\ref{thm:hazard_quant}), and the relocation-invariant leading asymptotic R\'enyi-$1/2$ critical stream threshold $S_c(\rho) = e^{h_{1/2}(T)} / (2\rho L)$ (Theorem~\ref{thm:sc_scaling}) governing when finite $S$ can drive WAF toward $1$. Together, these results explain both why age-based controllers like MiDAS experience diminishing returns beyond $S \approx 4$ streams on heavy-tailed Pareto-like lifetimes without arrival hints and why host-guided FDP controllers such as Valet/Reshim and MINOS require sharp arrival signals and $S \gtrsim S_c(\rho)$ to approach unity WA.
+
+\paragraph{Scope and open problems.}
+Four boundaries define our results and suggest natural directions for future work:
+(i) \emph{Correlated lifetimes:} Assumption~\ref{assump:indep} excludes overwrite-coupled LBA streams and multi-block request correlations (whose large benefit appears in Table~\ref{tab:kv_traces}); extending our converse to stationary ergodic death processes remains open.
+(ii) \emph{Hard instantaneous capacity:} As shown in Remark~\ref{rem:hard_cap}, unbounded lifetimes cannot satisfy a pathwise capacity cap without overflow or admission stalling; characterizing optimal WA under bounded-support hard capacity or overflow-rate constraints is an open problem.
+(iii) \emph{Bounded-bandwidth GC queueing:} Establishing exact WA limits when relocation service rate $r_{\mathrm{gc}}$ is finite (above $m^*(\rho)$) requires coupling our inspection functional with a delay/queueing analysis.
+(iv) \emph{Exact fixed-role oracle values for $2 \le S < S_c$:} While Proposition~\ref{prop:fixed_s_small_rho} and Theorem~\ref{thm:sc_scaling} settle fixed-role scaling at $\rho \downarrow 0$ and $S = \Theta(S_c)$, computing exact finite-$\rho$ coin-sum optima for intermediate $S$ remains open.
+
+\paragraph{Conclusion.}
+Under the average-space relaxation~\eqref{eq:avg_space} and large-block scaling, write amplification in log-structured flash storage obeys clean, tight information-theoretic and finite-stream laws. Without arrival hints, adaptive GC is fundamentally governed by the single-page inspection functional $1 + m^*(\rho)$, which unlimited-burst dynamic batch-sorted relocation already attains with a single open stream ($S = 1$). With arrival hints under the same average-space, unlimited-burst dynamic-role model, finite open streams $S$ constrain only first copies, establishing $1 + Q_S(\rho)$ as the exact dynamic-role optimum and the R\'enyi-$1/2$ critical count $S_c(\rho) = e^{h_{1/2}(T)} / (2\rho L)$ as the leading asymptotic relocation-invariant threshold separating sub-critical excess WA from asymptotic zero-amplification storage.
+
+{\small
+\begin{thebibliography}{12}
+\setlength{\itemsep}{1.2pt}
+
+\bibitem{barlow1963optimum}
+R.~E. Barlow, L.~C. Hunter, and F.~Proschan, ``Optimum checking procedures,'' \emph{Journal of the Society for Industrial and Applied Mathematics}, vol.~11, no.~4, pp.~1078--1095, 1963.
+
+\bibitem{desnoyers2014analytic}
+P.~Desnoyers, ``Analytic models of SSD write performance,'' \emph{ACM Transactions on Storage}, vol.~10, no.~2, pp.~8:1--8:25, 2014.
+
+\bibitem{guo2027minos}
+X.~Guo, G.~Xing, H.~Wang, K.~Zhou, J.~Tang, J.~Xu, M.~Fu, M.~Xie, F.~Yang, and G.~Yang, ``MINOS: Towards a theoretical WAF = 1 in log-structured storage,'' in \emph{Proceedings of the 25th USENIX Conference on File and Storage Technologies (FAST '27)}, February 2027.
+
+\bibitem{hu2009write}
+X.-Y. Hu, E.~Eleftheriou, R.~Haas, I.~Iliadis, and R.~Pletka, ``Write amplification analysis in flash-based solid state drives,'' in \emph{Proceedings of SYSTOR}, 2009.
+
+\bibitem{li2013stochastic}
+Y.~Li, P.~P.~C. Lee, and J.~C.~S. Lui, ``Stochastic modeling of large-scale solid-state storage systems: Analysis, design tradeoffs and optimization,'' in \emph{Proceedings of the ACM SIGMETRICS/International Conference on Measurement and Modeling of Computer Systems (SIGMETRICS '13)}, pp.~179--190, 2013.
+
+\bibitem{nvme22}
+NVM Express, Inc., \emph{NVM Express Base Specification, Revision 2.2 (incorporating TP4146 Flexible Data Placement)}, ratified March 11, 2025; \emph{Revision 2.3}, ratified August 1, 2025; and \emph{Revision 2.4}, ratified July 31, 2026 (ratification dates distinct from subsequent public releases; carrying FDP TP4146 forward intact).
+
+\bibitem{oh2024midas}
+S.~Oh, J.~Kim, S.~Han, J.~Kim, S.~Lee, and S.~H. Noh, ``MIDAS: Minimizing write amplification in log-structured systems through adaptive group number and size configuration,'' in \emph{Proceedings of the 22nd USENIX Conference on File and Storage Technologies (FAST '24)}, pp.~259--275, 2024.
+
+\bibitem{purandare2025valet}
+D.~R. Purandare, P.~Alvaro, A.~Wildani, D.~D.~E. Long, and E.~L. Miller, ``Valet: Efficient data placement on modern SSDs,'' \emph{arXiv preprint arXiv:2501.00977}, 2025.
+
+\bibitem{qin2025mooncake}
+R.~Qin, Z.~Li, W.~He, J.~Cui, F.~Ren, M.~Zhang, Y.~Wu, W.~Zheng, and X.~Xu, ``Mooncake: Trading More Storage for Less Computation: A KVCache-centric Architecture for Serving LLM Chatbot,'' in \emph{Proceedings of the 23rd USENIX Conference on File and Storage Technologies (FAST '25)}, pp.~155--170, 2025.
+
+\bibitem{rosenblum1992design}
+M.~Rosenblum and J.~K. Ousterhout, ``The design and implementation of a log-structured file system,'' \emph{ACM Transactions on Computer Systems}, vol.~10, no.~1, pp.~26--52, 1992.
+
+\bibitem{song2026warp}
+I.~Song, S.~A. Qazi, J.~Gonz\'alez, M.~Bj\o{}rling, S.~H. Noh, and H.~Li, ``Characterizing and emulating FDP SSDs with WARP,'' in \emph{Proceedings of the 24th USENIX Conference on File and Storage Technologies (FAST '26)}, 2026.
+
+\bibitem{vanhoudt2013mean}
+B.~Van~Houdt, ``A mean field model for a class of garbage collection algorithms in flash-based solid state drives,'' in \emph{Proceedings of the ACM SIGMETRICS/International Conference on Measurement and Modeling of Computer Systems (SIGMETRICS '13)}, pp.~191--202, 2013.
+
+\end{thebibliography}
+}
+
+\end{document}

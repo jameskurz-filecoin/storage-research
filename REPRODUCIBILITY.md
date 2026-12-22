@@ -1,69 +1,125 @@
-# Reproducibility Guide and Theorem-to-Verifier Matrix
+# Reproducibility
 
-This document maps the computational artifacts, computer-assisted bounds, regression checks, and Lean 4 formalizations across preprints `001a`, `001b`, and `001c` to their exact verifier scripts, CI execution mode (live recomputation vs. archived receipt check), expected outputs, and trust boundaries.
+This file states what has been checked, how, and what each check leaves to trust. The analytic proofs in these papers have not been peer reviewed.
+
+## Quickstart
+
+```bash
+bash verifiers/verify_all.sh             # default 8-stage suite (~15-30s on modern CPU)
+bash verifiers/verify_all.sh --portable  # portable scalar build (no -march=native)
+bash verifiers/verify_all.sh --full      # extended benchmarks and all-pair sweeps
+```
+
+Live Lean builds (`lake`, `lean`) and `drat-trim` replay run automatically when those binaries are on `PATH`, and are reported explicitly as skipped otherwise. Treat any stage that a mode skips as not run; a pass in one mode says nothing about stages outside that mode.
 
 ## Verification Scope and Trust Boundaries
 
-| Layer | Scope | Requirements / Trust Boundary |
-| :-- | :-- | :-- |
-| **Analytic proofs** | Asymptotic constructions, polynomial-method bounds, $Q^+(3,q)$ regulus rigidity, and combinatorial reductions in the manuscripts | Mathematical review (unrefereed preprints) |
-| **Pure-kernel Lean 4** | Selected algebraic lemmas, binomial degree-drop identities, Frobenius moment closures, Moore-tower bridges, and binary trace-recovery identities | Lean 4 kernel (`v4.37.1` / `v4.20.0`; see [`lean/README.md`](lean/README.md)) |
-| **Reflective Lean 4** | Finite search evaluation and witness checks in `Brief10Bijection.lean` using `native_decide` | Lean 4 compiler and kernel (flagged in [`lean/formalization.yaml`](lean/formalization.yaml)) |
-| **Zero-import Python verifiers** | Exact finite-field regression checks, rational Krawtchouk/MacWilliams LP feasibility certificates, exhaustive $\mathrm{Aut}(Z)$-orbit elimination, and bit-exact binary basis codeword decoding for `001c` | Python 3.9+ standard library only (assertions enabled; do not pass `-O`) |
-| **DRAT and exhaustive C search** | Exhaustive C enumeration for $t(4)=6, t(5)=7, t(6)=16$; compressed DRAT proofs and extension graphs for $\mathrm{GF}(32)$ 7-column $h=2$ exclusion; filtered exhaustive $256^4$ non-extendability search for $T_{3\times 17}(1,1,2)/\mathrm{GF}(256)$ | C99/C11 compiler, `drat-trim` (optional live replay) |
-| **C full-matrix Gaussian elimination** | Explicit MR grid witnesses across minimal erasure cores with positive and negative controls, plus the C99 $\mathrm{GF}(256)[\texttt{0x11b}]$ atlas codec test suite | C99/C11 compiler |
-| **C11 SIMD codecs** | Trace-repair encoders and decoders with AVX-512 GFNI, ARM64 NEON, and portable scalar C11 checking bit-exact recovery via FIPS 180-4 SHA-256 digests and 1-bit corruption controls | C11 compiler and target CPU |
+| Layer | What it establishes | What you still trust |
+|---|---|---|
+| Analytic proofs | Infinite-family and asymptotic theorems | The written argument, which is unrefereed |
+| Pure-kernel Lean 4 | The exact formal statements named in each module | The Lean kernel, and that the formal statement matches the paper |
+| Reflective Lean 4 | Finite facts decided by evaluating a program inside Lean | As above, plus the compiler when native evaluation is used |
+| Zero-import Python | Exact finite computations and regression values | The Python interpreter and the script's logic |
+| DRAT certificates | Unsatisfiability of a specific SAT encoding | The DRAT checker, and that the encoding matches the claim |
+| Exhaustive C search | A finite claim over the full search space | The C compiler, the hardware, and the enumeration logic |
+| C full-matrix Gaussian elimination | Rank conditions for explicit code instances | The field arithmetic and the enumeration of erasure patterns |
+| C11 SIMD codecs | Bit-exact encoding and repair on tested inputs, by SHA-256 | Coverage of the test inputs |
+| GPU, NVMe, and WAN suites | Performance and exactness on the hardware tested | The measurement setup; results will vary elsewhere |
 
-## One-Command Full Verification
+Two limits apply throughout:
 
-```bash
-# Default 8-stage suite (~15-30s on modern CPU):
-bash verifiers/verify_all.sh
+- A finite check supports an infinite-family theorem without proving it. The proof is in the manuscript.
+- A Lean module covers only the statements it contains. [`lean/formalization.yaml`](lean/formalization.yaml) is the index.
 
-# Portable build (no -march=native; uses -DP2_PORTABLE_SCALAR for bench_normone_68b.c):
-bash verifiers/verify_all.sh --portable
+## Theorem-to-Verifier Map: Live Papers
 
-# Extended suite (adds all-pair MR-LRC sweep and 16 MiB throughput benchmarks):
-bash verifiers/verify_all.sh --full
-```
+The tables below are keyed by claim. The *Recorded result* column gives the value reported for each check; it does not quote program output. All files are part of the live verification set, and the entry point is `bash verifiers/verify_all.sh` with the modes shown above.
 
-Live Lean builds (`lake`, `lean`) and `drat-trim` replay run automatically when those binaries are on `PATH`, and are reported explicitly as skipped otherwise.
+### `001c`: Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline
 
----
+Statements in scope: Theorems 1 to 5, Propositions 3.1, 4.1, and 4.2, and Corollary 5.1.
 
-## Theorem-to-Verifier Map
+| Claim | Verifier | Recorded result | Basis |
+|---|---|---|---|
+| Theorem 1: exact single-target and untouched optima, $Q^+(3,q)$ rigidity (`all s >= 3`) | `verifiers/trace_repair/verify_infinite_normone.py` | All `32,767` nonzero degree-`<=2` forms at `n=5` bounded by 16; `s=3` untouched profile check passes | Analytic proof plus finite regression |
+| Proposition 3.1: mixed-alphabet Delsarte LP separation (`s in {3,4,5,6}`) | `verifiers/trace_repair/verify_infinite_normone.py` | $B_{\mathrm{unt}}^{\ast}(s) - 1$ stays feasible (`s=6`: `0/1,054` negative duals on row `A` and complementary `C`, Griesmer `128 < 345`) | Computer-assisted LP verification |
+| Proposition 4.1: even-`s` Norm-One MR parity dichotomy | `verifiers/trace_repair/verify_infinite_normone.py` | `142,936` rank-2 cores at `s=4`, `249,984` triples at `s=6`, `0/3,782` unrestricted pairs at `s=3`, explicit tower rank-7 certificate | Analytic proof plus finite checks |
+| Theorem 2 and Proposition 4.2: exact even-`s` 4-cycle optimum $P_1^{\ast}(s), \mathrm{Total}^{\ast}(s)$ | `verifiers/trace_repair/verify_infinite_normone.py` | `60/68`b (`s=4`), `358/370`b (`s=6`), `1,928/1,944`b (`s=8`) vs. full-symbol `120 / 756 / 4,080`b (`rk 21/21, 69/69, 261/261`); `33,012` `(s,k)` pairs | Analytic proof plus finite regression |
+| Theorem 3 and Corollary 5.1: Mobius pullback and `2^{s-1} - s` separation over $\mathbb{F}_q$ | `verifiers/trace_repair/verify_infinite_normone.py` | `4 / 26 / 120`b separation at `s = 4, 6, 8`; verified `s = 2..6` | Analytic proof plus finite checks |
+| Theorem 4: `(q, l, z)` anchor lower bounds | `verifiers/trace_repair/verify_anchor_and_mrlrc.py` | `35 / 42 / 56 / 147 / 315`b on `RS(14,10)`, `RS(16,12)`, `RS(20,16)`, `RS(32,28)`, `RS(64,60)`; `52/52` checks | Closed form plus regression |
+| Theorem 5: `T_{3x12}(0,1,2)/GF(256)` bounds and witnesses | `verifiers/trace_repair/verify_anchor_and_mrlrc.py` | `79`b universal; `82/84`b over `418,652` and `8,679,535` candidates (`8,228` `Aut(Z)`-orbits); `110/110/110`b across `66/66` pairs/site and `744 = 3 x 248` basis codewords | Analytic (`79`), computer-assisted (`82/84`), explicit witnesses |
+| Norm-One 68-bit C11 SIMD codec | `verifiers/trace_repair/bench_normone_68b.c` | FIPS 180-4 SHA-256 match plus 1-bit corruption control | Codec test |
+| SIMD trace-repair codecs, including ISA-L Cauchy `RS(20,16)` | `verifiers/trace_repair/bench_trace_repair_simd.c` | `85.00`b average vs. `128`b (`-33.6%`); SHA-256 match | Codec test |
+| Formalized statements | `lean/trace_repair_v420/TraceRepair.lean` | Lean 4.20.0: 39 declarations, 10 theorems, standard axioms only, 0 `sorry` | Pure-kernel Lean 4 |
 
-### Paper `001c` (repo v3): *Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes*
+**Bandwidth accounting.** The three conventions below should not be mixed.
 
-Note: Infinite-family theorems (Theorems 1, 2, and 3) are proved analytically without computer assistance in the manuscript; the Python scripts below run **finite-instance regression checks** for those theorems and **machine-checked proofs** for the computer-assisted results (Proposition 3.1 and Theorem 5(3)).
+| Convention | `s = 4` | `s = 6` | `s = 8` |
+|---|---:|---:|---:|
+| Trace repair into Site 0 | 68b | 370b | 1,944b |
+| Full symbols into Site 0 | 120b | 756b | 4,080b |
+| Trace repair, with `+4s` delivery to Site 1 | 84b | 394b | 1,976b |
+| Full symbols, with `+4s` delivery to Site 1 | 136b | 780b | 4,112b |
+| Stateful intra-site relay aggregation (`6s`) | 24b | 36b | 48b |
 
-| Result in `001c/paper.pdf` | Command | CI Mode | Expected Verification Line |
-| :--- | :--- | :--- | :--- |
-| **Theorem 1** (analytic proof for all $s \ge 3$; finite regression checks on $\Gamma$ adjoint identity, $s=3$ edge case, and $Q^+(3,q)$ character bound) | `python3 verifiers/trace_repair/verify_infinite_normone.py` | Live recompute | `Boolean degree-<=2 character bound (n=5): ALL 32,767 nonzero forms satisfy \|sum\| <= 16` and `s=3 untouched B=16 survivors: R1=[2^5,3^2], R2=[2^6,4]; E=2 profile (5,4,4,4,3,3,3) fails 16 > 15 [PASS]` |
-| **Proposition 3.1 (computer-assisted, $s \in \{3,4,5,6\}$)** (bivariate mixed-alphabet support-enumerator Delsarte LP: row $A$, complementary $C$ dist $\ge 4$, ordered integrality, binary Griesmer) | `python3 verifiers/trace_repair/verify_infinite_normone.py` | Live recompute | `s=6 (forbidden B_unt*-1=345b, m1=33, m2=30): row A 0/1,054 neg duals, comp C (dim=387, dist>=4) 0/1,054 neg duals, all ordered counts integral >=0, Griesmer=128<345 [PASS]` |
-| **Proposition 4.1** (analytic even-$s$ MR dichotomy; finite checks: $142{,}936$ rank-2 cores at $s=4$, $249{,}984$ triples at $s=6$, exhaustive $0/3{,}782$ at $s=3$ + tower rank-7 cert) | `python3 verifiers/trace_repair/verify_infinite_normone.py` | Live recompute | `s=4 ... checked ALL 3,360 normalized theta-core triples + ALL 142,936 rank-2 cores ... -> 0 failures` and `s=3 explicit tower-field certificate (r=2, t=4, cols=(1, 8, 22, 50)): syndromes (9, 8), (40, 5), det=0, rank(H_E)=7 < 8 [PASS]` |
-| **Theorem 2 and Proposition 4.2** (analytic even-$s \ge 4$ optimality; finite checks at $s=4,6,8$, endpoint-inclusive Site-0 full-symbol baseline $2s(q-1)=120/756/4{,}080$b, and $(s,k)$ regression for $3 \le s \le 128$) | `python3 verifiers/trace_repair/verify_infinite_normone.py` | Live recompute | `s=4 ... P1=60b ... Total=68b ... Full_Site0=120b [rk=21/21]; w/S1-deliv=84/136b`, `s=6 ... Full_Site0=756b [rk=69/69]`, `s=8 ... Full_Site0=4080b [rk=261/261]`, `Verified ALL 33,012 (s, k) pairs ... -> 0 exceptions [PASS]` |
-| **Theorem 3 and Corollary 5.1** (analytic Möbius pullback and $\mathbb{F}_q$ optimum $s 2^s$; finite checks for $s=2..6$) | `python3 verifiers/trace_repair/verify_infinite_normone.py` | Live recompute | `s=6 (q=64, n=65): Mobius U<->P^1(F_q) VERIFIED, (q+2)-arc MDS VERIFIED, P1*=358b vs F_q-opt=384b (separation=26b = 2^5-6)` |
-| **Theorem 4** (generalized $(q,\ell,z)$ anchor bound, $35/42/56/147/315$b, $52/52$ regression checks) | `python3 verifiers/trace_repair/verify_anchor_and_mrlrc.py` | Live recompute | `RS(32,28)/GF(65536) simultaneous-anchor 147b obstruction verified: b1=b2=b3=b4=4 => 259 > 255 [PASS]` and `52-case regression suite: 52/52 PASSED with 0 violations` |
-| **Theorem 5** (4,112 Baer sublines, 1,820 tag sets, 79b universal LB, computer-assisted 82/84b $\mathrm{Aut}(Z)$-orbit elimination, 110/110/110b witnesses across 66/66 pairs and 744 basis codewords) | `python3 verifiers/trace_repair/verify_anchor_and_mrlrc.py` | Live recompute | `EXHAUSTIVE affine-plane (LB=84b) ... 8,228 Aut(Z)-orbits = ALL 8,679,535 labeled candidates ... -> 0 valid pairs` and `site{0,1,2} ... WAN=110b, 66/66 pairs rank 8, 248/248 binary basis codewords bit-exact [PASS]` |
-| **Companion SIMD Codecs, ISA-L `RS(20,16)`, and Lean 4.20.0** (`bench_normone_68b.c`, `bench_trace_repair_simd.c`, `verify_lb_theorem.py`, `TraceRepair.lean`) | `bash verifiers/verify_all.sh` (Stages 1, 7, 8) | Live C/Python + static Lean audit (live `lean` if on `PATH`) | `[PASS] Stage 7` and `[PASS] Stage 8` (bit-exact SHA-256 + 1-bit flip negative controls; `TraceRepair.lean`: 10 theorems, standard axioms only, 0 `sorry`) |
+### `001a`: An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes
 
-### Paper `001a` (v3): *An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes*
+| Claim | Verifier | Recorded result | Basis |
+|---|---|---|---|
+| $q(m,n,1,1,1) = n^{1+o(1)}$ for fixed `m >= 4` over growing prime fields | `verify_grid_constructions.c` | Odd-prime witnesses pass Gaussian elimination | Analytic proof plus finite witnesses |
+| Fixed-characteristic lower bound $\Omega_{p,m}(n^{\Omega_p(m/\log m)})$ | Manuscript | Not a finite check | Analytic proof |
+| Characteristic-2 bound $\Omega(n^{1.2326...})$ at `m = 4` | Manuscript | Coupled-support slice rank | Analytic proof |
+| Degree-4 rational obstruction at `m = 5, 6` | Manuscript | Not a finite check | Analytic proof |
+| $q(3,n,1,1,2) \ge 2^{-1/3}n^{4/3} + (2/3)n - o(n)$ | Manuscript | Characteristic-free | Analytic proof |
+| $q(5,n,1,1,h) = \Omega_h(n^2)$ for `h >= 3` | Manuscript | Characteristic-free | Analytic proof |
+| Formalized statements | `lean/mr_grid_v437/`, `MRGrid1ACore.lean` and `MRGridV2Theorems.lean` | Lean 4.37.1 | Pure-kernel Lean 4 |
 
-The main theorems of `001a` (growing-prime $q(m,n,1,1,1)=n^{1+o(1)}$ for fixed $m \ge 4$, fixed-characteristic lower bounds, and Appendix A $h \ge 2$ bounds) are analytic proofs; the repository provides supporting finite witnesses and pure-kernel Lean 4 formalizations of selected algebraic lemmas:
+The manuscript is the primary basis for every asymptotic statement. For the parts that are formalized, see `lean/formalization.yaml`.
 
-| Supporting Artifact in `001a` | Verifier / Module | CI Mode | Verification Scope |
-| :--- | :--- | :--- | :--- |
-| Odd-prime rank-1 ($T_{4\times 6}/\mathbb{F}_{257}$) and $h=2$ ($T_{3\times 5}/\mathbb{F}_{29}$) finite witnesses | `verifiers/mr_grid/verify_grid_constructions.c` (Stage 5) | Live recompute | Full $H_E$ Gaussian elimination (`0` failures) |
-| Binomial degree-drop, group-algebra lifting, coupled-support $m=4$ slice-rank algebraic lemmas | `lean/mr_grid_v437/` (`MRGrid1ACore.lean`, `MRGridV2Theorems.lean`) | Static audit (live `lake build` + `leanchecker` when `lake` is on `PATH`) | Pure-kernel Lean 4.37.1 (`0` `sorry`, `0` custom axioms) |
+### `001b`: Characteristic-Two Maximally Recoverable Grid Codes over Small Fields
 
-### Paper `001b` (v3): *Characteristic-Two Maximally Recoverable Grid Codes over Small Fields*
+| Claim | Verifier | Recorded result | Basis |
+|---|---|---|---|
+| Tricolored sum-free equivalence for `T_{3xn}(1,1,1)/F_{2^d}` | Manuscript | Exact equivalence | Analytic proof |
+| Exact thresholds `t(4)=6`, `t(5)=7`, `t(6)=16` | `verifiers/mr_grid/verify_t6_eq_16.c` | Live C recomputation (~0.12s) plus archived 21-shard `t(5)` DRAT receipt | Exhaustive C search plus DRAT |
+| `t(7)` bounds, cycle-bisection `U_4, U_6, U_8`, and `T_{3x17}/GF(256)` non-extendability | `verifiers/mr_grid/verify_grid_constructions.c` | `28 <= t(7) <= 34` (improved to `<= 33` in follow-up bounds); `12,752,041` filtered candidate pairs covering `256^4` (`0` valid 18th columns, ~0.7s) | Full `H_E` GE plus filtered C scan |
+| Quaternary `3h/4` codes and Norm-One `T_{3x17}/GF(256)` (`0x11d` and `0x11b`) | `verifiers/mr_grid/verify_quaternary_and_norm_one.c` | `142,936 x 2` cores, `1,048,575` quaternary, `4M` extremal checks (~3.5s) | Exhaustive C check |
+| `GF(32)` 7-column `h = 2` exclusion and `GF(64)` width-8 witness | `verifiers/mr_grid/gf32_h2_exclusion/` | Direct extension-graph clique checks, DRAT SHA-256 digests (`drat-trim` if installed), `5,404` cores on `GF(64)` | SAT with DRAT plus graph check |
+| Characteristic-2 field-size atlas and C99 `GF(256)` codec | `verifiers/mr_grid/atlas/` | 94 cells (45 exact minima, 66 over fields `<= 256`); 30/30 presets, `3,145` recovery and negative-control checks | Schema plus C99 codec test |
+| `T_{3x16}(1,1,6)/GF(2^{20})` Eulerian check | `verifiers/mr_grid/verify_m3_h6_N5.c` | `29,096,784` Eulerian supports, `150k` random GE, `K_{2,8}` negative control (~0.8s) | Exhaustive C verifier |
+| Formalized statements | `lean/mr_grid_v437/` | 8 Lean 4.37.1 modules (`0` `sorry`; reflective checks flagged in `formalization.yaml`) | Lean 4 |
 
-| Result in `001b/paper.pdf` | Verifier / Module | CI Mode | Verification Scope |
-| :--- | :--- | :--- | :--- |
-| Exact TCSF thresholds $t(4)=6, t(5)=7, t(6)=16$ | `verifiers/mr_grid/verify_t6_eq_16.c` (Stage 3) | Live exhaustive C recompute + archived $t(5)$ DRAT receipt check | Recomputes $t(4)=6, t(5)=7, t(6)=16$ live in ~0.12s; checks archived 21-shard $t(5)$ DRAT receipt |
-| $t(7) \ge 28$, cycle-bisection $U_4, U_6, U_8$, and $256^4$ non-extendability of $T_{3\times 17}/\mathrm{GF}(256)$ | `verifiers/mr_grid/verify_grid_constructions.c` (Stage 5) | Live recompute (filtered algebraic reduction) | Full $H_E$ GE + live C scan over all 12,752,041 algebraically filtered candidate pairs covering $256^4$ (`0` valid 18th columns, ~0.7s) |
-| Norm-One $T_{3\times 17}/\mathrm{GF}(256)$ (`0x11d` and `0x11b`) + Quaternary $3h/4$ | `verifiers/mr_grid/verify_quaternary_and_norm_one.c` (Stage 4) | Live recompute | 142,936 × 2 cores, 1,048,575 quaternary + 4M extremal checks (~3.5s) |
-| $\mathrm{GF}(32)$ 7-column $h=2$ exclusion and $\mathrm{GF}(64)$ width-8 witness | `verifiers/mr_grid/gf32_h2_exclusion/` (Stage 6) | Live direct graph clique checks + DRAT SHA-256 digests (live `drat-trim` replay if on `PATH`) | Direct clique verification on extension graphs + 5,404 cores on $\mathrm{GF}(64)$ witness |
-| 94-cell MR-grid field-size atlas + C99 `GF(256)` codec | `verifiers/mr_grid/atlas/` (Stage 5) | Live C99 codec test + JSON schema check | 94-cell schema + 30/30 presets (3,145 recovery/neg-control checks) |
-| $T_{3\times 16}(1,1,6)/\mathrm{GF}(2^{20})$ Eulerian check | `verifiers/mr_grid/verify_m3_h6_N5.c` (Stage 5) | Live recompute | 29,096,784 Eulerian supports + 150k random GE + $K_{2,8}$ negative control (~0.8s) |
+## Expanded Verifier Matrix: Papers `002` to `012`
+
+Status labels:
+
+- **Live:** runs in CI. This applies to `001a`, `001b`, and `001c` only.
+- **Staged:** the per-paper verifier is held in its own folder and is not yet a live CI stage.
+- **Hardware:** the result needs the named hardware and does not run in CI.
+
+A result marked *Staged* or *Hardware* is reported by its paper. A passing CI badge does not cover it.
+
+| Paper | Staged checks | Recorded result | Hardware-dependent results |
+|---|---|---|---|
+| `002` | Clay atlas, Euler-tour construction, Lean modules | 10/10 exact cells; `11/11` Euler layouts checked to `161,051` words; `4,982` lines (`222` theorems) of pure-kernel Lean 4 | **Zen 5, Apple M4 Pro:** `1.29x` to `1.55x` vs. LESS. **Dual-KIOXIA Gen5 NVMe (`O_DIRECT`):** `1.36x` to `2.45x` |
+| `003` | `libtrace_repair` codec, balanced Clay ordering | 64 to 17 worst-case runs | **Normalized single-link WAN HTTP, 104.6 ms RTT:** `261.3 ms` (Norm-One 60b P1; 68b four-cycle), `921.8 ms` 64-GET Clay (`8` RTT batches), `318.4 ms` balanced Clay. **NVMe:** `7.15` to `3.57 ms` at `QD=1`. **CPU:** `23.2` to `88.5 GB/s` |
+| `004` | LP and Bernstein certificates | `858` exact-rational primal-dual certificates, `85` Bernstein certificates | None |
+| `005` | Sturm dual bounds, telemetry analysis | `52/52` exact rational Sturm duals, `26/26` rational primals; `4.24` nine ceiling at 95% confidence | None; needs the two public datasets |
+| `006` | Rank checks, codec hashes, `CloudFormatPMDS.lean` | `70,403` rank checks; `1,750/1,750` SHA-256 checks; `398` lines of Lean 4 | **ARM64 NEON:** `45.6` to `57.7 GB/s` |
+| `007` | Automated verification suite | `1,049` checks | None; trace results use `1.26M` KV-cache reuse spans (`4.0x` to `4.6x` matched-control excess WA jump) |
+| `008` | Lean state machines, deterministic simulation, correlated bounds | `38` theorems; `10,000` histories and `800,000` steps with zero violations; `20/20` mutants caught; 100-digit enclosures | None |
+| `009` | Lean modules | `1,011` lines (`42` public / `54` total theorems) of pure-kernel Lean 4 | **One 80 GB H100:** `B = 4 x 1M` contexts; `BIGANN-1B` in `70.22 GB`, `10,000/10,000` exact at `359.5 QPS` |
+| `010` | Merkle root invariance, deletion proofs | Bit-exact canonical roots from `20K` to `1,000,000` vectors; `2.04 KB` proofs | **Zen 5 AVX-512 VNNI:** `0.50 ms` root updates (`1.41x` to `2.71x` vs. single-thread HNSW) |
+| `011` | Trace replay, concurrency cap, `OuroborosBifurcation.lean` | `262,309` requests; `0/48` simulated cap collapses; `815` lines of Lean 4 | None listed |
+| `012` | Softmax certificate bounds | Deterministic per-step error bounds | **A100, 28-layer `Qwen2.5-7B`:** `0/3,426` violations; `52.6%` to `57.2%` of FP8-KV at 16K context; `0.018 ms` argmax check |
+
+### Reading the Hardware Results
+
+- **`003`:** Trace-repair helpers read their full local shard. NVMe layouts converge at deep queues (`QD=16..32` with `io_uring`), so the `QD=1` gain should not be extrapolated. The HDD figures (`515` to `186 ms`) come from a model.
+- **`005`:** The analysis places virtual `RS(14,10)` stripes on public drive-failure data. It does not measure the durability of any production service.
+- **`009`:** The paper includes a negative result on Hopper SM90a WGMMA, where the L2 epilogue sets the limit.
+- **`010`:** Query speed is lower than that of unconstrained single-thread approximate graph indexes.
+
+## Reporting a Failure
+
+Open a GitHub issue with the command, the mode, the commit hash, your operating system, compiler, and CPU, and the full output. For a suspected error in a proof, name the paper, version, and statement number. You can also write to [james@fil.org](mailto:james@fil.org).

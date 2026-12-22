@@ -1,0 +1,30 @@
+{
+  "mode": "Linux io_uring + O_DIRECT (64 MiB shard)",
+  "trials": 30,
+  "results": [
+    {"pattern": "1-seek full shard (64 MiB, s=1)", "runs": 1, "bytes": 67108864, "qd": 1, "n_ops": 1, "mean_ms": 6.7874, "std_ms": 0.2922, "p50_ms": 6.8339, "p99_ms": 7.4097, "mean_gbps": 9.907},
+    {"pattern": "1-seek full shard (64 MiB, s=1)", "runs": 1, "bytes": 67108864, "qd": 4, "n_ops": 4, "mean_ms": 6.7520, "std_ms": 0.3092, "p50_ms": 6.8072, "p99_ms": 7.0875, "mean_gbps": 9.964},
+    {"pattern": "1-seek full shard (64 MiB, s=1)", "runs": 1, "bytes": 67108864, "qd": 16, "n_ops": 16, "mean_ms": 6.7562, "std_ms": 0.3724, "p50_ms": 6.8535, "p99_ms": 7.0730, "mean_gbps": 9.968},
+    {"pattern": "1-seek full shard (64 MiB, s=1)", "runs": 1, "bytes": 67108864, "qd": 32, "n_ops": 32, "mean_ms": 6.8430, "std_ms": 0.3201, "p50_ms": 6.8917, "p99_ms": 7.2279, "mean_gbps": 9.833},
+    {"pattern": "Thm 2 1-seek MSR (24.75 MiB, s=1)", "runs": 1, "bytes": 25952256, "qd": 1, "n_ops": 1, "mean_ms": 2.5166, "std_ms": 0.0607, "p50_ms": 2.5347, "p99_ms": 2.5851, "mean_gbps": 10.318},
+    {"pattern": "Thm 2 1-seek MSR (24.75 MiB, s=1)", "runs": 1, "bytes": 25952256, "qd": 4, "n_ops": 4, "mean_ms": 2.5216, "std_ms": 0.0413, "p50_ms": 2.5238, "p99_ms": 2.5914, "mean_gbps": 10.295},
+    {"pattern": "Thm 2 1-seek MSR (24.75 MiB, s=1)", "runs": 1, "bytes": 25952256, "qd": 16, "n_ops": 16, "mean_ms": 2.3320, "std_ms": 0.1570, "p50_ms": 2.3504, "p99_ms": 2.9773, "mean_gbps": 11.173},
+    {"pattern": "Thm 2 1-seek MSR (24.75 MiB, s=1)", "runs": 1, "bytes": 25952256, "qd": 32, "n_ops": 32, "mean_ms": 2.2668, "std_ms": 0.0415, "p50_ms": 2.2810, "p99_ms": 2.3411, "mean_gbps": 11.452},
+    {"pattern": "Opt-access 4-run scatter (16 MiB)", "runs": 4, "bytes": 16777216, "qd": 1, "n_ops": 4, "mean_ms": 2.4365, "std_ms": 0.0329, "p50_ms": 2.4422, "p99_ms": 2.4992, "mean_gbps": 6.887},
+    {"pattern": "Opt-access 4-run scatter (16 MiB)", "runs": 4, "bytes": 16777216, "qd": 4, "n_ops": 4, "mean_ms": 1.3421, "std_ms": 0.0176, "p50_ms": 1.3380, "p99_ms": 1.4326, "mean_gbps": 12.503},
+    {"pattern": "Opt-access 4-run scatter (16 MiB)", "runs": 4, "bytes": 16777216, "qd": 16, "n_ops": 4, "mean_ms": 1.3380, "std_ms": 0.0170, "p50_ms": 1.3383, "p99_ms": 1.3631, "mean_gbps": 12.541},
+    {"pattern": "Opt-access 4-run scatter (16 MiB)", "runs": 4, "bytes": 16777216, "qd": 32, "n_ops": 4, "mean_ms": 1.3405, "std_ms": 0.0080, "p50_ms": 1.3377, "p99_ms": 1.3649, "mean_gbps": 12.516},
+    {"pattern": "Balanced Clay [4]^4 17-run (16 MiB)", "runs": 17, "bytes": 16777216, "qd": 1, "n_ops": 17, "mean_ms": 3.5678, "std_ms": 0.0184, "p50_ms": 3.5658, "p99_ms": 3.6232, "mean_gbps": 4.703},
+    {"pattern": "Balanced Clay [4]^4 17-run (16 MiB)", "runs": 17, "bytes": 16777216, "qd": 4, "n_ops": 17, "mean_ms": 1.4303, "std_ms": 0.0566, "p50_ms": 1.4508, "p99_ms": 1.5150, "mean_gbps": 11.748},
+    {"pattern": "Balanced Clay [4]^4 17-run (16 MiB)", "runs": 17, "bytes": 16777216, "qd": 16, "n_ops": 17, "mean_ms": 1.2581, "std_ms": 0.0210, "p50_ms": 1.2466, "p99_ms": 1.3275, "mean_gbps": 13.339},
+    {"pattern": "Balanced Clay [4]^4 17-run (16 MiB)", "runs": 17, "bytes": 16777216, "qd": 32, "n_ops": 17, "mean_ms": 1.2487, "std_ms": 0.0132, "p50_ms": 1.2451, "p99_ms": 1.2774, "mean_gbps": 13.438},
+    {"pattern": "Lexicographic Clay 64-run (16 MiB)", "runs": 64, "bytes": 16777216, "qd": 1, "n_ops": 64, "mean_ms": 7.1468, "std_ms": 0.0296, "p50_ms": 7.1372, "p99_ms": 7.2087, "mean_gbps": 2.348},
+    {"pattern": "Lexicographic Clay 64-run (16 MiB)", "runs": 64, "bytes": 16777216, "qd": 4, "n_ops": 64, "mean_ms": 2.1224, "std_ms": 0.0306, "p50_ms": 2.1253, "p99_ms": 2.1969, "mean_gbps": 7.906},
+    {"pattern": "Lexicographic Clay 64-run (16 MiB)", "runs": 64, "bytes": 16777216, "qd": 16, "n_ops": 64, "mean_ms": 1.3994, "std_ms": 0.1040, "p50_ms": 1.4028, "p99_ms": 1.6696, "mean_gbps": 12.052},
+    {"pattern": "Lexicographic Clay 64-run (16 MiB)", "runs": 64, "bytes": 16777216, "qd": 32, "n_ops": 64, "mean_ms": 1.3203, "std_ms": 0.0772, "p50_ms": 1.2900, "p99_ms": 1.5448, "mean_gbps": 12.747},
+    {"pattern": "Unoptimized Clay 256-run (16 MiB)", "runs": 256, "bytes": 16777216, "qd": 1, "n_ops": 256, "mean_ms": 23.7241, "std_ms": 0.1340, "p50_ms": 23.6956, "p99_ms": 24.3992, "mean_gbps": 0.707},
+    {"pattern": "Unoptimized Clay 256-run (16 MiB)", "runs": 256, "bytes": 16777216, "qd": 4, "n_ops": 256, "mean_ms": 5.7095, "std_ms": 0.0420, "p50_ms": 5.7145, "p99_ms": 5.8259, "mean_gbps": 2.939},
+    {"pattern": "Unoptimized Clay 256-run (16 MiB)", "runs": 256, "bytes": 16777216, "qd": 16, "n_ops": 256, "mean_ms": 2.0660, "std_ms": 0.0263, "p50_ms": 2.0630, "p99_ms": 2.1109, "mean_gbps": 8.122},
+    {"pattern": "Unoptimized Clay 256-run (16 MiB)", "runs": 256, "bytes": 16777216, "qd": 32, "n_ops": 256, "mean_ms": 1.8013, "std_ms": 0.0296, "p50_ms": 1.7975, "p99_ms": 1.8891, "mean_gbps": 9.317}
+  ]
+}

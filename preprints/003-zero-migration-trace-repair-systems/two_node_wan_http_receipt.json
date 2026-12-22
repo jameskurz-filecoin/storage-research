@@ -1,0 +1,16 @@
+{
+  "topology": "Two-node live WAN HTTP/1.1 keep-alive ranged-GET",
+  "wan_rtt_ms": {"mean": 104.635, "std": 0.037, "p50": 104.646, "p99": 104.664},
+  "results": [
+    {"name": "Full-symbol 1-GET (64 MiB)", "requests": 1, "bytes": 67108864, "concurrency": 1, "trials": 15, "mean_ms": 413.38, "std_ms": 17.53, "p50_ms": 418.35, "p99_ms": 418.82, "mean_mbps": 1301.28},
+    {"name": "Trace RS(20,16) 1-GET (42.5 MiB)", "requests": 1, "bytes": 44564480, "concurrency": 1, "trials": 15, "mean_ms": 312.19, "std_ms": 0.09, "p50_ms": 312.20, "p99_ms": 312.37, "mean_mbps": 1141.98},
+    {"name": "Trace Norm-One P1 1-GET (32 MiB)", "requests": 1, "bytes": 33554432, "concurrency": 1, "trials": 15, "mean_ms": 261.33, "std_ms": 0.08, "p50_ms": 261.33, "p99_ms": 261.52, "mean_mbps": 1027.20},
+    {"name": "Thm 2 1-seek MSR 1-GET (24.75 MiB)", "requests": 1, "bytes": 25952256, "concurrency": 1, "trials": 15, "mean_ms": 223.28, "std_ms": 0.05, "p50_ms": 223.31, "p99_ms": 223.33, "mean_mbps": 929.86},
+    {"name": "Balanced Clay [4]^4 17-GET (16 MiB)", "requests": 17, "bytes": 16777216, "concurrency": 1, "trials": 12, "mean_ms": 1850.89, "std_ms": 4.69, "p50_ms": 1853.94, "p99_ms": 1855.84, "mean_mbps": 72.52},
+    {"name": "Balanced Clay [4]^4 17-GET (16 MiB)", "requests": 17, "bytes": 16777216, "concurrency": 8, "trials": 15, "mean_ms": 318.37, "std_ms": 0.62, "p50_ms": 318.14, "p99_ms": 320.36, "mean_mbps": 421.58},
+    {"name": "Lexicographic Clay 64-GET (16 MiB)", "requests": 64, "bytes": 16777216, "concurrency": 1, "trials": 5, "mean_ms": 6733.65, "std_ms": 2.71, "p50_ms": 6734.30, "p99_ms": 6736.67, "mean_mbps": 19.93},
+    {"name": "Lexicographic Clay 64-GET (16 MiB)", "requests": 64, "bytes": 16777216, "concurrency": 8, "trials": 15, "mean_ms": 921.84, "std_ms": 0.40, "p50_ms": 922.02, "p99_ms": 922.32, "mean_mbps": 145.60},
+    {"name": "Unoptimized Clay 256-GET (16 MiB)", "requests": 256, "bytes": 16777216, "concurrency": 1, "trials": 2, "mean_ms": 26703.51, "std_ms": 7.16, "p50_ms": 26708.58, "p99_ms": 26708.58, "mean_mbps": 5.03},
+    {"name": "Unoptimized Clay 256-GET (16 MiB)", "requests": 256, "bytes": 16777216, "concurrency": 8, "trials": 10, "mean_ms": 3443.67, "std_ms": 1.53, "p50_ms": 3443.23, "p99_ms": 3446.28, "mean_mbps": 38.98}
+  ]
+}

@@ -1,0 +1,1054 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[margin=0.82in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{2.5pt}
+\setlength{\parindent}{12pt}
+
+% Explicit named theorem environments matching paper numbering (1A..3E)
+\makeatletter
+\newtheoremstyle{namedstyle}{5pt}{5pt}{\itshape}{}{\bfseries}{.}{.5em}{\thmnote{#3}}
+\theoremstyle{namedstyle}
+\newtheorem*{namedthm}{}
+\newtheoremstyle{nameddefstyle}{5pt}{5pt}{\normalfont}{}{\bfseries}{.}{.5em}{\thmnote{#3}}
+\theoremstyle{nameddefstyle}
+\newtheorem*{namedrem}{}
+\makeatother
+
+% Listings style for Lean 4
+\lstdefinelanguage{Lean4}{
+  keywords={def, theorem, by, decide, fun, let, if, then, else, import, namespace, end, exact, intro, rw, apply, have, calc},
+  sensitive=true,
+  comment=[l]{--},
+  morecomment=[s]{/-}{-/},
+  string=[b]"
+}
+\lstset{
+  language=Lean4,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!45!black}\itshape,
+  frame=single,
+  rulecolor=\color{black!25},
+  backgroundcolor=\color{black!2},
+  breaklines=true,
+  columns=fullflexible,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=5pt,
+  belowskip=5pt
+}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\1}{\mathbf{1}}
+\newcommand{\calL}{\mathcal{L}}
+\newcommand{\calD}{\mathcal{D}}
+\newcommand{\GF}{\mathrm{GF}}
+\newcommand{\ADLP}{\mathrm{ADLP}}
+\newcommand{\cyc}{\mathrm{cyc}}
+\newcommand{\Var}{\mathrm{Var}}
+
+\title{\textbf{The Certification Ceiling for Storage Durability:}\\
+\large Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids}
+
+\author{James Kurz\\
+Filecoin Foundation\\
+\texttt{james@fil.org}}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Cloud storage systems advertise 11--15 nines of annual durability, yet nine quarters of Backblaze telemetry (267.4M drive-days; 52,302 nominal $\mathrm{RS}(14,10)$ stripe-years) certify at most $4.24$ nines at $95\%$ confidence even under an optimistic independent-exposure Clopper-Pearson benchmark. Every nine above this limit is purchased by a structural assumption.
+
+We price those assumptions and audit them on Backblaze HDDs (24h, 72h, 7d; split across eras and vendors) and a second independent fleet of 965k Alibaba Cloud SSDs (2018--2019). Inside local fault domains, conditional failure escalation accelerates rather than decays ($\kappa_2 = 3.40\times, 3.67\times\kappa_1$ in Backblaze pods/vaults; $7.33\times$--$18.99\times$ in Alibaba racks; bootstrap support $\le 1/2{,}000$); on our $\mathrm{RS}(14,10)$ 24h virtual-placement model, applying a falsified monotonicity hypothesis overstates five-failure tail-probability durability by up to $+1.80$ nines ($63\times$ on Backblaze pods; $+1.53$ nines / $34\times$ fleet-wide on Alibaba SSDs). Extending Pr\'ekopa-Boros LPs to de Finetti Binomial mixtures and Borell $\gamma$-concave laws, we prove an exact Hankel-determinant $O(p^m)$ ceiling (globally Sturm-certified over $\mathbb{Q}[\theta]$) and a phase transition requiring $\gamma > t+1$ and $\rho_2 < 2(t-1)/(t-2)$ for $O(p^t)$ certification; in both fleets' local domains, measured pair-correlation $\rho_2$ (95\% CIs $> 8/3$) is incompatible with every $\gamma > 6$ mixing class. Finally, product parities over $\GF(2^s)$ ($2^s \ge \max(m,n)$) achieve zero worst-alignment gap on $h=1$ MR grids and match ideal MR in $\GF(256)$ within $0$ gap on $T_{5\times 8}(1,1,1)$ and $<5\times 10^{-5}$ nines on $T_{3\times 20}(1,1,2)$, with 34 Lean~4 (\texttt{decide +kernel}) dual certificates.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Durability claims of ``11 nines'' (annual data loss probability $\ADLP \le 10^{-11}$) or ``15 nines'' are standard across hyperscale object stores, decentralized storage networks, and erasure-coded archival systems. Yet practitioners and researchers have long noted a striking epistemological gap between these numbers and direct fleet observation~\cite{rosenthal2010keeping,greenan2010reliability,ford2010availability,nath2006subtleties}. Even a fleet of 300,000 drives monitored continuously for over two years accumulates only on the order of $5 \times 10^4$ nominal stripe-years for a 14-drive code such as $\mathrm{RS}(14,10)$. Under an optimistic independent-exposure benchmark of $5.23 \times 10^4$ i.i.d.\ zero-loss stripe-years, the classical Clopper-Pearson (Rule-of-Three) bound~\cite{clopper1934use} certifies at most $4.24$ nines at $95\%$ confidence; real correlated fleet exposure can only be less informative. Standard Markov-chain and parametric correlation models (such as diverse-parallel extrapolations fitted to the same nine-quarter Backblaze dataset) nevertheless project $12$--$15.5$ nines by combining observed single-drive and pair-failure rates with parametric models of higher-order cascading events.
+
+This paper asks a sharper question: \emph{Where do the missing seven to eleven nines come from, which structural assumptions purchase them, when do real production fleets falsify those assumptions, and how does this certification framework reshape erasure-code design?}
+
+\paragraph{Overview of Contributions.}
+Our investigation unifies discrete-moment linear programming~\cite{prekopa1988boole,boros1989closed}, nonparametric statistical lower bounds, empirical analysis of nine quarters of Backblaze telemetry~\cite{backblaze2024drivestats} (267,446,913 drive-days across 6,797 pods from July~2024 through September~2026), maximally recoverable (MR) grid coding theory~\cite{gopalan2017maximally,kane2017independence}, and kernel-checked formal verification in Lean~4:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{The Certification Ceiling and Moment LP Framework (Section~\ref{sec:thm1}).}
+  Building on the discrete-moment LP framework of Pr\'ekopa~\cite{prekopa1988boole} and Boros and Pr\'ekopa~\cite{boros1989closed}, we establish exact worst-case bounds on stripe loss probability $G_t = \Prob(X \ge t)$ ($t = r+1 \le n$) given factorial moments $S_j = \E[\binom{X}{j}]$ for $j \le m$ (Theorem~1A), extend strong LP duality to interval-valued moments (Theorem~1B), and give exact attainment criteria for the boundary inequality $\sup \Prob(X \ge t) \le S_t$ (Theorem~1D). Crucially, Theorem~1C proves that the moment ceiling is \emph{not} a data-only certificate: on all-zero i.i.d.\ samples, no deterministic, uniformly valid $(1-\alpha)$ upper confidence procedure over all laws on $\{0,\dots,n\}$ can beat the Clopper-Pearson bound $1 - \alpha^{1/N}$, and passing through a valid nonparametric moment upper bound $U_m$ is strictly worse for $t < n$ by a factor of $\binom{n}{m}/\binom{t}{m}$. Consequently, every nine beyond the optimistic independent-exposure benchmark $\log_{10}(N/\ln(1/\alpha))$ is an \emph{assumed nine}.
+
+  \item \textbf{Pricing Shape Assumptions, Borell Phase Transition, and Empirical Falsification (Sections~\ref{sec:thm2} and~\ref{sec:empirical}).}
+  We price three natural families of assumptions that bridge the Assumed Nines Gap:
+  (i)~explicitly bounded failure excitation $G_{j+1} \le a_j G_j$ with properly normalized tail scaling $\tilde{\kappa}_j$ (Theorem~2A, solved exactly in both low and high moment regimes with an explicit telescoping dual certificate);
+  (ii)~parameter-free non-increasing excitation after the first failure, $G_{j+1}/G_j$ non-increasing for $j \ge 1$ (Theorem~2B, avoiding the $j=0$ log-concavity trap that forces $S_2 \le S_1^2$); and
+  (iii)~exchangeability versus conditional-i.i.d.\ frailty mixtures (Theorems~2C--2E and Corollary~2F, proving that finite-$n$ exchangeability buys zero nines, arbitrary and unimodal Binomial mixtures remain $O(p^m)$ with exact Hankel-determinant constant $c_m \delta_m$ and interior atom $\theta_m < 1$, and $O(p^t)$ certification across Borell $\gamma$-concave mixing densities undergoes a sharp phase transition at $\gamma^* = t + 1$, forcing $\rho_2 < 2(t-1)/(t-2)$).
+  Evaluating these theorems on nine quarters of Backblaze telemetry reveals an operational surprise across 24h, 72h, and 7d windows: inside pods and same-vault cross-pod placement domains, conditional failure escalation \emph{accelerates} from $j=1$ to $j=2$ ($\kappa_2 = 3.40\times \kappa_1$ inside pods, cluster-bootstrap support $1/2{,}000$; $\kappa_2 = 3.67\times \kappa_1$ inside vaults, bootstrap support $0/2{,}000$ at 24h), empirically falsifying Theorem~2B (causing $+1.75$ to $+1.80$ nines of five-failure tail-probability overstatement on our $\mathrm{RS}(14,10)$ 24h model), while measured pair-correlation $\rho_2$ ($62.19$ inside pods, $6.68$ inside vaults at 24h; entire 95\% bootstrap CIs above $8/3$ across 24h/72h/7d) is incompatible with every $O(p^5)$-certifiable Borell $\gamma$-concave mixing class ($\gamma > 6$, leaving Borell's inequality intact while ruling out the mixing-class hypothesis). Across fleet-diverse cross-pod placement, early tail ratios decrease strictly (bootstrap support $2{,}000/2{,}000$) and $\rho_2 = 1.28 \le 2$; conditional on the monotone tail model and plug-in moments $(S_1, S_2)$, Theorem~2B yields $14.47$ nines (while early ratios cannot by themselves verify monotonicity in the unobserved tail). Cross-fleet validation on the independent Alibaba Cloud SSD fleet (965,495 enterprise SSDs, 2018--2019~\cite{han2021ssd}) and disjoint Backblaze temporal eras and hardware vendors (Section~\ref{sec:crossfleet}) confirms that local-domain $\gamma > 6$ mixing-class incompatibility and monotonicity failure generalize across media, operators, time, and manufacturers, and reveals that Alibaba's fleet-wide burst days falsify Theorem~2B even under cross-rack placement (overstating five-failure tail-probability durability by $+1.53$ nines, or $34\times$, on our $\mathrm{RS}(14,10)$ 24h virtual-placement model).
+
+  \item \textbf{Zero-Gap Small-Field MR Grids (Section~\ref{sec:mr}).}
+  Exact maximally recoverable grid codes $T_{m\times n}(1,1,h)$ face steep field-size lower bounds: for $h=1$ on square $n\times n$ grids, Kane, Lovett, and Rao~\cite{kane2017independence} prove $q \ge 2^{n/2-2}$, which exceeds $256$ for $n \ge 22$ and grows exponentially with grid width. We prove a Zero-Gap Theorem (Theorem~3D): for $h=1$ over any characteristic-2 field $\GF(2^s)$ with $2^s \ge \max(m,n)$, the rank-1 product parity construction $\gamma_{ij} = x_i y_j$ has zero four-cycle deficits and achieves \emph{identical} worst-alignment loss probability and \emph{identical} scalar moment ceilings ($S_2/15$ for $\min(m,n)\ge 2, \max(m,n)\ge 3$) to an ideal MR grid. Under uniform random erasure placement at leading order as $p \to 0$ (Theorem~3E), there exist product labels over $\GF(256)$ on a $20\times 20$ grid with a gap of at most $0.03$ nines (versus $3.56$ nines for unstructured random $\GF(256)$). Extending to an exact disjoint multi-datacenter Backblaze evaluation (disclosed $0.05$ outages/site/year model) on $T_{5\times 8}(1,1,1)$ and $T_{3\times 20}(1,1,2)$, structured $\GF(256)$ codes (Theorem~3D product labels for $T_{5\times 8}$; $U_{17}$-extended norm-1 parities for $T_{3\times 20}$) achieve exact $0$ gap during 1-site outages on $T_{5\times 8}$ and $< 5 \times 10^{-5}$ nines gap ($0.0000$ at four decimals) on $T_{3\times 20}$ relative to ideal MR reference constructions over $\GF(512)$ and $\GF(4096)$, whereas random $\GF(256)$ loses $0.019$--$0.845$ nines.
+
+  \item \textbf{Machine-Checked Kernel Certification in Lean~4 (Section~\ref{sec:lean}).}
+  We formalize Theorem~1A's normalized probability wrapper ($S_0 = 1$, positive denominator $D > 0$), verify 34 finite dual certificates via pure kernel reduction (\texttt{decide +kernel}) covering 33 real Backblaze fleet configurations plus the canonical $17+3$ benchmark (with five representative probability corollaries explicitly instantiated), verify integer moment-matching and primal sharpness on one quantized rational Backblaze instance, and prove symbolic Theorem~2A telescoping identities for $r=3$ and $r=4$. The complete 415-line artifact contains 57 theorem/lemma declarations (including the 34 finite dual certificates) and compiles under Lean~4.37.1 with zero \texttt{sorry} and zero compiler-trust axioms.
+\end{enumerate}
+
+\section{Preliminaries and Notation}
+\label{sec:prelim}
+
+Consider an erasure-coded stripe of $n$ drives tolerating up to $r$ concurrent drive failures within a vulnerability window $W$ (for example, a 24-hour, 72-hour, or 7-day repair window). Let $X \in \{0, 1, \dots, n\}$ denote the number of drives failing during a single window, with probability mass function $p_k = \Prob(X = k)$ and survival (tail) probabilities
+\[
+  G_j = \Prob(X \ge j) = \sum_{k=j}^{n} p_k, \qquad j = 0, 1, \dots, n,
+\]
+with $G_0 = 1$ and $G_j = 0$ for $j > n$. Unrecoverable data loss occurs on the event $\{X \ge t\}$, where we define the failure threshold $t \coloneqq r + 1 \le n$. The $j$-th \emph{binomial (factorial) moment} of $X$ is
+\[
+  S_j \coloneqq \E\!\left[\binom{X}{j}\right] = \sum_{k=0}^{n} \binom{k}{j} p_k, \qquad j = 0, 1, \dots, n,
+\]
+where $S_0 = \sum_{k=0}^n p_k = 1$ encodes probability normalization. Two telescoping identities connecting $S_1, S_2$ to the tail probabilities $G_j$ are used throughout:
+\begin{equation}
+  S_1 = \sum_{j=1}^{n} G_j, \qquad S_2 = \sum_{j=2}^{n} (j-1) G_j.
+  \label{eq:S1S2_identities}
+\end{equation}
+Indeed, $\sum_{j=1}^k 1 = k = \binom{k}{1}$ and $\sum_{j=2}^k (j-1) = \binom{k}{2}$, so swapping sums yields~\eqref{eq:S1S2_identities}. Let $p_W \coloneqq S_1 / n$ denote the marginal per-drive failure probability over window $W$. To express durability in standard storage units, we convert per-window loss probability $G_t$ to annualized data loss probability $\ADLP = (365.25 / W_{\text{days}}) G_t$ and report \emph{annualized nines} as $-\log_{10}(\ADLP) = -\log_{10}(G_t) - \log_{10}(365.25/W_{\text{days}})$. Whenever a synthetic benchmark compares per-window bounds directly (Table~\ref{tab:benchmark20}), we label the units explicitly as \emph{per-window nines} ($-\log_{10} G_t$).
+
+\section{The Moment Ceiling and the Data-Only Limit}
+\label{sec:thm1}
+
+A natural approach to distribution-free durability certification is to measure low-order failure moments $S_1, \dots, S_m$ from fleet telemetry and solve the discrete-moment linear program (LP) maximizing $\Prob(X \ge t)$ over all probability laws on $\{0, \dots, n\}$ consistent with those moments. This problem belongs to the classical Boole-Bonferroni and discrete-moment LP lineage of Pr\'ekopa~\cite{prekopa1988boole} and Boros and Pr\'ekopa~\cite{boros1989closed}. We first derive the exact closed-form optimum and its attainment boundary (Theorems~1A, 1B, and 1D), and then prove a sharp statistical impossibility result (Theorem~1C) showing why moment LPs cannot bypass the data-only Clopper-Pearson ceiling without additional assumptions.
+
+\subsection{Theorem 1A: Exact Discrete-Moment Ceiling}
+
+Specializing the Boole-Bonferroni discrete-moment LP framework of Pr\'ekopa~\cite{prekopa1988boole} and Boros and Pr\'ekopa~\cite{boros1989closed} to $m \le r$ factorial moments yields the following closed-form ceiling and exact binomial-inversion attainment criterion.
+
+\begin{namedthm}[Theorem 1A (Exact Moment Ceiling, Pr\'ekopa-Boros LP, $1 \le m \le r$)]
+\label{thm:1A}
+Let $1 \le m \le r$ and $t = r+1 \le n$. For any feasible sequence of factorial moments $(S_0, S_1, \dots, S_m)$ with $S_0 = 1$, every distribution $p$ on $\{0, \dots, n\}$ matching these moments satisfies
+\begin{equation}
+  \Prob(X \ge t) \le \frac{S_m}{\binom{t}{m}}.
+  \label{eq:1A_bound}
+\end{equation}
+Equality in~\eqref{eq:1A_bound} is attained if and only if $p_k^* \ge 0$ for every $k \in \{0, \dots, m-1\}$, where
+\begin{align}
+  p_t^* &= \frac{S_m}{\binom{t}{m}}, \label{eq:1A_pt} \\
+  p_k^* &= \sum_{j=k}^{m-1} (-1)^{j-k} \binom{j}{k} S_j + (-1)^{m-k} \binom{m}{k} \frac{m-k}{t-k} S_m, \qquad k = 0, \dots, m-1. \label{eq:1A_pk}
+\end{align}
+A simple sufficient condition for attainment is $(j+1) S_{j+1} \le S_j$ for all $j = 0, \dots, m-1$.
+\end{namedthm}
+
+\begin{proof}
+Consider the primal LP maximizing $\sum_{k=t}^n p_k$ subject to $p_k \ge 0$ and $\sum_{k=0}^n \binom{k}{j} p_k = S_j$ ($j = 0, \dots, m$). Its dual minimizes $\sum_{j=0}^m y_j S_j$ subject to $\sum_{j=0}^m y_j \binom{k}{j} \ge \1\{k \ge t\}$ for all $k \in \{0, \dots, n\}$. Choose $y_m = 1/\binom{t}{m}$ and $y_j = 0$ for $j \ne m$. Because $\binom{k}{m} \ge 0$ for all $k < t$ and $\binom{k}{m}$ is strictly increasing for $k \ge m$ (hence $\binom{k}{m}/\binom{t}{m} \ge 1$ for $k \ge t$), this $y$ is dual-feasible. Weak duality gives $\Prob(X \ge t) \le S_m / \binom{t}{m}$.
+
+For exact attainment, observe that the dual slack $\binom{k}{m}/\binom{t}{m} - \1\{k \ge t\}$ vanishes if and only if $k \in \{0, \dots, m-1\} \cup \{t\}$: it is strictly positive for $m \le k \le r$ (since $\binom{k}{m} \ge 1$ and $\1\{k \ge t\} = 0$) and strictly positive for $k > t$ (since $\binom{k}{m} > \binom{t}{m}$). The primal feasible set is compact, so the supremum is attained. By complementary slackness, equality in~\eqref{eq:1A_bound} holds if and only if there exists a nonnegative distribution supported on $\{0, \dots, m-1\} \cup \{t\}$ matching $(S_0, \dots, S_m)$.
+
+On this support, the $m$-th moment equation immediately determines $p_t^* = S_m / \binom{t}{m}$. For $j = 0, \dots, m-1$, the remaining moment equations form an upper-triangular Pascal system:
+\[
+  \sum_{k=j}^{m-1} \binom{k}{j} p_k = S_j - \binom{t}{j} p_t^*.
+\]
+By binomial inversion, the unique solution is
+\[
+  p_k^* = \sum_{j=k}^{m-1} (-1)^{j-k} \binom{j}{k} S_j - p_t^* \sum_{j=k}^{m-1} (-1)^{j-k} \binom{j}{k} \binom{t}{j}.
+\]
+Using the identity $\binom{j}{k}\binom{t}{j} = \binom{t}{k}\binom{t-k}{j-k}$ and the alternating binomial sum $\sum_{i=0}^{M} (-1)^i \binom{a}{i} = (-1)^M \binom{a-1}{M}$ with $a = t - k \ge 2$ and $M = m - 1 - k$, the coefficient of $-p_t^*$ simplifies to $(-1)^{m-1-k} \binom{t}{k} \binom{t-k-1}{m-1-k}$. Substituting $p_t^* = S_m / \binom{t}{m}$ and applying $\binom{t-k-1}{m-1-k} = \frac{m-k}{t-k}\binom{t-k}{m-k}$ together with $\binom{t}{k}\binom{t-k}{m-k} = \binom{t}{m}\binom{m}{k}$ yields~\eqref{eq:1A_pk}, where all denominators $t - k$ are strictly positive because $k < m < t$.
+
+Finally, assume $(j+1) S_{j+1} \le S_j$ for $j = 0, \dots, m-1$. Fix $k \in \{0, \dots, m-1\}$ and define the nonnegative magnitudes $T_j = \binom{j}{k} S_j$ for $k \le j \le m-1$ and $T_m = \binom{m}{k}\frac{m-k}{t-k} S_m$. Without dividing by potentially zero moments, for every $k \le j \le m-2$ we have
+\[
+  T_{j+1} = \binom{j+1}{k} S_{j+1} = \binom{j}{k}\frac{j+1}{j+1-k} S_{j+1} \le \frac{T_j}{j+1-k} \le T_j.
+\]
+For the terminal term $T_m$, similarly
+\[
+  T_m = \binom{m-1}{k} \frac{m}{m-k} \cdot \frac{m-k}{t-k} S_m = \binom{m-1}{k} \frac{m S_m}{t-k} \le \frac{T_{m-1}}{t-k} \le T_{m-1}.
+\]
+Hence $p_k^* = \sum_{j=k}^m (-1)^{j-k} T_j$ is an alternating sum of non-increasing nonnegative terms beginning with $+T_k \ge 0$, so $p_k^* \ge 0$.
+\end{proof}
+
+\begin{namedrem}[Remark (Information Collapse of Lower Moments)]
+Whenever the nonnegativity conditions $p_k^* \ge 0$ ($k = 0, \dots, m-1$) hold, the lower moments $S_1, \dots, S_{m-1}$ carry \emph{zero} additional information about the worst-case failure probability beyond $S_m$. For $m=1$, the condition is simply $S_1 \le t$; for $m=2$, it reduces to $2S_2 \le r S_1$ and $S_1 - 2S_2 / t \le 1$, which hold with wide margin across all real storage fleets. Note that rarity alone is not the mathematical hypothesis; the exact hypothesis is the nonnegativity of~\eqref{eq:1A_pk}.
+\end{namedrem}
+
+\subsection{Theorem 1B: Interval-Valued Moments}
+
+In empirical deployments, moments are known only up to uncertainty intervals $S_j \in [L_j, U_j]$ ($j = 1, \dots, m$, with $L_0 = U_0 = 1$).
+
+\begin{namedthm}[Theorem 1B (Interval-Moment LP Duality)]
+\label{thm:1B}
+Suppose the moment intervals $\prod_{j=1}^m [L_j, U_j]$ contain at least one feasible moment vector of a probability law on $\{0, \dots, n\}$. Then by strong LP duality on a compact polytope,
+\begin{equation}
+  \sup_{p:\, S_j(p) \in [L_j, U_j]} \Prob(X \ge t)
+  = \min_{y \in \mathbb{R}^{m+1}} \left\{ y_0 + \sum_{j=1}^m \bigl(y_j^+ U_j - y_j^- L_j\bigr)
+    : \sum_{j=0}^m y_j \binom{k}{j} \ge \1\{k \ge t\}\ \forall\, k \le n \right\},
+  \label{eq:1B_dual}
+\end{equation}
+where $y_j^+ = \max(y_j, 0)$ and $y_j^- = \max(-y_j, 0)$. Moreover, this supremum equals $U_m / \binom{t}{m}$ if and only if there exists $s = (s_1, \dots, s_{m-1}) \in \prod_{j=1}^{m-1} [L_j, U_j]$ such that every inverted mass $p_k^*(s_1, \dots, s_{m-1}, U_m) \ge 0$ ($k = 0, \dots, m-1$).
+\end{namedthm}
+
+\begin{proof}
+Splitting each moment constraint $L_j \le \sum_k \binom{k}{j} p_k \le U_j$ into two inequalities with nonnegative dual variables $y_j^+, y_j^-$ and writing $y_j = y_j^+ - y_j^-$ yields~\eqref{eq:1B_dual} by standard LP duality on the compact simplex. Applying Theorem~1A at the upper endpoint $S_m = U_m$ proves the exact equality criterion: $U_m/\binom{t}{m}$ is a valid upper bound for all feasible laws, and it is attained if and only if some feasible $s \in \prod_{j<m}[L_j, U_j]$ makes the unique optimal support $\{0,\dots,m-1\}\cup\{t\}$ nonnegative.
+\end{proof}
+
+Note that lower limits $L_j$ ($j < m$) do not change the optimal value $U_m / \binom{t}{m}$ \emph{while the equality-feasibility condition remains satisfied}, although tightening $L_j$ can cause that condition to fail and force the optimal dual onto a different basis.
+
+\subsection{Theorem 1C: The Data-Only Certification Ceiling}
+
+Theorem~1A might appear to offer a loophole around direct failure counting: if $m=2$ or $m=3$ moments can be estimated from finite telemetry, perhaps $S_m / \binom{t}{m}$ certifies many more nines than waiting to observe $t$-drive losses directly. Theorem~1C proves that this loophole is illusory in the nonparametric setting.
+
+\begin{namedthm}[Theorem 1C (Data-Only Certification Ceiling)]
+\label{thm:1C}
+Let $N \ge 1$ and $0 < \alpha < 1$. Let $U = U(X_1, \dots, X_N)$ be any $(1-\alpha)$ upper confidence bound for $G_t = \Prob(X \ge t)$ that is uniformly valid over all probability laws on $\{0, \dots, n\}$ from $N$ i.i.d.\ windows: $\Prob_P^N(U < G_t(P)) \le \alpha$ for every law $P$ on $\{0, \dots, n\}$. Then for any law $P_0$ with $G_t(P_0) = 0$ and every $q \in [0, 1)$,
+\begin{equation}
+  P_0^N(U < q) \le \alpha (1 - q)^{-N}.
+  \label{eq:1C_ineq}
+\end{equation}
+In particular, on all-zero data ($X_1 = \dots = X_N = 0$), no deterministic, uniformly valid $(1-\alpha)$ upper confidence procedure over all laws on $\{0, \dots, n\}$ can beat the zero-success Clopper-Pearson bound~\cite{clopper1934use}:
+\begin{equation}
+  U(0, \dots, 0) \ge 1 - \alpha^{1/N} \approx \frac{\ln(1/\alpha)}{N}.
+  \label{eq:1C_CP}
+\end{equation}
+\end{namedthm}
+
+\begin{proof}
+Fix any $P_0$ with $G_t(P_0) = 0$ and any $q \in [0, 1)$. Define the contaminated distribution $P_q = (1 - q) P_0 + q \delta_t$, which is a valid probability law on $\{0, \dots, n\}$ satisfying $G_t(P_q) = q$. Under $P_q^N$, with probability $(1 - q)^N$ none of the $N$ draws comes from the $\delta_t$ component, and conditioned on this event the sample is distributed identically to $P_0^N$. Uniform validity therefore implies
+\[
+  \alpha \ge P_q^N(U < q) \ge (1 - q)^N P_0^N(U < q),
+\]
+proving~\eqref{eq:1C_ineq}. Now specialize to $P_0 = \delta_0$ and a deterministic procedure $U$. Suppose for contradiction that $U(0, \dots, 0) < 1 - \alpha^{1/N}$, and choose any $q$ satisfying $U(0, \dots, 0) < q < 1 - \alpha^{1/N}$. Then $P_0^N(U < q) = 1$, so~\eqref{eq:1C_ineq} forces $1 \le \alpha(1 - q)^{-N}$, i.e., $(1 - q)^N \le \alpha$ and hence $q \ge 1 - \alpha^{1/N}$, contradicting $q < 1 - \alpha^{1/N}$. Therefore $U(0, \dots, 0) \ge 1 - \alpha^{1/N}$.
+\end{proof}
+
+\begin{namedthm}[Corollary 1C.1 (The Moment Route Is Strictly Worse on All-Zero Data for $t < n$)]
+\label{cor:1C_moment_worse}
+Let $U_m$ be any deterministic, uniformly valid $(1-\alpha)$ upper confidence bound for $S_m = \E[\binom{X}{m}]$ over all laws on $\{0, \dots, n\}$ from $N$ i.i.d.\ windows. Replacing $\delta_t$ by $\delta_n$ in the proof of Theorem~1C gives $S_m((1-q)\delta_0 + q\delta_n) = q \binom{n}{m}$, so on all-zero data $U_m(0, \dots, 0) \ge \binom{n}{m}(1 - \alpha^{1/N})$, and therefore plugging $U_m$ into Theorem~1A yields
+\[
+  \frac{U_m(0, \dots, 0)}{\binom{t}{m}} \ge \frac{\binom{n}{m}}{\binom{t}{m}} \bigl(1 - \alpha^{1/N}\bigr),
+\]
+which is strictly worse than~\eqref{eq:1C_CP} whenever $1 \le m \le t < n$ (and equals~\eqref{eq:1C_CP} when $t = n$).
+\end{namedthm}
+
+For a canonical $17+3$ stripe ($n=20, t=4, m=2$), $\binom{20}{2}/\binom{4}{2} = 190/6 = 31.67\times$, costing $1.50$ nines relative to direct Clopper-Pearson counting of losses. For randomized confidence procedures, the probability inequality~\eqref{eq:1C_ineq} still governs the distribution of $U$ on all-zero data, preventing reliable circumvention of $1 - \alpha^{1/N}$. Crucially, ordinary empirical bootstrap intervals for $S_m$ violate uniform coverage here: on all-zero (or zero-catastrophe) data, bootstrap resamples never draw an unseen $X = n$ catastrophe atom and therefore hide the contamination risk exposed by Theorem~1C. When evaluating aggregate fleet telemetry, dividing total drive-days by stripe width $n$ does not establish that the resulting nominal stripe observations are independent; rather, applying Theorem~1C to that nominal count defines an \emph{optimistic independent-exposure benchmark}. Every nine claimed beyond $\log_{10}(N / \ln(1/\alpha))$ under this benchmark comes from an explicit structural assumption, not from the data alone.
+
+\subsection{Theorem 1D: The Boundary Case $m = r+1$}
+
+\begin{namedthm}[Theorem 1D (Boundary Moment Ceiling, Pr\'ekopa-Boros Case $m = t$)]
+\label{thm:1D}
+For $m = t = r+1 \le n$ and any feasible moment sequence $(S_0, \dots, S_t)$ with $S_0 = 1$,
+\begin{equation}
+  \sup_{p} \Prob(X \ge t) \le S_t,
+  \label{eq:1D_bound}
+\end{equation}
+with equality if and only if $p_k^* = \sum_{j=k}^t (-1)^{j-k}\binom{j}{k} S_j \ge 0$ for every $k \in \{0, \dots, t-1\}$ (meaning a distribution supported on $\{0, \dots, t\}$ matches the moments). Empirically, certifying $G_t \le \varepsilon \in (0, 1)$ at confidence $1 - \alpha$ even on all-zero i.i.d.\ data requires at least
+\begin{equation}
+  N \ge \left\lceil \frac{\ln(1/\alpha)}{-\ln(1 - \varepsilon)} \right\rceil \approx \ln(1/\alpha) \cdot 10^{\text{nines}}
+  \label{eq:1D_samples}
+\end{equation}
+independent observation windows.
+\end{namedthm}
+
+\begin{proof}
+Setting $y_t = 1$ and $y_j = 0$ ($j < t$) in the dual of Theorem~1A gives $\binom{k}{t} \ge \1\{k \ge t\}$ with equality exactly on $\{0, \dots, t\}$, proving $\sup \Prob(X \ge t) \le S_t$ and the stated attainment condition by binomial inversion. Unlike an unconditional equality, the bound can be strictly loose when the inverted masses become negative: for instance, with $n=3, t=2$, and deterministic $X \equiv 3$, we have $S_1 = 3, S_2 = 3$, so $\sup \Prob(X \ge 2) = 1 < S_2 = 3$ (and indeed $p_1^* = S_1 - 2S_2 = -3 < 0$). Equation~\eqref{eq:1D_samples} follows directly from solving $1 - \alpha^{1/N} \le \varepsilon$ in Theorem~1C.
+\end{proof}
+
+\section{Pricing Structural Tail Assumptions}
+\label{sec:thm2}
+
+Since data alone stalls near four nines on real fleets, any claim of $11$--$15$ nines must rest on structural assumptions that restrict how higher-order failure tails decay. Rather than burying these assumptions inside opaque parametric simulators, we formulate three explicit, transparent tail-shape classes and compute the exact worst-case ceiling of each.
+
+\subsection{Proper Normalization of Failure Excitation}
+
+Suppose $X \sim \mathrm{Bin}(n, p_W)$ under independent drive failures. Because the binomial pmf ratios $p_{j+1}/p_j = \frac{(n-j)p_W}{(j+1)(1-p_W)}$ are strictly decreasing in $j$, the tail ratios satisfy
+\begin{equation}
+  \frac{G_{j+1}}{G_j} \le \frac{p_{j+1}}{p_j} = \frac{(n-j) p_W}{(j+1)(1 - p_W)}, \qquad j = 0, 1, \dots, n-1.
+  \label{eq:binom_ratio}
+\end{equation}
+Notice the combinatorial factor $1/(j+1)$ in the denominator: in a fixed vulnerability window $W$, the $j+1$ failures can occur in any order, reducing the marginal hazard of reaching $j+1$ concurrent failures relative to a window restarted after each failure. Defining the \emph{tail-normalized excitation factor} $\tilde{\kappa}_j$ via
+\begin{equation}
+  G_{j+1} \le a_j G_j, \qquad a_j = \min\!\left(1,\, \tilde{\kappa}_j \frac{(n-j) p_W}{j+1}\right),
+  \label{eq:ktilde_def}
+\end{equation}
+so that the empirical tail-normalized excitation at order $j$ is $\tilde{\kappa}_j \coloneqq \frac{G_{j+1}/G_j}{(n-j) p_W / (j+1)} = (j+1) \kappa_j$ (where $\kappa_j \coloneqq \frac{G_{j+1}/G_j}{(n-j) p_W}$ is the unnormalized ratio), places independent failures cleanly at $\tilde{\kappa}_j \le 1/(1 - p_W) \approx 1$. Omitting the $1/(j+1)$ factor (using unnormalized $a_j^{\text{raw}} = \min(1, \kappa_j (n-j) p_W)$, appropriate for a sequential cascade window that resets after every failure) shifts the independence benchmark to $\kappa_j \approx 1/(j+1)$, giving away $\sum_{j=2}^r \log_{10}(j+1)$ nines ($\log_{10}(3 \cdot 4) \approx 1.08$ nines at $r=3$, and $\log_{10}(3 \cdot 4 \cdot 5) \approx 1.78$ nines at $r=4$) if one sets $\kappa_j = 1$. Throughout this paper, $\tilde{\kappa}_j$ always refers to this exact tail-ratio definition~\eqref{eq:ktilde_def} (not a factorial-moment ratio). Theorem~2A covers both normalizations simultaneously through arbitrary positive caps $a_j \in (0, 1]$.
+
+\subsection{Theorem 2A: Exact Bounded-Excitation Ceilings}
+
+\begin{namedthm}[Theorem 2A (Bounded Excitation, Low and High Regimes)]
+\label{thm:2A}
+Assume $S_1 > 0$ (if $S_1 = 0$, then $G_t = 0$) and suppose $G_{j+1} \le a_j G_j$ for $j = 1, \dots, r$ with caps $a_j \in (0, 1]$. (If any $a_j = 0$, then $G_{j+1} = \dots = G_t = 0$ immediately.) Define $A_j \coloneqq \prod_{i=j}^r a_i$ for $1 \le j \le r$, $A_t \coloneqq 1$, and
+\[
+  B_1 \coloneqq \sum_{j=1}^{t} \frac{1}{A_j}, \qquad B_2 \coloneqq \sum_{j=2}^{t} \frac{j-1}{A_j}.
+\]
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*)]
+  \item \textbf{Low Regime.} Every admissible survival vector satisfies
+  \begin{equation}
+    G_t \le \frac{S_2}{B_2},
+    \label{eq:2A_low}
+  \end{equation}
+  certified by the explicit nonnegative telescoping dual identity (setting $w_1 = 0$ and $w_j = \sum_{i=2}^j \frac{i-1}{a_i \cdots a_j} \ge 0$ for $2 \le j \le r$):
+  \begin{equation}
+    S_2 - B_2 G_t = \sum_{j=2}^{r} w_j (a_j G_j - G_{j+1}) + \sum_{j > t} (j-1) G_j.
+    \label{eq:2A_dual}
+  \end{equation}
+  Equality in~\eqref{eq:2A_low} is attained if and only if $S_2/S_1 \le B_2/B_1$ and $S_1 - (S_2/B_2)\sum_{j=2}^t A_j^{-1} \le 1$, by the distribution $G_j^* = G_t^* / A_j$ ($2 \le j \le t$), $G_j^* = 0$ ($j > t$), and $G_1^* = S_1 - \sum_{j=2}^t G_j^*$.
+
+  \item \textbf{High Regime ($S_2/S_1 > B_2/B_1$, $n > t$).} Let $c \coloneqq (n + t - 1)/2$ and $D \coloneqq c B_1 - B_2 > 0$. Every admissible survival vector satisfies
+  \begin{equation}
+    G_t \le \frac{c S_1 - S_2}{c B_1 - B_2}.
+    \label{eq:2A_high}
+  \end{equation}
+  Equality holds when $(S_1, S_2)$ lies in the convex cone spanned by the $t$- and $n$-rays (defined in the proof) and the normalization cap $G_t / A_1 \le 1$ is satisfied. Furthermore, if $S_2/S_1 > \bigl(B_2 + \frac{1}{2}(n-t)(n+t-1)\bigr) / (B_1 + n - t)$, then the admissible set is \textbf{empty}: the assumed excitation caps $(a_j)$ are mathematically refuted by $(S_1, S_2)$ alone.
+\end{enumerate}
+\end{namedthm}
+
+\begin{proof}
+\emph{Part (i).} For $2 \le j \le r$, we verify $a_j w_j - w_{j-1} = j - 1$ directly from the definition of $w_j$, and at the top index $w_r = \sum_{i=2}^r (i-1)/A_i = B_2 - (t-1)$. Expanding the right-hand side of~\eqref{eq:2A_dual} collects the coefficient of $G_j$ as $j - 1$ for $2 \le j \le r$, $(t-1) - B_2$ for $j = t$, and $j-1$ for $j > t$. Using $S_2 = \sum_{j=2}^n (j-1)G_j$ recovers~\eqref{eq:2A_dual} identically (including $r = 1$, where the first sum is empty). Since $w_j \ge 0$, $a_j G_j - G_{j+1} \ge 0$, and $G_j \ge 0$, we obtain $G_t \le S_2 / B_2$. Equality forces $G_j = G_t / A_j$ for $2 \le j \le t$ and $G_j = 0$ for $j > t$, uniquely fixing $G_1 = S_1 - \sum_{j=2}^t G_j$; this yields a valid survival vector ($1 \ge G_1 \ge G_2 / a_1$) if and only if the two stated inequalities hold.
+
+\emph{Part (ii).} Set $b_j = a_j$ for $1 \le j < t$ and $b_j = 1$ for $t \le j < n$. Before imposing $G_1 \le 1$, the homogeneous cone $\{G \ge 0 : G_{j+1} \le b_j G_j\}$ is generated by the $n$ extreme rays $v^{(k)}$ ($1 \le k \le n$), defined by $v_j^{(k)} = (\prod_{i=j}^{k-1} b_i)^{-1}$ for $j \le k$ and $0$ for $j > k$. Indeed, any admissible $G$ decomposes as $G = \sum_{k=1}^n \lambda_k v^{(k)}$ with nonnegative weights $\lambda_k = G_k - G_{k+1}/b_k$ ($k < n$) and $\lambda_n = G_n$. Since $n > t$, we have $c = (n+t-1)/2 > t-1$, so $D = \sum_{j=1}^t (c - (j-1))/A_j > 0$. For $k < t$, the target coordinate $v_t^{(k)} = 0$, while $S_2(v^{(k)})/S_1(v^{(k)}) \le k - 1 < c$, so $(c S_1(v^{(k)}) - S_2(v^{(k)}))/D > 0$. For $k \ge t$, we have $v_t^{(k)} = 1$, $S_1(v^{(k)}) = B_1 + k - t$, and $S_2(v^{(k)}) = B_2 + \frac{1}{2}(k - t)(k + t - 1)$, whence
+\[
+  \frac{c S_1(v^{(k)}) - S_2(v^{(k)})}{D}
+  = 1 + \frac{(k - t)\bigl(c - (k + t - 1)/2\bigr)}{D}
+  = 1 + \frac{(k - t)(n - k)}{2 D} \ge 1,
+\]
+with equality precisely on $k \in \{t, n\}$. By linearity over the conic decomposition,~\eqref{eq:2A_high} holds for all admissible $G$, and equality is attained by nonnegative combinations of $v^{(t)}$ and $v^{(n)}$ matching $(S_1, S_2)$ provided $G_1 = G_t / A_1 \le 1$. Because $S_2(v^{(k)})/S_1(v^{(k)})$ is maximized over all $k \in \{1, \dots, n\}$ at $k = n$, any $(S_1, S_2)$ exceeding $S_2(v^{(n)})/S_1(v^{(n)})$ lies outside the cone and refutes the assumed caps.
+\end{proof}
+
+Setting $a_j \equiv 1$ recovers $B_1 = t$, $B_2 = \binom{t}{2}$, Theorem~1A at $m=2$, and the high-regime bound $[(n+t-1)S_1 - 2S_2]/(tn)$. Before cap saturation ($a_j < 1$), $B_2 \approx 1/A_2 = (\prod_{j=2}^r a_j)^{-1}$, yielding the annualized pricing law:
+\begin{equation}
+  \text{nines}_{\text{ann}}(\tilde{\kappa}) \approx -\log_{10}\!\left(\frac{365.25}{W_{\text{days}}}\right) - \log_{10} S_2 - \sum_{j=2}^{r} \log_{10}\!\left(\tilde{\kappa}_j \frac{(n-j) p_W}{j+1}\right),
+  \label{eq:2A_nines}
+\end{equation}
+so \emph{each decade increase in the assumed excitation cap $\tilde{\kappa}$ costs asymptotically $r - 1$ nines} ($3$ nines per decade for $\mathrm{RS}(14,10)$ and $\mathrm{RS}(20,16)$). With interval moments $[L_1, U_1]$ and $[L_2, U_2]$ possessing simultaneous coverage, $U_2 / B_2(U_1)$ remains a valid conservative upper bound because $p_W = S_1/n$ enters $a_j$ monotonically.
+
+\paragraph{Falsifiability Boundary.}
+If $N_j$ windows reach $X \ge j$ with zero escalations to $X \ge j+1$, Clopper-Pearson excludes only $a_j > 1 - \alpha^{1/N_j}$. On a typical year-long fleet where $N_2 \approx 13$ double-failure windows occur under independence ($n=20, r=3, p_W=3\times 10^{-4}, N=7.8\times 10^5$), observing zero triples rules out only $G_3/G_2 > 0.206$, i.e., $\kappa_2 > 38.1$ (compared to $\kappa_2 = 1$). Higher-order caps $a_3, a_4$ are therefore fundamentally assumed rather than directly tested.
+
+\subsection{Theorem 2B: Parameter-Free Non-Increasing Excitation After First Failure}
+
+Standard log-concavity (increasing failure rate, IFR) starting at $j = 0$ imposes $G_{j+1}/G_j \le G_1/G_0 = G_1$, which implies $G_{i+j} \le G_i G_j$ and forces $S_2 = \sum_{i,j \ge 1} G_{i+j} \le S_1^2$; that condition is immediately violated whenever pair failures exceed roughly $2\times$ the independent rate. Imposing non-increasing tail ratios only \emph{after the first failure} ($j \ge 1$) permits arbitrary first-to-second failure clustering while still yielding a parameter-free exact ceiling.
+
+\begin{namedthm}[Theorem 2B (Non-Increasing Excitation for $j \ge 1$)]
+\label{thm:2B}
+Suppose the tail probabilities satisfy the cross-product log-concavity condition $G_{j+1}^2 \ge G_j G_{j+2}$ for all $j \ge 1$ (equivalently, $G_{j+1}/G_j$ is non-increasing on $\{1, \dots, k_{\max}\}$ where $G_j > 0$, avoiding $0/0$). If $S_2 = 0$, then $G_t = 0$. Otherwise, assume $0 < 2 S_2 \le r S_1$, and let $\rho \in (0, 1]$ be the unique root of
+\begin{equation}
+  M(\rho) \coloneqq \frac{\sum_{i=0}^{r} i \rho^i}{\sum_{i=0}^{r} \rho^i} = \frac{S_2}{S_1}, \qquad
+  G_1^* \coloneqq \frac{S_1}{\sum_{i=0}^{r} \rho^i}.
+  \label{eq:2B_rho}
+\end{equation}
+Then $G_t \le G_1^* \rho^r$ for every admissible law. Whenever $G_1^* \le 1$ (which holds automatically whenever $S_1 \le 1$), this ceiling is \textbf{exact}, attained by $G_j^* = G_1^* \rho^{j-1}$ for $1 \le j \le t$ and $G_j^* = 0$ for $j > t$.
+\end{namedthm}
+
+\begin{proof}
+Write $Z(\rho) = \sum_{i=0}^r \rho^i$. For $r \ge 1$ and $\rho \in (0, 1]$, direct differentiation gives $M'(\rho) = \Var_\rho(i)/\rho > 0$, where $i$ has weights $\propto \rho^i$ on $\{0, \dots, r\}$. Since $M(0^+) = 0$ and $M(1) = r/2$, a unique $\rho \in (0, 1]$ solves~\eqref{eq:2B_rho}.
+
+Suppose for contradiction that an admissible survival vector $G'$ matches $(S_1, S_2)$ and satisfies $G'_t > G_t^* = G_1^* \rho^r > 0$. Monotonicity ensures $G'_j > 0$ for all $1 \le j \le t$, so $h_j \coloneqq \ln G'_j - \ln G_j^*$ is well-defined and concave on $\{1, \dots, t\}$ (because $\ln G_j^*$ is affine in $j$ while $\ln G'_j$ is concave by $G_{j+1}'^2 \ge G'_j G'_{j+2}$). Since $h_t > 0$, the positive set $\{j \le t : G'_j > G_j^*\}$ is a discrete interval ending at $t$. For $j > t$, $G_j^* = 0$ implies $G'_j - G_j^* \ge 0$. Thus the difference sequence $d_j = G'_j - G_j^*$ ($j \ge 1$) has at most one sign change, from negative to positive. Because $\sum_{j \ge 1} d_j = S_1 - S_1 = 0$ and $d_t > 0$, there exists an index $j_0 \in \{2, \dots, t\}$ such that $d_j \le 0$ for $j < j_0$ and $d_j \ge 0$ for $j \ge j_0$ (with strict positivity at $t$). Consequently,
+\[
+  \sum_{j \ge 1} (j - 1) d_j = \sum_{j \ge 1} (j - j_0) d_j > 0,
+\]
+contradicting $\sum_{j \ge 1} (j-1) d_j = S_2 - S_2 = 0$. Hence $G'_t \le G_1^* \rho^r$. When $G_1^* \le 1$, the candidate $G^*$ is itself a valid survival vector (since $\rho \le 1$) and attains equality.
+\end{proof}
+
+\begin{namedrem}[Remark (Cap-Active Regime When $S_1 > 1$)]
+The cap $G_1^* \le 1$ is automatic whenever $S_1 \le 1$ (since $Z(\rho) \ge 1$), which holds by orders of magnitude in storage fleets ($S_1 \approx 6 \times 10^{-4}$ for 24-hour $\mathrm{RS}(14,10)$). It is not automatic for arbitrary feasible moments: for $r=3, n \ge 4$, and deterministic $X \equiv 2$ ($S_1 = 2, S_2 = 1$),~\eqref{eq:2B_rho} gives $\rho = 0.3635$, $G_1^* = 1.2956 > 1$, and $G_1^* \rho^3 = 0.0622$, whereas $\Var(X) = 2S_2 + S_1 - S_1^2 = 0$ forces the true ceiling to be $0$. Thus $G_1^* \rho^r$ always remains a valid upper bound by the single-crossing proof, while exact attainment requires $G_1^* \le 1$.
+\end{namedrem}
+
+\subsection{Theorem 2C: Exchangeability Versus Conditional-i.i.d.\ Frailty Mixtures}
+
+A common intuition in reliability engineering is that enforcing \emph{exchangeability} across drives within a stripe or imposing a shared-environment \emph{frailty mixture} ($X \mid \Theta \sim \mathrm{Bin}(n, \Theta)$) should substantially tighten Theorem~1A. We separate the two precisely.
+
+\begin{namedthm}[Proposition 2C.0 (Finite-$n$ Exchangeability Buys Zero Nines)]
+\label{prop:exch}
+For any distribution $p$ on $\{0, \dots, n\}$, drawing $X \sim p$ and then selecting a uniformly random $X$-element subset of $\{1, \dots, n\}$ defines an exchangeable binary failure vector $(I_1, \dots, I_n)$ with $\sum_{i=1}^n I_i = X$. Hence the exact worst-case ceiling over exchangeable drive-failure models equals the unrestricted Theorem~1A ceiling.
+\end{namedthm}
+
+By de Finetti's theorem~\cite{definetti1937prevision,diaconis1980finite}, conditional-i.i.d.\ frailty mixtures $X \mid \Theta \sim \mathrm{Bin}(n, \Theta)$ (with random hazard $\Theta \in [0, 1]$) form a strictly smaller class for finite $n$. Let $\mu_j \coloneqq \E[\Theta^j] = S_j / \binom{n}{j}$, $\sigma^2 \coloneqq \mu_2 - \mu_1^2 \ge 0$, and $F(\theta) \coloneqq \Prob(\mathrm{Bin}(n, \theta) \ge t)$.
+
+\begin{namedthm}[Theorem 2C (Frailty Mixture Ceilings)]
+\label{thm:2C}
+Let $X \mid \Theta \sim \mathrm{Bin}(n, \Theta)$ with $3 \le t < n$.
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*)]
+  \item \textbf{Single-Moment Bound ($1 \le m \le r$).} Let $c_m \coloneqq \max_{\theta \in (0, 1]} F(\theta)/\theta^m$. Then $\Prob(X \ge t) \le c_m \mu_m = c_m S_m / \binom{n}{m}$. Using $\mu_m$ alone improves over Theorem~1A by at most $\log_{10}\!\bigl(2 t^m / (t)_m\bigr)$ nines, where $(t)_m = t(t-1)\cdots(t-m+1)$.
+
+  \item \textbf{Exact Two-Moment Ceiling ($m = 2$).} Let
+  \[
+    \theta_{\mathrm{2C}} \coloneqq \frac{(t-1) - \sqrt{(t-1)(n-t)/(n-2)}}{n-1} \in (0, 1)
+  \]
+  be the first interior sign-change root of $F'''(\theta)$. For $a \in [0, \theta_{\mathrm{2C}}]$, define the continuous quotient on $[a, 1]$ by
+  \[
+    H_a(\theta) \coloneqq
+    \begin{cases}
+      \dfrac{F(\theta) - F(a) - F'(a)(\theta - a)}{(\theta - a)^2}, & \theta \in (a, 1], \\[8pt]
+      \tfrac{1}{2} F''(a), & \theta = a,
+    \end{cases}
+  \]
+  and let $c(a) \coloneqq \max_{\theta \in [a, 1]} H_a(\theta)$, attained at the contact map $\beta_{\mathrm{2C}}(a) \in [a, 1]$ (with $\beta_{\mathrm{2C}}(a) \in (a, 1)$ for $a < \theta_{\mathrm{2C}}$ and $\beta_{\mathrm{2C}}(\theta_{\mathrm{2C}}) = \theta_{\mathrm{2C}}$). Then:
+  \begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+    \item For every $a \in [0, \theta_{\mathrm{2C}}]$, $\E[F(\Theta)] \le F(a) + F'(a)(\mu_1 - a) + c(a)\bigl[(\mu_1 - a)^2 + \sigma^2\bigr]$.
+    \item If $\sigma^2 = 0$, then $\Theta = \mu_1$ almost surely and $\E[F(\Theta)] = F(\mu_1)$.
+    \item If $\sigma^2 > 0$, $\mu_1 \le \theta_{\mathrm{2C}}$, and $\mu_2 \le \mu_1 \beta_{\mathrm{2C}}(0)$, then there exists $a \in [0, \mu_1)$ attaining exact equality, achieved by the two-atom frailty law supported on $\{a, \beta_{\mathrm{2C}}(a)\}$ satisfying $(\mu_1 - a)(\beta_{\mathrm{2C}}(a) - \mu_1) = \sigma^2$ with mass $w = \sigma^2 / \bigl(\sigma^2 + (\beta_{\mathrm{2C}}(a) - \mu_1)^2\bigr)$ at $\beta_{\mathrm{2C}}(a)$.
+  \end{itemize}
+\end{enumerate}
+\end{namedthm}
+
+\begin{proof}
+\emph{Part (i).} By definition of $c_m$, $F(\theta) \le c_m \theta^m$ on $[0, 1]$, so taking expectations gives $\Prob(X \ge t) \le c_m \mu_m$. Evaluating at $\theta = t/n$, the mean of $\mathrm{Bin}(n, t/n)$ is the integer $t$, so its median is $t$ and $F(t/n) \ge 1/2$. Therefore $c_m \ge \frac{1}{2}(n/t)^m$, and the ratio of Theorem~1A to the frailty bound is $\frac{\binom{n}{m}}{c_m \binom{t}{m}} \le \frac{2 (n)_m / n^m}{(t)_m / t^m} \le \frac{2 t^m}{(t)_m}$.
+
+\emph{Part (ii).} Write $K = t \binom{n}{t}$. Direct differentiation of the incomplete beta representation $F'(\theta) = K \theta^{t-1}(1-\theta)^{n-t}$ gives
+\[
+  F''(\theta) = K \theta^{t-2}(1-\theta)^{n-t-1}\bigl[(t-1) - (n-1)\theta\bigr],
+\]
+and on $(0, 1)$ we have $F'''(\theta) = K \theta^{t-3}(1-\theta)^{n-t-2} P_2(\theta)$ when $t \le n - 2$ (and $F'''(\theta) = K \theta^{n-4}\bigl[(n-2)(n-3) - (n-1)(n-2)\theta\bigr]$ when $t = n - 1$), where the roots of the non-monomial factor are
+\[
+  \theta_\pm = \frac{(t-1) \pm \sqrt{(t-1)(n-t)/(n-2)}}{n-1}.
+\]
+Because $3 \le t < n$, we always have $\theta_{\mathrm{2C}} = \theta_- \in (0, 1)$, while $\theta_+ \in (\theta_{\mathrm{2C}}, 1)$ for $t \le n - 2$ and $\theta_+ = 1$ for $t = n - 1$. In both cases, on $(0, 1)$, $F''$ increases strictly from $0$ on $(0, \theta_{\mathrm{2C}})$ to a strict positive global maximum at $\theta_{\mathrm{2C}}$, decreases strictly past zero on $(\theta_{\mathrm{2C}}, \theta_+)$ to a negative minimum at $\theta_+$, and (when $\theta_+ < 1$) increases to $0$ on $(\theta_+, 1)$ while remaining negative throughout $(\theta_+, 1)$. In particular, $F''$ meets any positive level at most twice on $(0, 1)$.
+
+Fix $a \in [0, \theta_{\mathrm{2C}}]$ and let $Q_a(\theta) = F(a) + F'(a)(\theta - a) + c(a)(\theta - a)^2$. For $\theta \ge a$, $Q_a(\theta) \ge F(\theta)$ by definition of $c(a)$. For $\theta < a$, Taylor's theorem gives $F(\theta) - F(a) - F'(a)(\theta - a) = \frac{1}{2} F''(\xi)(\theta - a)^2$ for some $\xi \in (\theta, a)$; because $F''$ is increasing on $[0, \theta_{\mathrm{2C}}]$, $\frac{1}{2} F''(\xi) \le \frac{1}{2} F''(a) = H_a(a) \le c(a)$, so $Q_a(\theta) \ge F(\theta)$ on all of $[0, 1]$. Taking expectations yields the upper bound.
+
+For uniqueness and continuity of $\beta_{\mathrm{2C}}(a)$: at $a = \theta_{\mathrm{2C}}$, $F''(\theta) < F''(\theta_{\mathrm{2C}})$ for every $\theta > \theta_{\mathrm{2C}}$, so Taylor's remainder gives $H_{\theta_{\mathrm{2C}}}(\theta) < \frac{1}{2}F''(\theta_{\mathrm{2C}}) = H_{\theta_{\mathrm{2C}}}(\theta_{\mathrm{2C}})$, proving the unique maximizer is $\beta_{\mathrm{2C}}(\theta_{\mathrm{2C}}) = \theta_{\mathrm{2C}}$. For every $a \in [0, \theta_{\mathrm{2C}})$ (including $a = 0$, where $F'''(0) = 0$ when $t > 3$), Taylor's theorem on $[a, \theta_{\mathrm{2C}}]$ gives $H_a(\theta_{\mathrm{2C}}) = \frac{1}{2} F''(\xi)$ for some $\xi \in (a, \theta_{\mathrm{2C}})$; because $F''$ is strictly increasing on $[0, \theta_{\mathrm{2C}}]$, we obtain $c(a) \ge H_a(\theta_{\mathrm{2C}}) > \frac{1}{2} F''(a) = H_a(a) \ge 0$, proving both $\beta_{\mathrm{2C}}(a) > a$ and $c(a) > 0$. Moreover, $\beta_{\mathrm{2C}}(a) \ne 1$: since $n - t \ge 1$ implies $F'(1) = 0$, if $\beta = 1$ were a maximizing contact then
+\[
+  (Q_a - F)'(1) = F'(a) + 2 c(a)(1 - a) > 0,
+\]
+contradicting that a nonnegative function $Q_a - F$ vanishing at the right endpoint $\theta = 1$ must satisfy $(Q_a - F)'(1) \le 0$. Thus every maximizer for $a < \theta_{\mathrm{2C}}$ lies in $(a, 1)$ and is an interior contact where both $(Q_a - F)(\beta) = 0$ and $(Q_a - F)'(\beta) = 0$, i.e., a \emph{double zero}. By Rolle's theorem, since $(Q_a - F)'' = 2 c(a) - F''$ has at most two zeros on $(0, 1)$, $Q_a - F$ has at most four zeros counting multiplicity on $[0, 1]$. Because $Q_a - F$ already has a double zero at $a$, two distinct interior maximizers would yield at least six zeros counting multiplicity, a contradiction. Hence $\beta_{\mathrm{2C}}(a)$ is unique for every $a \in [0, \theta_{\mathrm{2C}}]$. Compactness of $[a, 1]$ and joint continuity of $H_a(\theta)$ then imply continuity of $\beta_{\mathrm{2C}}(a)$ on $[0, \theta_{\mathrm{2C}}]$ by Berge's maximum theorem~\cite{berge1963topological}.
+
+Finally, for $\sigma^2 > 0$, $\mu_1 \le \theta_{\mathrm{2C}}$, and $\mu_2 \le \mu_1 \beta_{\mathrm{2C}}(0)$, the continuous function $\psi(a) = (\mu_1 - a)(\beta_{\mathrm{2C}}(a) - \mu_1) - \sigma^2$ satisfies $\psi(0) = \mu_1 \beta_{\mathrm{2C}}(0) - \mu_2 \ge 0$ and $\psi(\mu_1) = -\sigma^2 < 0$. By the intermediate value theorem, there exists $a^* \in [0, \mu_1)$ with $\psi(a^*) = 0$. The two-point law on $\{a^*, \beta_{\mathrm{2C}}(a^*)\}$ with weight $w = \sigma^2 / (\sigma^2 + (\beta_{\mathrm{2C}}(a^*) - \mu_1)^2)$ at $\beta_{\mathrm{2C}}(a^*)$ matches $\mu_1$ and $\mu_2$ and sits entirely where $Q_{a^*} = F$, attaining equality.
+\end{proof}
+
+\begin{table}[t]
+\centering
+\caption{Verification benchmark for Theorems~1A and 2A--2C ($n=20, r=3, t=4, p_W = 3\times 10^{-4}, S_1 = 6\times 10^{-3}$, 7-day window; frailty parameters $\theta_{\mathrm{2C}} = 0.07195, \beta_{\mathrm{2C}}(0) = 0.15555, c_2 = 15.676$). Dispersion is $\kappa_{\text{disp}} = S_2 / (\binom{20}{2}p_W^2)$. Entries report per-window probability bounds and \emph{per-window nines} ($-\log_{10} G_4$); converting 7-day per-window nines to annualized nines subtracts $\log_{10}(365.25/7) = 1.7175$ nines (e.g., $10.41 \to 8.69$ and $5.55 \to 3.83$), leaving all relative gaps invariant. Frailty collapses to the binomial at dispersion 1 ($10.41$ per-window nines) but buys only $0.61$ nines over Theorem~1A at dispersion 2 ($5.85$ vs.\ $5.24$), whereas unnormalized $\kappa$ gives away $1.08$ nines relative to normalized $\tilde{\kappa}$.}
+\label{tab:benchmark20}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Dispersion 1 ($S_2 = 1.71\times 10^{-5}$)} & \multicolumn{2}{c}{Dispersion 2 ($S_2 = 3.42\times 10^{-5}$)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Ceiling on $\Prob(X \ge 4)$ (per window) & Bound & Per-Win.\ Nines & Bound & Per-Win.\ Nines \\
+\midrule
+Moments only, $S_2 / 6$ (Thm~1A) & $2.850 \times 10^{-6}$ & $5.55$ & $5.700 \times 10^{-6}$ & $5.24$ \\
+Exact frailty mixture (Thm~2C) & $3.909 \times 10^{-11}$ & $10.41$ & $1.416 \times 10^{-6}$ & $5.85$ \\
+Unnormalized $\kappa = 1$ / $\kappa = 2$ (Thm~2A) & $4.659 \times 10^{-10}$ & $9.33$ & $3.687 \times 10^{-9}$ & $8.43$ \\
+Non-increasing excitation (Thm~2B) & $1.373 \times 10^{-10}$ & $9.86$ & $1.086 \times 10^{-9}$ & $8.96$ \\
+Normalized $\tilde{\kappa} = 1$ / $\tilde{\kappa} = 2$ (Thm~2A) & $3.910 \times 10^{-11}$ & $10.41$ & $3.117 \times 10^{-10}$ & $9.51$ \\
+True $\mathrm{Bin}(20, p_W)$ (reference) & $3.909 \times 10^{-11}$ & $10.41$ & n/a & n/a \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:benchmark20} illustrates the sharp behavioral contrast across all four assumption classes on a canonical $17+3$ benchmark ($n=20, r=3, p_W = 3\times 10^{-4}$, reported in per-window nines). Frailty mixtures behave bimodally: at zero dispersion ($\sigma^2 = 0$), $\Theta = \mu_1$ collapses to the exact binomial ($10.41$ per-window nines, or $8.69$ annualized nines at 7d), whereas for any fixed dispersion $\kappa_{\text{disp}} > 1$ the worst-case frailty law places a tiny atom near $\beta_{\mathrm{2C}}(a) \approx 0.155$ (a severe temporary stress event), keeping the ceiling of the same order as $S_2$ and buying only $0.61$ nines over Theorem~1A at dispersion 2 ($5.85$ vs.\ $5.24$ per-window nines).
+
+\section{Empirical Audit on Nine Quarters of Backblaze Telemetry}
+\label{sec:empirical}
+
+We now instantiate our certification ladder on real production failure data: nine consecutive quarters of Backblaze Drive Stats~\cite{backblaze2024drivestats} (July~1, 2024 through September~30, 2026; 822 calendar days, 267,446,913 drive-days, 259,795,984 slotted drive-days, 6,797 storage pods, 343 vaults, and 10,314 slotted drive failures, corresponding to a $1.40$--$1.55\%$ annualized failure rate).
+
+\subsection{Optimistic Independent-Exposure Benchmark and Exact Rational Moment LPs}
+
+\begin{table}[t]
+\centering
+\caption{Optimistic independent-exposure 95\% Clopper-Pearson (Theorem~1C) benchmark across nine quarters of Backblaze telemetry (all 267.4M drive-days divided by stripe width $n$, assuming idealized independent zero-loss stripe-windows), compared with parametric diverse-parallel baseline estimates computed on the same Backblaze dataset. Dividing aggregate drive-days by $n$ does not establish independence across virtual stripes; every nine claimed above this optimistic benchmark belongs to the Assumed Nines Gap.}
+\label{tab:ro3}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Code & $n$ & Nominal Stripe-Days & Stripe-Years & 95\% i.i.d.\ Bench.\ (Nines) & Parametric Est.\ (Nines) \\
+\midrule
+$\mathrm{RS}(12,9)$ & 12 & $22{,}287{,}242$ & $61{,}019.1$ & $4.31$ & $11.76$ \\
+$\mathrm{RS}(14,10)$ & 14 & $19{,}103{,}350$ & $52{,}302.1$ & $4.24$ & $15.47$ \\
+$\mathrm{RS}(20,16)$ & 20 & $13{,}372{,}345$ & $36{,}611.5$ & $4.09$ & $14.58$ \\
+$T_{3\times 12}(1,1,2)$ & 36 & $7{,}429{,}080$ & $20{,}339.7$ & $3.83$ & $17.29$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ro3} quantifies the optimistic independent-exposure benchmark of Theorem~1C across four production erasure codes. Even if all 267.4 million drive-days were partitioned into $N$ statistically independent zero-loss stripe-windows of width $n$, deterministic distribution-free procedures would certify at most $3.83$--$4.31$ nines at $95\%$ confidence. Because physical drives share correlated pod, vault, and calendar stressors, dividing aggregate drive-days by $n$ does not establish independence of virtual stripes and serves as an upper benchmark on direct observational certification. For $\mathrm{RS}(14,10)$, the gap between this optimistic $4.24$-nine benchmark and standard parametric diverse-parallel modeling ($15.47$ nines) spans $11.23$ orders of magnitude.
+
+Next, we extract plug-in empirical factorial moments $S_1, \dots, S_4$ (accumulated in \texttt{float64} and converted to exact rationals) across three physical placement regimes (within a single pod \texttt{same\_pod}, across pods within a single vault \texttt{same\_vault\_cross\_pod}, and across pods fleet-wide \texttt{fleet\_cross\_pod}) and perform exact rational optimization for these rationalized plug-in empirical moments. Across all 33 single-site configurations ($\mathrm{RS}(12,9)$ for $m=1..3$, and $\mathrm{RS}(14,10)$ and $\mathrm{RS}(20,16)$ for $m=1..4$, across all three placements), every exact rational LP solution agrees identically with Theorem~1A's closed-form formula $S_m / \binom{r+1}{m}$ and satisfies the primal nonnegativity criterion.
+
+\begin{table}[t]
+\centering
+\caption{Exact discrete-moment LP durability ceilings (annualized nines, $-\log_{10}\ADLP$, with 24h repair window) on nine quarters of Backblaze telemetry, showing both point-moment ceilings and 95\% bootstrap-conservative moment ceilings in parentheses. Even at $m=3$ under fleet-diverse cross-pod placement, $\mathrm{RS}(14,10)$ reaches only $8.69$ nines ($2.31$ nines below 11 nines and $6.77$ nines below the $15.47$-nine parametric diverse-parallel baseline).}
+\label{tab:moment_lps}
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Code & Placement (24h) & $m = 1$ & $m = 2$ & $m = 3$ & $m = 4$ \\
+\midrule
+$\mathrm{RS}(12,9)$ & Same-Pod & $1.33$ ($1.32$) & $3.35$ ($3.28$) & $4.50$ ($4.25$) & n/a \\
+& Same-Vault (Cross-Pod) & $1.33$ ($1.29$) & $4.31$ ($4.18$) & $6.42$ ($6.15$) & n/a \\
+& Fleet-Diverse (Cross-Pod) & $1.33$ ($1.31$) & $5.03$ ($4.98$) & $8.51$ ($8.42$) & n/a \\
+\midrule
+$\mathrm{RS}(14,10)$ & Same-Pod & $1.36$ ($1.35$) & $3.43$ ($3.36$) & $4.68$ ($4.45$) & $5.45$ ($5.04$) \\
+& Same-Vault (Cross-Pod) & $1.36$ ($1.32$) & $4.40$ ($4.26$) & $6.60$ ($6.32$) & $8.38$ ($7.98$) \\
+& Fleet-Diverse (Cross-Pod) & $1.36$ ($1.34$) & $5.12$ ($5.06$) & $8.69$ ($8.61$) & $12.06$ ($11.93$) \\
+\midrule
+$\mathrm{RS}(20,16)$ & Same-Pod & $1.21$ ($1.20$) & $3.12$ ($3.04$) & $4.19$ ($3.95$) & $4.77$ ($4.35$) \\
+& Same-Vault (Cross-Pod) & $1.21$ ($1.17$) & $4.08$ ($3.94$) & $6.09$ ($5.81$) & $7.68$ ($7.29$) \\
+& Fleet-Diverse (Cross-Pod) & $1.21$ ($1.18$) & $4.80$ ($4.74$) & $8.20$ ($8.11$) & $11.38$ ($11.23$) \\
+\midrule
+$T_{3\times 12}(1,1,2)$ & Same-Pod (all 36) & $1.21$ & $3.22$ & $4.45$ & $4.94$ \\
+& 3-DC Same-Pod/Site & $1.19$ & $3.56$ & $5.21$ & $6.64$ \\
+& 3-DC Cross-Pod/Site & $1.19$ & $4.69$ & $7.95$ & $11.00$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:moment_lps} highlights two critical findings. First, with only $m=2$ moments (pair-failure rates), no placement regime exceeds $5.12$ nines for $\mathrm{RS}(14,10)$ or $4.80$ nines for $\mathrm{RS}(20,16)$. Even at $m=3$, fleet-diverse $\mathrm{RS}(14,10)$ reaches only $8.69$ nines ($8.61$ bootstrap-95\%), leaving a $2.31$-nine deficit below the 11-nine target and a $6.77$-nine deficit below parametric diverse-parallel modeling. Second, physical fault-domain isolation dominates moment depth: at $m=4$, moving $\mathrm{RS}(14,10)$ from \texttt{same\_pod} ($5.45$ nines) to \texttt{same\_vault\_cross\_pod} ($8.38$ nines) and \texttt{fleet\_cross\_pod} ($12.06$ nines) buys $6.61$ nines of moment-certified durability.
+
+\subsection{Empirical Falsification of Monotonicity Inside Pods and Vaults}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../fig1_durability_certification_ladder.pdf}
+  \caption{\textbf{The Certification Ladder and Priced Excitation Assumptions on Real Backblaze Telemetry ($\mathrm{RS}(14,10)$, 24h repair window).}
+  \textbf{(a)}~Every nine above the optimistic $4.24$-nine independent-exposure Clopper-Pearson benchmark (52,302 nominal stripe-years) lies inside the Assumed Nines Gap. Moment ceilings climb steadily with $m=1\dots 4$, while parameter-free monotonicity (Theorem~2B) yields $14.47$ nines conditional on the monotone model and plug-in moments for fleet-diverse placement (vs.\ virtual-placement $G_5$ of $15.11$ nines), yet is empirically \emph{falsified} inside pods and vaults, where it unsafely overstates virtual-placement five-failure durability by $1.75$--$1.80$ nines.
+  \textbf{(b)}~Exact Theorem~2A bounded-excitation curves over their feasible domains $\tilde{\kappa} \ge K_{\min}$ (smaller uniform caps $\tilde{\kappa}$ have an empty admissible cone given $(S_1, S_2)$). Observed triple-failure tail-normalized excitation ($\tilde{\kappa}_1 \to \tilde{\kappa}_2 = 3\kappa_2$, diamonds) exposes severe super-exponential clustering inside pods and vaults ($\kappa_2 = 3.40$--$3.67\times \kappa_1$; descriptive cluster-bootstrap support $f_{\text{boot}}(\kappa_2 \le \kappa_1) \in \{1/2{,}000, 0/2{,}000\}$).}
+  \label{fig:ladder}
+\end{figure}
+
+Figure~\ref{fig:ladder} and Tables~\ref{tab:falsification}--\ref{tab:windows} present our sharpest empirical discovery. Here all tail probabilities $G_k$ are \emph{virtual-placement} probabilities obtained by averaging exact hypergeometric (\texttt{same\_\allowbreak pod}) or elementary-symmetric (\texttt{same\_\allowbreak vault\_\allowbreak cross\_\allowbreak pod}, \texttt{fleet\_\allowbreak cross\_\allowbreak pod}) stripe-loss probabilities over observed daily drive failures across all virtual stripes, rather than directly observed stripe-loss counts. To quantify sampling stability, we report descriptive cluster-bootstrap support frequencies $f_{\text{boot}}(\kappa_2 \le \kappa_1)$ across $B = 2{,}000$ resamples (clustered by pod, vault, or 7-day calendar block); we emphasize that these replicate fractions are descriptive uncertainty summaries, not calibrated null-hypothesis $p$-values, and that inspecting early tail ratios ($j \le 3$) cannot by itself prove monotonicity throughout the unobserved higher tail ($j \ge 4$).
+
+Testing the early-order condition of Theorem~2B ($G_{j+1}/G_j$ non-increasing for $j \ge 1$) on Backblaze $\mathrm{RS}(14,10)$ windows splits the fleet cleanly by physical fault domain:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Inside a Pod (\texttt{same\_pod}): Monotonicity Falsified ($f_{\text{boot}} = 1/2{,}000$).}
+  At 24h, the virtual-placement tail ratios \emph{accelerate} sharply with each additional failure:
+  $G_2/G_1 = 1.57 \times 10^{-2} \to G_3/G_2 = 4.92 \times 10^{-2}$ ($3.14\times$ higher) $\to G_4/G_3 = 7.40 \times 10^{-2}$ ($1.50\times$ higher again). Equivalently, unnormalized $\kappa_1 = 28.46 \to \kappa_2 = 96.83$ ($3.40\times$; bootstrap support $1/2{,}000 = 0.0005$ for $\kappa_2 \le \kappa_1$) and tail-normalized $\tilde{\kappa}_1 = 2\kappa_1 = 56.91 \to \tilde{\kappa}_2 = 3\kappa_2 = 290.49$ ($5.10\times$). Observed single-pod daily failure counts exhibit heavy-tailed statistical clustering (reaching up to $8$ drives in a single pod-day), so conditioning on two failures selects strongly for multi-drive pod-day clusters without identifying a specific underlying physical cause from drive telemetry alone. Blindly applying Theorem~2B yields $7.77$ nines, overstating the virtual-placement five-failure durability ($5.97$ nines) by \textbf{$1.80$ nines} (a $63\times$ five-failure tail-probability overstatement under the falsified monotonicity hypothesis on our $\mathrm{RS}(14,10)$ 24h model). Moreover, solving Theorem~2A's exact cone-feasibility boundary $S_2/S_1 \le S_2(v^{(n)}; \tilde{\kappa}) / S_1(v^{(n)}; \tilde{\kappa})$ shows that any uniform tail cap $\tilde{\kappa} < K_{\min} = 61.95$ has an empty admissible cone and is mathematically refuted by $(S_1, S_2)$ alone (whereas $\tilde{\kappa} = 62.0$ is feasible; $K_{\min} = 61.95$ exceeds $\tilde{\kappa}_1 = 56.91$ because heavy higher tails $G_3, G_4, \dots$ inflate $S_2/S_1$ above $G_2/G_1$).
+
+  \item \textbf{Same Vault, Cross-Pod (\texttt{same\_vault\_cross\_pod}): Monotonicity Falsified ($f_{\text{boot}} = 0/2{,}000$).}
+  Even when every shard sits in a distinct pod within the same vault, tail ratios still accelerate:
+  $G_2/G_1 = 1.82 \times 10^{-3} \to G_3/G_2 = 6.17 \times 10^{-3}$ ($3.39\times$) $\to G_4/G_3 = 8.33 \times 10^{-3}$ ($1.35\times$), with $\kappa_1 = 3.31 \to \kappa_2 = 12.14$ ($3.67\times$; bootstrap support $0/2{,}000 = 0.0000$) and tail-normalized $\tilde{\kappa}_1 = 6.61 \to \tilde{\kappa}_2 = 36.43$ ($5.51\times$; cone-feasibility floor $K_{\min} = 6.68$). Blindly invoking Theorem~2B claims $11.61$ nines against a virtual-placement five-failure durability of $9.86$ nines (\textbf{$1.75$ nines}, a $56\times$ five-failure tail-probability overstatement under the falsified monotonicity hypothesis). Observed cross-pod statistical clustering within vaults is therefore sufficient to break tail-ratio decay, even without attributing that clustering to a specific operational mechanism.
+
+  \item \textbf{Fleet-Diverse Cross-Pod (\texttt{fleet\_cross\_pod}): Early Tail Ratios Monotone ($f_{\text{boot}} = 2{,}000/2{,}000$).}
+  When shards are placed across distinct pods drawn fleet-wide, virtual-placement tail ratios decrease strictly on all observed orders:
+  $G_2/G_1 = 3.53 \times 10^{-4} > G_3/G_2 = 2.65 \times 10^{-4} > G_4/G_3 = 2.14 \times 10^{-4}$ ($0.75\times$ then $0.81\times$), with $\kappa_1 = 0.64 > \kappa_2 = 0.52 > \kappa_3 = 0.46$ (bootstrap support $2{,}000/2{,}000 = 1.0000$ for $\kappa_2 \le \kappa_1$). Tail-normalized $\tilde{\kappa}_j$ still rises mildly ($1.28 \to 1.56 \to 1.83$; cone floor $K_{\min} = 1.28$) due to fleet-wide daily rate seasonality (calendar/environmental drift), yet the combinatorial factor $(n-j)/(j+1)$ falls faster than $\tilde{\kappa}_j$ grows, preserving $G_{j+1}/G_j$ monotonicity across $j = 1, 2, 3$. Conditional on the Theorem~2B monotone tail model holding through $t = 5$ and on the plug-in moments $(S_1, S_2)$, Theorem~2B yields \textbf{$14.47$ nines} ($0.64$ nines below the virtual-placement five-failure durability of $15.11$ nines).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Empirical evaluation of tail-shape assumptions on Backblaze $\mathrm{RS}(14,10)$ (24h window). Monotonicity of $G_{j+1}/G_j$ (Theorem~2B) is strongly falsified inside pods and vaults, producing unsafe overclaims ($+1.80$ and $+1.75$ nines above virtual-placement $G_5$), while early ratios decrease strictly under fleet-diverse placement. Here $f_{\text{boot}}(\kappa_2 \le \kappa_1)$ is the descriptive cluster-bootstrap support frequency across $2{,}000$ resamples (not a calibrated null $p$-value), and v-p $G_5$ is the virtual-placement five-failure durability induced over observed failures. Exact frailty (Theorem~2C) remains below v-p $G_5$ across all three regimes.}
+\label{tab:falsification}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Placement (24h) & $G_2/G_1$ & $G_3/G_2$ & $\kappa_2/\kappa_1$ & $f_{\text{boot}}(\kappa_2 \le \kappa_1)$ & Thm~2C & Thm~2B & v-p $G_5$ \\
+\midrule
+Same-Pod & $1.57\times 10^{-2}$ & $4.92\times 10^{-2}$ & $3.40\times$ & $0.0005$ ($1/2\text{k}$) & $3.72$ & \textcolor{red!70!black}{$7.77^{\dagger}$} & $5.97$ \\
+Same-Vault (Cross-Pod) & $1.82\times 10^{-3}$ & $6.17\times 10^{-3}$ & $3.67\times$ & $0.0000$ ($0/2\text{k}$) & $4.75$ & \textcolor{red!70!black}{$11.61^{\dagger}$} & $9.86$ \\
+Fleet-Diverse (Cross-Pod) & $3.53\times 10^{-4}$ & $2.65\times 10^{-4}$ & $0.81\times$ & $1.0000$ ($2\text{k}/2\text{k}$) & $6.06$ & $14.47^{\ddagger}$ & $15.11$ \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\par\noindent{\footnotesize $^{\dagger}$Hypothesis of Theorem~2B empirically falsified; ceiling unsafely overstates virtual-placement $G_5$ durability. $^{\ddagger}$Conditional on Theorem~2B monotonicity and plug-in moments $(S_1, S_2)$.}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Repair-window sensitivity for $\mathrm{RS}(14,10)$ across 24-hour, 72-hour, and 7-day windows on Backblaze 9Q telemetry. The empirical falsification of monotonicity inside pods and vaults ($\kappa_2/\kappa_1 \in [2.18, 3.67]$, descriptive bootstrap support $f_{\text{boot}} \le 1/2{,}000$) and the strict early-ratio decay under fleet-diverse cross-pod placement ($\kappa_2/\kappa_1 \in [0.72, 0.81]$, $f_{\text{boot}} = 2{,}000/2{,}000$) hold uniformly across all three repair horizons.}
+\label{tab:windows}
+\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Window & Placement & $m=2$ & $m=3$ & $m=4$ & $\kappa_1$ & $\kappa_2$ ($\kappa_2/\kappa_1$) & $f_{\text{boot}}(\kappa_2 \le \kappa_1)$ \\
+\midrule
+24h & Same-Pod & $3.43$ & $4.68$ & $5.45$ & $28.46$ & $96.83$ ($3.40\times$) & $0.0005$ \\
+24h & Same-Vault (Cross-Pod) & $4.40$ & $6.60$ & $8.38$ & $3.31$ & $12.14$ ($3.67\times$) & $0.0000$ \\
+24h & Fleet-Diverse (Cross-Pod) & $5.12$ & $8.69$ & $12.06$ & $0.64$ & $0.52$ ($0.81\times$) & $1.0000$ \\
+\midrule
+72h & Same-Pod & $3.44$ & $4.71$ & $5.54$ & $11.38$ & $34.74$ ($3.05\times$) & $0.0000$ \\
+72h & Same-Vault (Cross-Pod) & $4.17$ & $6.20$ & $7.75$ & $2.28$ & $6.51$ ($2.86\times$) & $0.0000$ \\
+72h & Fleet-Diverse (Cross-Pod) & $4.76$ & $7.97$ & $10.99$ & $0.58$ & $0.44$ ($0.76\times$) & $1.0000$ \\
+\midrule
+7d & Same-Pod & $3.38$ & $4.66$ & $5.51$ & $5.90$ & $15.04$ ($2.55\times$) & $0.0000$ \\
+7d & Same-Vault (Cross-Pod) & $3.93$ & $5.83$ & $7.30$ & $1.76$ & $3.84$ ($2.18\times$) & $0.0000$ \\
+7d & Fleet-Diverse (Cross-Pod) & $4.43$ & $7.32$ & $10.05$ & $0.55$ & $0.40$ ($0.72\times$) & $1.0000$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:windows} confirms that this domain split is not an artifact of the 24-hour window: across 72-hour and 7-day windows, pod and vault placements continue to violate monotonicity with $0/2{,}000$ supporting bootstrap replicates ($\kappa_2/\kappa_1 = 2.18\times$--$3.05\times$), while fleet-diverse cross-pod placement shows strictly decreasing early ratios ($\kappa_2/\kappa_1 = 0.72\times$--$0.81\times$) in $2{,}000/2{,}000$ replicates across all horizons. This validates our central thesis: \emph{shape assumptions are testable operational claims, not harmless mathematical defaults}.
+
+\subsection{de Finetti Mixtures, the Exact Borell $\gamma > t+1$ Phase Transition, and Minimax Sample Complexity}
+\label{sec:definetti_borell}
+
+Theorem~2C showed numerically that imposing conditional-i.i.d.\ frailty ($X \mid \Theta \sim \mathrm{Bin}(n, \Theta)$) at fixed dispersion buys less than one nine over unrestricted moment LPs. We now characterize the exact asymptotic ceiling of arbitrary and unimodal de Finetti mixtures for general moment order $m < t < n$, identify the sharp Borell tail-concavity threshold $\gamma^* = t + 1$ at which durability jumps from $O(p^m)$ to $O(p^t)$, and quantify the resulting finite-sample minimax certification cost. Write $p \coloneqq \mu_1 = \E[\Theta]$, normalized moments $\rho_j \coloneqq \mu_j / p^j$ ($\rho_0 = \rho_1 = 1$), and $b(\theta) \coloneqq F(\theta) = \Prob(\mathrm{Bin}(n, \theta) \ge t)$ with $b'(\theta) = t \binom{n}{t} \theta^{t-1}(1-\theta)^{n-t}$.
+
+\begin{namedthm}[Theorem 2D (Asymptotic de Finetti Mixture Ceiling and Khintchine Densities)]
+\label{thm:2D}
+Let $1 \le m < t < n$ and define $c_m \coloneqq \max_{\theta \in (0, 1]} b(\theta)/\theta^m$.
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*)]
+  \item \textbf{Unique Interior Atom.} The maximizer $\theta_m \in (0, 1)$ of $b(\theta)/\theta^m$ is unique and strictly interior ($\theta_m < 1$), solving $\theta_m b'(\theta_m) = m b(\theta_m)$.
+  \item \textbf{Exact Hankel-Determinant Asymptotics.} Define the Stieltjes-moment Schur complement $\delta_1 \coloneqq 1$ and, with empty determinant equal to $1$,
+  \begin{equation}
+    \delta_{2k} \coloneqq \frac{\det(\rho_{i+j})_{i,j=0}^{k}}{\det(\rho_{i+j})_{i,j=0}^{k-1}}, \qquad
+    \delta_{2k+1} \coloneqq \frac{\det(\rho_{i+j+1})_{i,j=0}^{k}}{\det(\rho_{i+j+1})_{i,j=0}^{k-1}},
+    \label{eq:2D_hankel}
+  \end{equation}
+  so $\delta_2 = \rho_2 - 1$ and $\delta_3 = \rho_3 - \rho_2^2$. Let $M^* \coloneqq \sup_{\Theta \in [0, 1]} \E[b(\Theta)]$ over all mixing laws matching $(p, \rho_2, \dots, \rho_m)$. Globally $M^* \le c_m \mu_m$; moreover, for any fixed normalized moment vector $(\rho_1, \dots, \rho_m)$ in the interior of the moment cone on $[0, \infty)$, as $p \to 0$,
+  \begin{equation}
+    M^* = c_m \delta_m p^m \bigl(1 + O(p)\bigr),
+    \label{eq:2D_asymp}
+  \end{equation}
+  where the $O(p)$ constant depends on the fixed interior vector $(\rho_1, \dots, \rho_m)$.
+  \item \textbf{Monotone and Unimodal Densities Remain $O(p^2)$.} Define $\tilde{c}_2 \coloneqq \max_{z \in (0, 1]} z^{-3} \int_0^z b(\theta)\,d\theta$. By Khintchine's representation~\cite{khintchine1938unimodal,devroye1986nonuniform}, as $p \to 0$ with $m = 2$:
+  over non-increasing densities on $[0, 1]$ ($\Theta = UZ$), $M^* = \tilde{c}_2(3\rho_2 - 4)p^2(1 + O(p))$ for every fixed $\rho_2 > 4/3$ (the class is empty for $\rho_2 < 4/3$, while $\rho_2 = 4/3$ forces $\mathrm{Unif}[0, 2p]$ with positive $O(p^t)$ loss); over unimodal densities with any mode ($\Theta = a + U(Z - a)$), $M^* = 3\tilde{c}_2(\rho_2 - 1)p^2(1 + O(p))$ for every fixed $\rho_2 > 1$ (equality $\rho_2 = 1$ forces a point mass).
+\end{enumerate}
+\end{namedthm}
+
+\begin{proof}
+\emph{(i)} Set $H(\theta) \coloneqq \theta b'(\theta) - m b(\theta)$. Direct differentiation of $b'(\theta) = t \binom{n}{t} \theta^{t-1}(1-\theta)^{n-t}$ gives
+\[
+  H'(\theta) = b'(\theta)\,\frac{(t - m) - (n - m)\theta}{1 - \theta},
+\]
+which is strictly positive on $(0, \frac{t-m}{n-m})$ and strictly negative on $(\frac{t-m}{n-m}, 1)$. Since $H(\theta) \sim (t - m)\binom{n}{t}\theta^t > 0$ as $\theta \to 0^+$ and $H(1) = -m < 0$, $H$ has a unique zero $\theta_m \in (0, 1)$, maximizing $b(\theta)/\theta^m$.
+
+\emph{(ii)} The global bound $M^* \le c_m \mu_m$ follows by integrating $b(\theta) \le c_m \theta^m$. For the asymptotic lower bound, let $L_m(r)$ denote the minimum compatible normalized $m$-th moment on $[0, \infty)$ given $(r_1, \dots, r_{m-1})$ (so $\delta_m = \rho_m - L_m(\rho)$ equals the Schur complement~\eqref{eq:2D_hankel} by standard Hankel theory~\cite{krein1977markov}). Place mass $\varepsilon = \lambda(p/\theta_m)^m$ at $\theta_m$; the remaining $(1-\varepsilon)$ probability mass has normalized moments $r_j = [\rho_j - \lambda(p/\theta_m)^{m-j}]/(1-\varepsilon)$ ($1 \le j < m$). Solving $\Phi(p, \lambda) \coloneqq \rho_m - \lambda - (1-\varepsilon)L_m(r) = 0$ at $(p, \lambda) = (0, \delta_m)$ satisfies $\partial_\lambda \Phi(0, \delta_m) = -1 \ne 0$, so the implicit-function theorem yields $\lambda = \delta_m + O(p)$. For sufficiently small $p$, the lower principal representation of $r$ has bounded scaled nodes in $[0, 1]$ and nonnegative weights, producing an exactly moment-matching law with $\E[b(\Theta)] \ge \varepsilon b(\theta_m) = c_m \delta_m p^m(1 + O(p))$.
+
+For the upper bound, let $\{y_i\}$ be the positive nodes of the lower principal representation of $(1, \rho_1, \dots, \rho_{m-1})$~\cite{krein1977markov}, and define the nonnegative polynomial $\pi(y) = \prod_i (y - y_i)^2$ for even $m$ and $\pi(y) = y \prod_{y_i > 0} (y - y_i)^2$ for odd $m$, which satisfies $\int \pi = \delta_m$. Pick fixed $L > 0$ large enough that $p^m \pi(\theta/p) \ge \frac{1}{2}\theta^m$ for all $\theta \ge Lp$, and fixed $\eta \in (0, 1)$ satisfying $\binom{n}{t} \eta^{t-m} \le c_m / 2$. For $\theta \ge \eta$, $p^m \pi(\theta/p) = \theta^m(1 - O(p))$, so choosing $C$ to absorb this relative $O(p)$ deficit and $C' = \binom{n}{t} L^t$ yields the global majorant $Q(\theta) \coloneqq c_m(1 + Cp) p^m \pi(\theta/p) + C' p^t \ge b(\theta)$ across $[0, Lp]$, $[Lp, \eta]$, and $[\eta, 1]$. Integrating gives $M^* \le c_m \delta_m p^m(1 + O(p)) + O(p^t)$, and since $t \ge m + 1$, the $O(p^t)$ term is absorbed into the relative $O(p)$.
+
+\emph{(iii)} For non-increasing densities $\Theta = UZ$ with $U \sim \mathrm{Unif}[0, 1]$ independent of $Z \in [0, 1]$, we have $\E[Z] = 2p$, $\E[Z^2] = 3\rho_2 p^2$, $\Var(Z) = (3\rho_2 - 4)p^2$, and $\E[b(\Theta)] = \E[z^{-1}\int_0^z b(\theta)\,d\theta]_{z=Z}$. Applying part~(ii) to the kernel $z^{-1}\int_0^z b(\theta)\,d\theta$ gives $M^* = \tilde{c}_2(3\rho_2 - 4)p^2(1 + O(p))$ whenever $\rho_2 > 4/3$. For unimodal densities with mode $a$, $\Theta = a + U(Z - a)$ satisfies $\Var(Z) = 3(\rho_2 - 1)p^2 - (a - p)^2$, whose maximum $3(\rho_2 - 1)p^2$ is attained asymptotically at $a = p$ for $\rho_2 > 1$.
+\end{proof}
+
+\begin{namedrem}[Remark (Scope of Finite-$p$ Two- and Three-Atom Certificates)]
+Finite-$p$ two-atom optimality (Theorem~2C(ii)) applies strictly in the \emph{certified small-$p$ majorant regime} ($\mu_1 \le \theta_{\mathrm{2C}}$ and $\mu_2 \le \mu_1 \beta_{\mathrm{2C}}(0)$, where $\theta_{\mathrm{2C}}$ and $\beta_{\mathrm{2C}}$ are Theorem~2C's sign-change root and contact map, ensuring the doubly tangent quadratic $q(\theta)$ majorizes $b(\theta)$ on $[0, 1]$) and is \emph{not} globally exact for arbitrary $(\mu_1, \mu_2)$: for $n = 14, t = 5$, the three-atom law placing masses $(0.3, 0.4, 0.3)$ on $(0, 0.5276, 1)$ has $(\mu_1, \mu_2) = (0.5110, 0.4113)$ and achieves $\E[b(\Theta)] = 0.6758$ versus $0.6349$ for any two-atom law. For $m = 3$, size-biasing $d\nu(\theta) = (\theta/\mu_1)\,dP(\theta)$ on $(0, 1]$ requires the admissibility condition $\mu_1 \int \theta^{-1}\,d\nu(\theta) \le 1$ to map back to a probability law; when the resulting cubic $q_3(\theta) = \varepsilon + y_1\theta + y_2\theta^2 + y_3\theta^3$ satisfies $q_3(\theta) > b(\theta)$ on $[0, 1]$, it furnishes an exact non-asymptotic dual certificate.
+\end{namedrem}
+
+Because neither infinite extendibility nor unimodality escapes the $O(p^m)$ scaling ceiling, which mixing-density property actually unlocks $O(p^t)$? Theorem~2E gives the exact threshold within Borell's $\gamma$-concave density hierarchy~\cite{borell1975convex,fradelizi2004extremal}.
+
+\begin{namedthm}[Theorem 2E (Exact Borell $\gamma$-Concave Phase Transition at $\gamma^* = t + 1$)]
+\label{thm:2E}
+For $\gamma > 1$, let $\mathcal{F}_\gamma$ denote the class of probability densities $f$ on $[0, 1]$ for which $f^{-1/\gamma}$ is convex on its support (density concavity parameter $-1/\gamma$, corresponding to one-dimensional measure concavity parameter $-1/(\gamma - 1)$~\cite{borell1975convex,fradelizi2004extremal}; $\gamma = \infty$ is log-concave). For any mean $p \in (0, 1/2)$, let $g_c(\theta) \propto (1 + \theta/c)^{-\gamma}$ on $[0, 1]$ ($c > 0$) be the unique truncated affine-power density with mean $p$ (reflection supplies the increasing comparator for $p > 1/2$).
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*)]
+  \item \textbf{Convex-Order Extremality.} For every convex $h : [0, 1] \to \mathbb{R}$ and every $f \in \mathcal{F}_\gamma$ with mean $p \in (0, 1/2)$, $\E_f[h(\Theta)] \le \E_{g_c}[h(\Theta)]$.
+  \item \textbf{Exact Five-Regime Phase Transition.} As $p \to 0$, $\sup_{f \in \mathcal{F}_\gamma} \E_f[b(\Theta)]$ exhibits a sharp transition at $\gamma^* = t + 1$:
+  \[
+    \sup_{f \in \mathcal{F}_\gamma} \E_f[b(\Theta)] =
+    \begin{cases}
+      \binom{n}{t} R_t(\gamma)\, p^t (1 + o(1)), & \gamma > t + 1, \\
+      \Theta\bigl(p^t \log(1/p)\bigr), & \gamma = t + 1, \\
+      \Theta\bigl(p^{\gamma - 1}\bigr), & 2 < \gamma < t + 1, \\
+      \Theta\bigl(p / \log(1/p)\bigr), & \gamma = 2, \\
+      \Theta(p), & 1 < \gamma < 2,
+    \end{cases}
+  \]
+  where $R_t(\gamma) \coloneqq (\gamma - 1)(\gamma - 2)^t t!\,\Gamma(\gamma - t - 1)/\Gamma(\gamma)$ (converging to $t!$ as $\gamma \to \infty$, yielding $(n)_t p^t$ for log-concave/IFR mixing).
+  \item \textbf{Built-In Dispersion Falsification Test.} Every law $f \in \mathcal{F}_\gamma$ with $\gamma > 3$ satisfies $\rho_2 \le 2(\gamma - 2)/(\gamma - 3)$ (with $\rho_2 \le 2$ for log-concave $\gamma = \infty$). Consequently, every $O(p^t)$-certifiable class in $\mathcal{F}_\gamma$ ($\gamma > t + 1$) forces
+  \begin{equation}
+    \rho_2 < \frac{2(t - 1)}{t - 2} \qquad \bigl(= \tfrac{8}{3} \approx 2.67 \text{ at } t = 5;\; = 3 \text{ at } t = 4\bigr).
+    \label{eq:2E_falsify}
+  \end{equation}
+\end{enumerate}
+\end{namedthm}
+
+\begin{proof}
+\emph{(i)} Write $f = \phi^{-\gamma}$ and $g_c = \psi^{-\gamma}$ with $\phi$ convex and $\psi$ affine on $[0, 1]$. Then $\{f > g_c\} = \{\phi < \psi\}$ is a single open interval $I \subseteq [0, 1]$ (nonempty since $\int f = \int g_c = 1$). Let $\ell(\theta)$ be the affine chord matching $h$ at the endpoints of $I$; convexity of $h$ gives $h - \ell \le 0$ on $I$ and $h - \ell \ge 0$ off $I$. Because $f$ and $g_c$ share total mass and mean $p$, $\int_0^1 \ell (f - g_c) = 0$, whence $\int_0^1 h(f - g_c) = \int_0^1 (h - \ell)(f - g_c) \le 0$.
+
+\emph{(ii)} Since $\theta^t \le b(\theta) \le \binom{n}{t}\theta^t$ on $[0, 1]$, applying~(i) to $h(\theta) = \theta^t$ reduces the scaling exponent to $\E_{g_c}[\Theta^t]$. Direct integration via $u = 1 + \theta/c$ yields $c \sim (\gamma - 2)p$ for $\gamma > 2$, $c \sim p / \log(1/p)$ for $\gamma = 2$, and $c = \Theta(p^{1/(\gamma - 1)})$ for $1 < \gamma < 2$, giving all five rate regimes directly; for $\gamma > t + 1$, uniform integrability of $(\Theta/p)^t$ under $g_c$ establishes the exact leading constant $\E_{g_c}[b(\Theta)] \sim \binom{n}{t} R_t(\gamma) p^t$.
+
+\emph{(iii)} Applying~(i) to $h(\theta) = \theta^2$ gives $\rho_2(f) \le \rho_2(g_c) < \lim_{p \to 0} \rho_2(g_c) = \frac{2(\gamma - 2)}{\gamma - 3}$ for $\gamma > 3$ (a consequence of the Berwald-Borell moment inequality). Substituting $\gamma > t + 1$ yields~\eqref{eq:2E_falsify}.
+\end{proof}
+
+Two scope caveats govern Theorem~2E(iii): first,~\eqref{eq:2E_falsify} constrains true population mixing moments $\rho_2 = \E[\Theta^2]/\E[\Theta]^2$, so empirical refutation should account for sampling uncertainty; second, $\gamma > t + 1$ is sharp \emph{within $\mathcal{F}_\gamma$}, whereas parametric families outside $\mathcal{F}_\gamma$ (such as pinned-moment $\mathrm{Beta}(a, b)$ laws with $a < 1$, which revert to $O(p)$ under mean-only constraints but reach $O(p^t)$ once $\rho_2$ is fixed) are not excluded by~\eqref{eq:2E_falsify}.
+
+\paragraph{Exact Rational Sturm Certification and Backblaze Audit.}
+We checked the following numerical instantiations of Theorems~2D--2E via three complementary procedures in \texttt{verify\_\allowbreak definetti\_\allowbreak borell\_\allowbreak ceiling.py}: (i)~50-digit \texttt{Decimal} arithmetic for the constants $(\theta_m, c_m, \tilde{c}_2)$; (ii)~\emph{exact rational Sturm's theorem} over $\mathbb{Q}[\theta]$ on $P(\theta) = q_m(\theta) - b(\theta)$ (using the exact integer-coefficient polynomial $b(\theta) = \sum_{d=t}^n (-1)^{d-t}\binom{n}{d}\binom{d-1}{t-1}\theta^d$ and a tiny rational upward shift $\varepsilon_{\text{cert}}$ on $y_0$), proving rigorously that $P(0) > 0$, $P(1) > 0$, and $P$ has \emph{zero real roots in $[0, 1]$} (global continuous majorization over all $\theta \in [0, 1]$, with zero floating-point or sampling gap); and (iii)~a separate \texttt{float64} 25,000-point revised-simplex grid LP (without injecting candidate optimizer atoms) as an independent numerical consistency cross-check. For $\mathrm{RS}(14,10)$ ($n = 14, t = 5$), the 50-digit constants are $(\theta_1, c_1) = (0.4528, 1.8508)$, $(\theta_2, c_2) = (0.3379, 4.7219)$, $(\theta_3, c_3) = (0.2331, 16.6333)$, and Khintchine $(z^*, \tilde{c}_2) = (0.4364, 1.4103)$. At $p = 10^{-4}$ (per-window nines), exact Sturm-certified de Finetti mixtures achieve $7.88$, $6.57$, and $5.58$ nines at $\rho_2 = 1.28, 6.68, 56.9$ (versus $6.93, 6.22, 5.29$ unrestricted and $[15.39, 15.62]$ log-concave at $\rho_2 = 1.28$). Table~\ref{tab:definetti_borell} evaluates our nine-quarter Backblaze $\mathrm{RS}(14,10)$ telemetry: across all 15 Backblaze configurations tested (including $\mathrm{RS}(12,9)$ and $\mathrm{RS}(20,16)$ at 24h), all 30 polynomial duals ($15$ quadratic at $m=2$, $15$ size-bias-admissible cubic at $m=3$) pass exact rational Sturm certification on $[0, 1]$ with primal-dual relative gap $\le 1.02 \times 10^{-7}$ ($< 5 \times 10^{-8}$ nines), and the separate \texttt{float64} 25,000-point grid LP agrees within $4.8 \times 10^{-6}$ relative difference. Across all three repair horizons (24h, 72h, 7d), the \emph{entire} 95\% cluster-bootstrap confidence interval of $\rho_2$ for both \texttt{same\_\allowbreak pod} and \texttt{same\_\allowbreak vault\_\allowbreak cross\_\allowbreak pod} lies strictly above $8/3 = 2.67$, showing that local pair-correlation is incompatible with every $O(p^5)$-certifiable Borell $\gamma$-concave mixing class ($\gamma > 6$). Even for \texttt{fleet\_\allowbreak cross\_\allowbreak pod} (where $\rho_2 \le 1.28$ is log-concave compatible), unrestricted de Finetti mixtures stall at $6.06$ annualized nines ($m=2$) and $9.78$ annualized nines ($m=3$).
+
+\begin{table}[t]
+\centering
+\caption{Exact rational Sturm-certified evaluation of Theorems~2D--2E on Backblaze $\mathrm{RS}(14,10)$ ($n=14, t=5$; annualized nines). Every $m=2$ and $m=3$ de Finetti mixture ceiling is globally certified over all $\theta \in [0, 1]$ via exact rational Sturm's theorem ($0$ real roots of $q_m - b$ on $[0, 1]$; primal-dual relative gap $\le 1.02 \times 10^{-7}$) and cross-checked by a separate \texttt{float64} 25,000-point LP ($< 4.8 \times 10^{-6}$ rel.\ diff.). Column $\gamma_{\max}^{\mathrm{ub}} = (3\rho_2 - 4)/(\rho_2 - 2)$ reports the asymptotic necessary upper bound from $\rho_2 \le 2(\gamma-2)/(\gamma-3)$ (exact finite-$p$ truncated-comparator maxima on $[0, 1]$ are strictly smaller, strengthening refutation). For every pod and vault placement across 24h, 72h, and 7d, the entire 95\% cluster-bootstrap CI of $\rho_2$ exceeds $8/3 = 2.67$, ruling out all $O(p^5)$ Borell classes $\mathcal{F}_\gamma$ ($\gamma > 6$).}
+\label{tab:definetti_borell}
+\small
+\begin{tabular}{@{}llrrrrl@{}}
+\toprule
+Win. & Placement & $\rho_2$ (95\% Boot.\ CI) & $m=2$ LP$\to$Mix & $m=3$ LP$\to$Mix & $\gamma_{\max}^{\mathrm{ub}}$ & $O(p^5)$ in $\mathcal{F}_\gamma$? \\
+\midrule
+24h & Same-Pod & $62.19$ ($[53.34, 72.00]$) & $3.43 \to 3.72$ & $4.68 \to 5.10$ & $3.03$ & Refuted \\
+24h & Same-Vault (X-Pod) & $6.68$ ($[5.02, 8.65]$) & $4.40 \to 4.75$ & $6.60 \to 7.03$ & $3.43$ & Refuted \\
+24h & Fleet-Diverse (X-Pod) & $1.28$ ($[1.22, 1.33]$) & $5.12 \to 6.06$ & $8.69 \to 9.78$ & $\infty$ & Compatible \\
+\midrule
+72h & Same-Pod & $24.76$ ($[21.54, 28.34]$) & $3.44 \to 3.74$ & $4.71 \to 5.14$ & $3.09$ & Refuted \\
+72h & Same-Vault (X-Pod) & $4.63$ ($[3.67, 5.72]$) & $4.17 \to 4.56$ & $6.20 \to 6.65$ & $3.76$ & Refuted \\
+72h & Fleet-Diverse (X-Pod) & $1.17$ ($[1.13, 1.21]$) & $4.76 \to 5.89$ & $7.97 \to 9.23$ & $\infty$ & Compatible \\
+\midrule
+7d & Same-Pod & $12.77$ ($[11.25, 14.41]$) & $3.38 \to 3.70$ & $4.66 \to 5.11$ & $3.19$ & Refuted \\
+7d & Same-Vault (X-Pod) & $3.58$ ($[2.95, 4.28]$) & $3.93 \to 4.35$ & $5.83 \to 6.33$ & $4.26$ & Refuted \\
+7d & Fleet-Diverse (X-Pod) & $1.11$ ($[1.08, 1.13]$) & $4.43 \to 5.73$ & $7.32 \to 8.77$ & $\infty$ & Compatible \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{namedthm}[Corollary 2F (Finite-Sample Minimax Sample Complexity Across Mixing Classes)]
+\label{cor:2F}
+Consider certifying loss $\le \tau$ from $N$ i.i.d.\ windows with false-certification probability $\le \alpha$ whenever $\Prob(X \ge t) > \tau$ and power $\ge 1 - \beta$ at a baseline law $P_0$.
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*),itemsep=1pt]
+  \item \textbf{All Binomial Mixtures (unknown mean, unconstrained moments):} Contaminating $P_0 = \mathrm{Bin}(n, p)$ by $P_1 = (1 - \varepsilon)P_0 + \varepsilon\delta_{X=n}$ with $\varepsilon = (\tau - b(p))/(1 - b(p))$ gives $P_1^N \ge (1 - \varepsilon)^N P_0^N$, forcing $N \ge \ln((1-\beta)/\alpha) / (-\ln(1-\varepsilon)) \approx \ln((1-\beta)/\alpha)/\tau$. In the rare-loss regime, this lower bound is tight up to integer rounding via the randomized no-loss rule certifying with probability $r = (1-\beta)/(1 - b(p))^N$ upon zero losses (provided $r \le 1$). At $n=14, t=5, p=10^{-4}, \tau=10^{-14}, \alpha=\beta=0.05$, we obtain $N \ge 2.950 \times 10^{14}$ ($r \approx 0.9556$; deterministic no-loss requires $2.996 \times 10^{14}$). Approximating a point spike by a narrow uniform density on top of a uniform background preserves $N \ge 2.0 \times 10^{14}$ for unimodal densities.
+  \item \textbf{Log-Concave / IFR Densities:} Against the truncated exponential comparator $P_1$ attaining loss $\tau = 10^{-14}$ (mean $p_\tau \approx 1.332 \times 10^{-4}$, KL divergence $D(P_0 \| P_1) = 6.351 \times 10^{-5}$), the data-processing inequality gives $N \ge d(1-\beta \| \alpha) / D(P_0 \| P_1) = 41{,}725$ windows. Conversely, convex-order monotonicity of $\Prob(X \ge 1)$ yields a concrete valid one-sided binomial test on any-failure windows: with $N = 83{,}193$ windows, certifying whenever at most $134$ windows experience any failure achieves false-certification probability $\le 0.049991$ and power $0.950890$ at $\mathrm{Bin}(14, 10^{-4})$.
+  \item \textbf{Single-Beta Family (distinct $\rho_2 = 1.28$ baseline):} Distinguishing a $\mathrm{Beta}$ baseline at mean $p = 10^{-4}$ with $\rho_{2,0} = 1.28$ from a $\mathrm{Beta}$ alternative with $\rho_{2,1} = 2.6375$ attaining loss $10^{-14}$ ($D(P_0 \| P_1) = 3.928 \times 10^{-7}$) requires $N \ge 6.747 \times 10^6$ windows, two orders of magnitude more than log-concave/IFR because ruling out $a < 1$ relies on rare multi-failure windows.
+\end{enumerate}
+\end{namedthm}
+
+\subsection{Cross-Fleet, Out-of-Time, and Multi-Vendor Generalization}
+\label{sec:crossfleet}
+
+To verify that our certification ceilings, monotonicity falsification, and local-domain incompatibility with $\gamma > t+1$ Borell mixing classes are not artifacts of a single HDD operator, calendar window, or drive vendor, we execute the identical rationalized plug-in moment, cluster-bootstrap ($B = 2{,}000$), and exact rational Sturm certification pipeline (\texttt{verify\_\allowbreak cross\_\allowbreak fleet\_\allowbreak generalization.py}) across three orthogonal external axes for $\mathrm{RS}(14,10)$ ($n=14, t=5$):
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Second Independent Public Fleet: Alibaba Cloud Enterprise SSDs (2018--2019).} We analyze the public Alibaba Cloud production SSD dataset of Han et al.~\cite{han2021ssd}, spanning \textbf{965,495 enterprise SSDs} across 11 drive models from three flash vendors, 28,585 racks (15,740 with $\ge 14$ SSDs; 6,762 with $\ge 14$ distinct nodes), 238,740 server nodes (2,461 with $\ge 14$ SSDs), and 18,387 unique failure tickets over 730 consecutive days (January~2018 through December~2019; zero rack/node join mismatches across all 18,387 tickets). Unlike Backblaze's daily SMART snapshots, the released Alibaba topology table (\texttt{location\_\allowbreak info\_\allowbreak of\_\allowbreak ssd.csv}) is a static two-year fleet roster; we therefore run explicit sensitivity checks removing failed drives after their failure day (survivor-adjusted denominator) and restricting to the 2019 steady-state year alone (controlling for 2018 deployment ramp-up).
+
+  \item \textbf{Backblaze Out-of-Time Temporal Split.} We partition our nine-quarter Backblaze HDD tensor into two strictly disjoint calendar eras: \textbf{Era~1} (Q3~2024--Q2~2025, 365 days, 5,860 active pods) versus \textbf{Era~2} (Q3~2025--Q3~2026, 457 days, 6,536 active pods).
+
+  \item \textbf{Backblaze Disjoint Hardware Manufacturer Split.} We partition all Backblaze pods into three mutually exclusive drive manufacturers: \textbf{Seagate} (1,279 pods), \textbf{Toshiba} (2,523 pods), and \textbf{WDC/HGST} (2,192 active pods).
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Cross-fleet, out-of-time, and multi-vendor generalization audit for $\mathrm{RS}(14,10)$ ($n=14, t=5$, 24h repair window, annualized nines). Every unrestricted LP ceiling uses exact rational optimization for rationalized plug-in empirical moments, and all 52 quadratic/cubic mixture duals across the full 26-row audit (including 72h, 2019-only, and survivor-adjusted Alibaba checks) pass exact rational Sturm certification over $\mathbb{Q}[\theta]$ on $[0, 1]$ ($0$ real roots). ``Boot'' reports descriptive bootstrap support for $\kappa_2 \le \kappa_1$ ($B=2{,}000$); ``2B / v-p'' compares Theorem~2B's ceiling against virtual-placement $G_5$ nines ($\infty$ indicates zero observed 5-failure virtual stripes in that slice).}
+\label{tab:cross_fleet}
+\scriptsize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}llrrrrrrl@{}}
+\toprule
+Fleet / Slice & Placement & $\kappa_2/\kappa_1$ (Boot) & 2B / v-p & $\rho_2$ (95\% CI) & $m{=}2$ LP$\to$Mix & $m{=}3$ LP$\to$Mix & $\gamma_{\max}^{\mathrm{ub}}$ & $O(p^5)$? \\
+\midrule
+Alibaba SSD & Same-Node & $10.47\times$ ($0$) & $3.31$ / $2.19$ & $133.2$ ($[103, 166]$) & $1.72 \to 2.01$ & $1.75 \to 2.01$ & $3.02$ & Refuted \\
+(965k SSDs, & Same-Rack & $7.33\times$ ($0$) & $3.77$ / $3.24$ & $1741$ ($[1184, 2357]$) & $2.52 \to 2.80$ & $2.67 \to 2.88$ & $3.00$ & Refuted \\
+2018--2019) & Rack (X-Node) & $18.99\times$ ($0$) & $3.32$ / $3.22$ & $3877$ ($[1758, 6135]$) & $2.45 \to 2.74$ & $2.81 \to 2.99$ & $3.00$ & Refuted \\
+ & Fleet (X-Rack) & $3.62\times$ ($75$) & $13.53$ / $12.00$ & $3.37$ ($[1.39, 5.89]$) & $4.99 \to 5.43$ & $7.64 \to 8.07$ & $4.46$ & Borderline \\
+\midrule
+Backblaze & Same-Pod & $3.32\times$ ($208$) & $9.01$ / $\infty$ & $29.86$ ($[22.8, 38.0]$) & $3.74 \to 4.04$ & $5.38 \to 5.82$ & $3.07$ & Refuted \\
+Era 1 (365d) & Vault (X-Pod) & $2.25\times$ ($8$) & $12.41$ / $12.19$ & $4.17$ ($[3.35, 5.08]$) & $4.60 \to 5.00$ & $7.22 \to 7.71$ & $3.92$ & Refuted \\
+ & Fleet (X-Pod) & $0.80\times$ ($2000$) & $14.52$ / $15.13$ & $1.23$ ($[1.17, 1.31]$) & $5.12 \to 6.13$ & $8.72 \to 9.84$ & $\infty$ & Compat. \\
+\midrule
+Backblaze & Same-Pod & $2.86\times$ ($4$) & $7.25$ / $5.74$ & $84.89$ ($[70.9, 101.5]$) & $3.30 \to 3.59$ & $4.49 \to 4.93$ & $3.02$ & Refuted \\
+Era 2 (457d) & Vault (X-Pod) & $3.55\times$ ($0$) & $11.21$ / $9.64$ & $8.44$ ($[5.75, 11.41]$) & $4.30 \to 4.64$ & $6.42 \to 6.85$ & $3.31$ & Refuted \\
+ & Fleet (X-Pod) & $0.82\times$ ($2000$) & $14.44$ / $15.10$ & $1.31$ ($[1.23, 1.40]$) & $5.11 \to 6.02$ & $8.67 \to 9.74$ & $\infty$ & Compat. \\
+\midrule
+Backblaze & Seagate Pod & $1.95\times$ ($236$) & $8.20$ / $6.85$ & $40.49$ ($[31.6, 51.2]$) & $3.50 \to 3.79$ & $5.10 \to 5.60$ & $3.05$ & Refuted \\
+Vendors & Toshiba Pod & $4.90\times$ ($9$) & $7.52$ / $\infty$ & $74.80$ ($[53.7, 99.2]$) & $3.38 \to 3.67$ & $4.48 \to 4.89$ & $3.03$ & Refuted \\
+(Same-Pod) & WDC/HGST Pod & $2.78\times$ ($87$) & $7.63$ / $5.46$ & $64.47$ ($[50.2, 81.3]$) & $3.38 \to 3.68$ & $4.61 \to 5.03$ & $3.03$ & Refuted \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:cross_fleet} yields three decisive generalization findings:
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Alibaba SSDs Reproduce and Intensify Local Falsification, and Break Fleet-Level Monotonicity.} Inside Alibaba nodes, racks, and even cross-node same-rack placements (14 distinct servers in one rack), correlated flash failure clustering accelerates sharply ($\kappa_2/\kappa_1 = 7.33\times$--$18.99\times$, bootstrap support $0/2{,}000$), applying the falsified Theorem~2B hypothesis overstates virtual-placement five-failure durability by $+0.10$ to $+1.12$ nines, and measured pair-correlation $\rho_2 = 133$--$3{,}877$ exceeds $8/3$ by two to three orders of magnitude (leaving Borell's inequality itself intact while proving that local SSD pair-correlation is incompatible with every $\gamma > 6$ mixing class). Specifically, on all eight local Alibaba slices (the five primary slices \texttt{same\_\allowbreak node}, \texttt{same\_\allowbreak rack}, and \texttt{same\_\allowbreak rack\_\allowbreak cross\_\allowbreak node} at 24h, plus \texttt{same\_\allowbreak rack} and \texttt{same\_\allowbreak rack\_\allowbreak cross\_\allowbreak node} at 72h, as well as the three local 2019/survivor-adjusted sensitivity slices) where heavy local clustering (up to 89 SSDs failing in one rack-day) pushes $\mu_3/\mu_2 \in [0.315, 0.725] > \theta_3$ and violates size-bias admissibility or activates the boundary atom $\theta = 1$ (validating Section~\ref{sec:definetti_borell}'s finite-$p$ boundary remark on live production data), rational Sturm certification runs via the explicit \texttt{boundary\_\allowbreak atom\_\allowbreak lp\_\allowbreak sturm} fallback with an exact rational feasible primal witness (nonnegative weights summing to $1$ and matching the rationalized moments identically; agreeing with the discretized 25,000-point grid LP within $< 10^{-6}$ relative difference, and achieving primal-dual relative gap $\le 3.62 \times 10^{-3}$, strictly $\le 3.7 \times 10^{-3}$ or $< 0.002$ nines), while all 52 duals across the 26-row audit pass exact rational Sturm nonnegativity on $[0, 1]$. Remarkably, because Alibaba also experiences fleet-wide failure bursts (up to 481 SSDs in a single day), \textbf{Theorem~2B fails even under fleet-wide cross-rack placement} ($\kappa_2/\kappa_1 = 3.62\times$, bootstrap support $75/2{,}000$): on our $\mathrm{RS}(14,10)$ 24-hour virtual-placement model, applying the falsified monotonicity hypothesis claims $13.53$ vs.\ $12.00$ virtual-placement nines (a $+1.53$-nine, or $34\times$, five-failure tail-probability overstatement under a falsified model assumption rather than an unconditional failure-rate claim on Alibaba's actual production erasure code), while Sturm-certified mixtures stall at $5.43$ ($m=2$) and $8.07$ ($m=3$) nines. All conclusions are invariant across 72h windows (\texttt{same\_\allowbreak rack} $\rho_2 = 598.7$ $[416, 812]$, \texttt{fleet\_\allowbreak cross\_\allowbreak rack} $+0.70$-nine overstatement), steady-state 2019 alone (\texttt{same\_\allowbreak rack} $\rho_2 = 1{,}744$, \texttt{fleet\_\allowbreak cross\_\allowbreak rack} $14.20$ vs.\ $13.19$, $+1.02$-nine overstatement), and survivor-adjusted denominators (\texttt{same\_\allowbreak rack} shifts by $< 0.03$ nines: $3.77 \to 3.74$, $\rho_2: 1{,}741 \to 1{,}771$).
+
+  \item \textbf{Out-of-Time Temporal Invariance.} Both disjoint Backblaze eras independently reproduce the entire regime split: in Era~1 and Era~2 alike, local pair-correlation $\rho_2$ inside pods ($29.86$ and $84.89$) and vaults ($4.17$ and $8.44$) is incompatible with every $\gamma > 6$ mixing class, falsifies Theorem~2B in vaults ($+0.23$- and $+1.58$-nine tail-probability overstatements on our $\mathrm{RS}(14,10)$ 24h model), and preserves strictly monotone early ratios ($0.80\times, 0.82\times$; $2{,}000/2{,}000$ support) and log-concave compatibility ($\rho_2 = 1.23, 1.31 \le 2$) fleet-wide.
+
+  \item \textbf{Multi-Vendor Hardware Invariance.} Every major HDD vendor independently exhibits local pod pair-correlation $\rho_2$ incompatible with $\gamma > 6$ mixing classes (Seagate $\rho_2 = 40.49$, Toshiba $74.80$, WDC/HGST $64.47$; all 95\% CI lower bounds $> 31 \gg 8/3$, with $+1.35$- and $+2.17$-nine Theorem~2B overstatements on Seagate and WDC/HGST), while vault-level incompatibility with $\gamma > 6$ holds for Toshiba ($13.45$ $[7.34, 19.72]$) and WDC/HGST ($6.17$ $[4.41, 8.05]$; Seagate's 54 homogeneous vaults sit on the boundary at $2.67$ $[1.87, 3.71]$, still accelerating at $1.31\times$). Fleet-wide cross-pod isolation restores monotone early ratios ($0.75\times$--$0.94\times$; support $\ge 1{,}970/2{,}000$) and $\rho_2 \le 1.53$ across all three vendors.
+\end{itemize}
+
+\section{Zero-Gap Small-Field Maximally Recoverable Grids}
+\label{sec:mr}
+
+Geo-distributed storage systems frequently employ grid-like locally recoverable codes $T_{m\times n}(1, 1, h)$: an $m \times n$ array of data and parity cells (for example, $m$ datacenters by $n$ drives per datacenter) with one parity check per row, one parity check per column, and $h$ global parity checks over a characteristic-2 finite field $\GF(2^s)$~\cite{gopalan2017maximally}. An erasure pattern $E \subseteq [m] \times [n]$ corresponds naturally to a bipartite graph between the $m$ row vertices and $n$ column vertices, with cycle rank (first Betti number)
+\[
+  \cyc(E) \coloneqq |E| - |V(E)| + c(E),
+\]
+where $V(E)$ is the set of incident vertices and $c(E)$ is the number of connected components of $E$.
+
+\subsection{Cycle-Space Correctability, Row-Vector LP, and Gap Taxonomy}
+
+\begin{namedthm}[Theorems 3A--3B (MR Grid Correctability and Worst-Alignment Row LP)]
+\label{thm:3AB}
+Consider a linear grid code $C \in T_{m\times n}(1, 1, h)$ over $\GF(2^s)$ whose row and column parities are simple sums.
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*)]
+  \item \textbf{(Theorem 3A: $\GF(2^s)$ Cycle-Space Criterion.)} The space of residual erasure assignments $e \in \GF(2^s)^E$ satisfying all row and column parity-sum equations ($\sum_{j:(i,j)\in E} e_{ij} = 0$ for every row $i$ and $\sum_{i:(i,j)\in E} e_{ij} = 0$ for every column $j$) is the kernel $Z(E; \GF(2^s))$ of the bipartite vertex-edge incidence matrix over $\GF(2^s)$, a $\GF(2^s)$-vector space of dimension $\cyc(E)$. Hence $E$ is correctable by $C$ if and only if the $h$ $\GF(2^s)$-linear global parity checks are injective on $Z(E; \GF(2^s))$. A maximally recoverable (MR) code corrects $E$ if and only if $\cyc(E) \le h$. Any non-MR code $C$ fails on all patterns with $\cyc(E) \ge h+1$ plus a \emph{deficit set} $\calD(C)$ of patterns with $\cyc(E) \le h$ on which the global checks lose rank.
+
+  \item \textbf{(Theorem 3B: Worst-Alignment Row Statistic.)} Given row erasure counts $x = (x_1, \dots, x_m)$ with $0 \le x_i \le n$, the maximum cycle rank attainable over all column alignments having row counts $x$ is
+  \begin{equation}
+    \max_{E:\, \mathrm{rows}(E) = x} \cyc(E) = \sum_{i=1}^{m} (x_i - 1)^+ - \max_{1 \le i \le m} (x_i - 1)^+,
+    \label{eq:3B_rowstat}
+  \end{equation}
+  where $(u)^+ = \max(u, 0)$ (and the empty pattern yields $0$). Consequently, the worst-alignment MR loss event is $\calL_h \coloneqq \{x : \sum_i (x_i - 1)^+ - \max_i (x_i - 1)^+ \ge h + 1\}$.
+\end{enumerate}
+\end{namedthm}
+
+\begin{proof}
+Part~(i) is standard~\cite{gopalan2017maximally}: over $\GF(2^s)$, the row and column zero-sum checks on $E$ are precisely the incidence equations $M_E e = 0$, where $M_E$ is the vertex-edge incidence matrix of the bipartite graph $E$. Over characteristic~2, $M_E$ has rank $|V(E)| - c(E)$ (each connected component imposes one redundant sum-of-rows-equals-sum-of-columns identity), so $\dim_{\GF(2^s)} Z(E; \GF(2^s)) = |E| - |V(E)| + c(E) = \cyc(E)$, with a $\GF(2^s)$-basis given by the $\{0,1\}$-indicator vectors of the fundamental cycles of any spanning forest of $E$. The $h$ global checks have a nontrivial kernel on $Z(E; \GF(2^s))$ whenever $\cyc(E) > h$ or when those $h$ linear forms are linearly dependent on $Z(E; \GF(2^s))$.
+
+For Part~(ii), consider any nonempty connected component $K$ of $E$ containing row counts $\{x_i : i \in R_K\}$ and $c_K$ occupied columns. Since every row in $R_K$ must connect to $x_i$ distinct columns within $K$, we have $c_K \ge \max_{i \in R_K} x_i$, so
+\[
+  \cyc(K) = \sum_{i \in R_K} x_i - (|R_K| + c_K) + 1 = \sum_{i \in R_K} (x_i - 1) - (c_K - 1) \le \sum_{i \in R_K} (x_i - 1) - \max_{i \in R_K} (x_i - 1).
+\]
+Summing over connected components (dropping isolated rows of count $0$ or $1$, which contribute $0$ to both sides) can only decrease the subtracted maximum excess because $\sum_K \max_{i \in R_K}(x_i - 1) \ge \max_i (x_i - 1)^+$. Conversely, placing each row $i$'s erasures in the nested column prefix $\{1, \dots, x_i\}$ creates a single connected component on rows with $x_i \ge 2$ using exactly $\max_i x_i$ columns, attaining~\eqref{eq:3B_rowstat}. We also verified~\eqref{eq:3B_rowstat} exhaustively across all $70{,}144$ erasure patterns on $3\times 3$, $3\times 4$, and $4\times 4$ grids with zero discrepancies.
+\end{proof}
+
+\begin{namedthm}[Theorem 3C (Three-Regime MR Durability Gap Taxonomy)]
+\label{thm:3C}
+For any code $C \in T_{m\times n}(1, 1, h)$ with deficit set $\calD(C)$ and minimum uncorrectable weight $d_C \le d_{\mathrm{MR}}$, comparing $C$ to an ideal MR grid yields three distinct gap regimes:
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*),itemsep=1pt]
+  \item \textbf{Same-law gap under moments alone:} whenever the preassigned moments admit a feasible probability law \emph{supported entirely on MR-correctable patterns} ($\{\cyc(E) \le h\}$) that places strictly positive mass on $\calD(C)$, $C$ suffers strictly positive loss under that law while ideal MR suffers zero loss, so the worst-case same-law durability gap is infinite.
+  \item \textbf{Ceiling-vs-ceiling gap under scalar moments:} under scalar total-erasure moments $(S_1, S_2)$ ($S_j = \E[\binom{|E|}{j}]$) satisfying Theorem~1A's attainment conditions for both $t = d_{\mathrm{MR}}$ and $t = d_C$ ($2S_2 \le (d-1)S_1$ and $S_1 - 2S_2/d \le 1$), the ceilings are $S_2/\binom{d_{\mathrm{MR}}}{2}$ and $S_2/\binom{d_C}{2}$, giving a finite gap of $\log_{10}\!\bigl[\binom{d_{\mathrm{MR}}}{2}/\binom{d_C}{2}\bigr]$ nines. (Row-specific moment constraints can tighten this scalar bound.)
+  \item \textbf{Random placement given erasure weight $|E|$:} let $\delta(k)$ and $u(k)$ be the fractions of $k$-cell patterns in $\calD(C)$ and in $\{\cyc(E) > h\}$, respectively. Over unrestricted laws of $|E|$, the worst-case gap is $\log_{10}\bigl(1 + \max_k \delta(k)/u(k)\bigr)$ (taking $0/0 = 0$ and $\delta(k)/0 = \infty$ if a deficit occurs below $d_{\mathrm{MR}}$). Fixed moments of $|E|$ constrain this optimization and yield a gap at most this supremum.
+\end{enumerate}
+\end{namedthm}
+
+\subsection{Theorem 3D: Zero-Gap Small-Field Theorem for $h = 1$}
+
+Kane, Lovett, and Rao~\cite[Theorem~1.3]{kane2017independence} proved that any exact MR grid code in the square topology $T_{n\times n}(1, 1, 1)$ over $\GF(2^d)$ must satisfy $d \ge n/2 - 2$, requiring exponential field size $q \ge 2^{n/2 - 2}$ (for example, exceeding $\GF(256)$ once $n \ge 22$ and forcing 16-bit or 32-bit Galois arithmetic on wide square grids). Theorem~3D reveals that under worst-alignment and scalar-moment durability certification, exponential fields are completely unnecessary for $h = 1$.
+
+\begin{namedthm}[Theorem 3D (Zero-Gap $h = 1$ Grid Theorem)]
+\label{thm:3D}
+Let $q = 2^s \ge \max(m, n)$, choose distinct row labels $x_1, \dots, x_m \in \GF(q)$ and distinct column labels $y_1, \dots, y_n \in \GF(q)$, and define the $h = 1$ global parity code $C_{\text{prod}} \in T_{m\times n}(1, 1, 1)$ by global coefficients $\gamma_{ij} = x_i y_j$. Then:
+\begin{enumerate}[leftmargin=1.5em,label=(\roman*)]
+  \item Every deficit pattern $E \in \calD(C_{\text{prod}})$ has $\cyc(E) = 1$ and contains a zero-sum simple cycle of length $2\ell \ge 6$ (no four-cycle deficits exist).
+  \item For every row-count vector $x = (x_1, \dots, x_m)$, the worst-alignment failure indicator of $C_{\text{prod}}$ coincides identically with that of an ideal MR grid:
+  \begin{equation}
+    \max_{E:\, \mathrm{rows}(E) = x} \1\{C_{\text{prod}} \text{ fails on } E\} = \1\{x \in \calL_1\} = \max_{E:\, \mathrm{rows}(E) = x} \1\{\mathrm{MR} \text{ fails on } E\}.
+    \label{eq:3D_worstalign}
+  \end{equation}
+  Integrating~\eqref{eq:3D_worstalign} over \emph{any} joint distribution of row counts $X = (X_1, \dots, X_m)$ yields identical worst-alignment loss probability for $C_{\text{prod}}$ and ideal MR.
+  \item Whenever $\min(m, n) \ge 2$ and $\max(m, n) \ge 3$, both $C_{\text{prod}}$ and ideal MR have identical minimum uncorrectable weight $d_{\mathrm{MR}} = d_{C_{\text{prod}}} = 6$. Under scalar total-erasure moments $S_j = \E[\binom{|E|}{j}]$ satisfying Theorem~1A's attainment conditions at $t = 6$, both codes share the exact moment ceiling $S_2 / 15$ (zero gap).
+\end{enumerate}
+\end{namedthm}
+
+\begin{proof}
+\emph{(i)} Every forest has $\cyc(E) = 0$ and is corrected. A deficit pattern has $\cyc(E) = 1$, so its $\GF(2^s)$-cycle space $Z(E; \GF(2^s))$ is one-dimensional over $\GF(2^s)$, spanned by the $\{0,1\}$-indicator vector of its unique simple cycle $C_{2\ell}$ ($\ell \ge 2$), and $E \in \calD(C_{\text{prod}})$ iff $\sum_{(i,j) \in C_{2\ell}} \gamma_{ij} = 0$. Adding tree edges does not alter $Z(E; \GF(2^s))$. For any four-cycle on rows $\{i, k\}$ ($i \ne k$) and columns $\{j, \ell\}$ ($j \ne \ell$), the global parity sum over $\GF(2^s)$ factors as
+\[
+  \gamma_{ij} + \gamma_{i\ell} + \gamma_{kj} + \gamma_{k\ell} = (x_i + x_k)(y_j + y_\ell) \ne 0
+\]
+because $x_i \ne x_k$ and $y_j \ne y_\ell$ in a field. Hence every deficit cycle has length $2\ell \ge 6$.
+
+\emph{(ii)} Clearly $\1\{\mathrm{MR} \text{ fails on } E\} \le \1\{C_{\text{prod}} \text{ fails on } E\}$ for every $E$. Conversely, suppose $E \in \calD(C_{\text{prod}})$ has row-count vector $x$. By~(i), $E$ contains a simple cycle of length $2\ell \ge 6$, which touches $\ell \ge 3$ distinct rows with degree at least $2$ in each. Letting $\tilde{x}$ be the row vector of that cycle (having $\ell$ entries equal to $2$ and the rest $0$), its row statistic~\eqref{eq:3B_rowstat} is $\ell(2-1) - (2-1) = \ell - 1 \ge 2 = h + 1$. Because~\eqref{eq:3B_rowstat} is coordinatewise nondecreasing in $x$ and $x \ge \tilde{x}$, we obtain $x \in \calL_1$, proving~\eqref{eq:3D_worstalign}.
+
+\emph{(iii)} When $\min(m, n) \ge 2$ and $\max(m, n) \ge 3$, the grid contains $K_{2,3}$ or $K_{3,2}$, which has $6$ cells and $\cyc = 2 > 1$, while every pattern of at most $5$ cells has $\cyc \le 1$ and contains no cycle of length $\ge 6$. Hence $d_{\mathrm{MR}} = d_{C_{\text{prod}}} = 6$, and Theorem~1A at $t = 6$ gives $S_2 / \binom{6}{2} = S_2 / 15$ for both codes.
+\end{proof}
+
+\begin{namedrem}[Remark (Worst Alignment vs.\ Fixed Placement)]
+Theorem~3D(ii) governs worst-case column alignment, not fixed placement. Under a fixed placement, a zero-sum six-cycle is corrected by ideal MR and lost by $C_{\text{prod}}$; however, its row vector $(2, 2, 2)$ also admits a $K_{3,2}$ alignment that defeats ideal MR. Theorem~3E bounds the residual fixed-placement gap directly.
+\end{namedrem}
+
+\subsection{Theorem 3E: Leading-Order Random Placement and Multi-DC Backblaze $\epsilon$-MR}
+
+\begin{namedthm}[Theorem 3E (Leading-Order Random-Placement Gap for $h = 1$)]
+\label{thm:3E}
+Under uniform random placement of $k = 6$ erasures on $C_{\text{prod}} \in T_{m\times n}(1, 1, 1)$ ($\min(m,n) \ge 3$), let $z$ be the fraction of all $6\binom{m}{3}\binom{n}{3}$ six-cycles whose global parity sum is zero. Then
+\begin{equation}
+  \frac{\delta(6)}{u(6)} = \frac{2 z (m-2)(n-2)}{m + n - 4}.
+  \label{eq:3E_ratio}
+\end{equation}
+For \emph{every} choice of distinct labels $(x_i), (y_j)$, $z \le 1/(\max(m,n) - 2)$, giving $\delta(6)/u(6) \le 1$ and a leading-order ($p \to 0$) gap of at most $\log_{10} 2 \approx 0.30$ nines. If $(x_i)$ and $(y_j)$ are sampled injectively within each side (independently between sides) from $\GF(q)$, then $\E[z] = 1/(q - 2)$ exactly; hence there exist labels achieving $\delta(6)/u(6) \le \frac{2(m-2)(n-2)}{(q-2)(m+n-4)}$.
+\end{namedthm}
+
+\begin{proof}
+At $k = 6$, the MR-uncorrectable patterns are precisely the $\binom{m}{2}\binom{n}{3} + \binom{m}{3}\binom{n}{2}$ copies of $K_{2,3}$ and $K_{3,2}$, while the deficits are the $6 z \binom{m}{3}\binom{n}{3}$ zero-sum six-cycles (each triple of rows and triple of columns supports $3! = 6$ distinct six-cycles). Dividing gives~\eqref{eq:3E_ratio}. Writing a six-cycle sum as $x_1(y_1 + y_2) + x_2(y_2 + y_3) + x_3(y_3 + y_1) = (x_1 + x_2)y_2 + (x_2 + x_3)y_3 + (x_3 + x_1)y_1$, fixing distinct $(x_1, x_2, x_3)$ and distinct $(y_1, y_2)$ uniquely determines $y_3 = [(x_1 + x_2)y_2 + (x_3 + x_1)y_1]/(x_2 + x_3)$, which differs from both $y_1$ and $y_2$ (since $y_3 = y_1 \implies (x_1 + x_2)(y_2 + y_1) = 0$, impossible). Thus at most one of the $\max(m,n) - 2$ available third labels makes the sum zero, yielding $z \le 1/(\max(m,n) - 2)$ deterministically and $\E[z] = 1/(q - 2)$ under random injective labeling.
+\end{proof}
+
+\paragraph{Why Structure Matters (and an Open Finite-$k$ Problem).}
+On a $20 \times 20$ grid over $\GF(256)$ at $p = 3 \times 10^{-4}$ (leading order as $p \to 0$), Theorem~3E gives an expected deficit ratio $\E[\delta(6)/u(6)] = 18/254 = 0.0709$, proving the existence of product labels over $\GF(256)$ with $\delta(6)/u(6) \le 18/254$, i.e., a leading-order gap of \textbf{at most $0.0297 \approx 0.03$ nines} relative to ideal MR. By contrast, a \emph{single} zero-sum $2\times 2$ four-cycle costs $\log_{10}(1 + 1/(433{,}200\, p^2)) = \mathbf{1.43}$ nines at leading order, and unstructured uniform random $\GF(256)$ coefficients produce an expected $\binom{20}{2}^2 / 256 = 141.02$ zero four-cycles, costing \textbf{$3.56$ nines} at leading order. Theorem~3E bounds $k = 6$, which governs the $p \to 0$ regime; proving that $\max_{6 \le k \le m+n} \delta(k)/u(k)$ is always attained at $k = 6$ for general $(m, n)$ remains an open finite combinatorial problem (our exhaustive small-grid enumerations on $3\times 3, 3\times 4, 4\times 4$ all achieve their maximum at $k = 6$, with $\delta(k)/u(k)$ decreasing strictly for $k = 7, 8$).
+
+\paragraph{Multi-Datacenter Backblaze $\epsilon$-MR Evaluation (Exact Disjoint Event Model).}
+We evaluate two rectangular grid topologies under Backblaze multi-datacenter drive-failure distributions across the six major Backblaze datacenters (\texttt{phx1}, \texttt{sac0}, \texttt{sac2}, \texttt{iad1}, \texttt{ams5}, \texttt{yyz1}) combined with an explicitly disclosed exogenous site-outage model of \textbf{$0.05$ outages/site/year} lasting 72 hours (giving $0.25$ outage events/year across 5 sites for $T_{5\times 8}$ and $0.15$/year across 3 sites for $T_{3\times 20}$) plus 24-hour normal operation ($365.25$ windows/year), under symmetric random column placement within each site. On each day $t$, we convolve the exact per-DC virtual-placement drive-failure PMFs across all active 4-DC surviving tuples ($T_{5\times 8}$) and all active 3-DC triples and 2-DC surviving pairs ($T_{3\times 20}$). Crucially, for $T_{3\times 20}(1,1,2)$ normal operation, we partition every triple of row failure counts $(x_1, x_2, x_3)$ via exact multivariate hypergeometric weights and 2-core peeling into the \emph{exact} ideal-MR loss event $\{\cyc(E) \ge 3\}$ and all seven mutually disjoint $\cyc(E) \le 2$ deficit core families (\texttt{cyc4}, \texttt{cyc6}, $B_1$, $C_1$, $C_2$, $C_{3a}$, $C_{3b}$), and likewise partition 1-site outages into exact ideal-MR loss $\{(X_1-1)^+ + (X_2-1)^+ \ge 3\}$ plus disjoint \texttt{cyc4}, 1-site+$(3,0)$, and 1-site+$(2,2)$ events. Note that Kane-Lovett-Rao~\cite{kane2017independence} applies to square $h=1$ grids and does not establish minimum field sizes for these rectangular topologies; we compare against ideal MR reference constructions over $\GF(512)$ and $\GF(4096)$ (Figure~\ref{fig:mr} and Table~\ref{tab:emr}):
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{$T_{5\times 8}(1, 1, 1)$ ($h = 1$, ideal MR reference over $\GF(512)$):} Sampling $2{,}000$ genuine Theorem~3D product labellings $\gamma_{ij} = x_i y_j$ over $\GF(256)[0\text{x}11\text{b}]$ selects $x = (100,\allowbreak 177,\allowbreak 77,\allowbreak 59,\allowbreak 235)$ and $y = (187,\allowbreak 48,\allowbreak 172,\allowbreak 137,\allowbreak 230,\allowbreak 228,\allowbreak 213,\allowbreak 163)$, achieving $0/280$ singular 4-cycles (guaranteed by Theorem~3D), $2/3{,}360$ ($0.060\%$) singular 6-cycles, $109/25{,}200$ singular 8-cycles, and $315/80{,}640$ singular 10-cycles. During the dominant 72-hour single-site outage regime (averaged over active 4-DC surviving tuples), every $\cyc = 1$ deficit pattern is a 4-cycle with the erased site, so this Theorem~3D product code achieves \textbf{exact $0$ gap} relative to ideal MR in both cross-pod ($9.2134$ vs.\ $9.2134$ nines) and same-pod ($6.6560$ vs.\ $6.6560$ nines) placements. Unstructured random $\GF(256)$ (20-trial average, $32/5{,}600 = 0.571\%$ singular 4-cycles) sacrifices \textbf{$0.8453$ nines} cross-pod ($8.3681$ nines) and $0.0855$ nines same-pod ($6.5705$ nines).
+  \item \textbf{$T_{3\times 20}(1, 1, 2)$ ($h = 2$, ideal MR reference over $\GF(4096)$):} Extending the exact $U_{17}$ norm-1 MR core over $\GF(256)$~\cite{kurz2026char2mr} from 17 to 20 columns inside $\GF(256)[0\text{x}11\text{b}]$ via greedy extension columns $(a_1, a_2, b_1, b_2) = (102, 41, 53, 77)$, $(207, 201, 154, 7)$, and $(93, 186, 129, 15)$ eliminates every leading-order singularity: $0/570$ 4-cycles, $0/6{,}840$ 6-cycles, $0/3{,}420$ weight-6 $B_1$ cores, $0/190$ weight-6 $C_1$ cores, and $0/6{,}840$ single-site-outage plus $(3, 0)$ patterns, leaving $3/20{,}520$ $C_2$, $61/87{,}210$ $C_{3a}$, $411/174{,}420$ $C_{3b}$, and $64/108{,}300$ ($0.059\%$) single-site-outage plus $(2, 2)$ singular cores. Across combined 72-hour 1-site outage plus exact disjoint 24-hour 3-sites-up operation (where exact $\cyc \ge 3$ ideal MR normal-operation durability is $25.16$ nines cross-pod and $17.90$ nines same-pod), this structured $\GF(256)$ code achieves a positive but negligible gap of \textbf{$4.98 \times 10^{-5}$ nines} ($< 5 \times 10^{-5}$, $0.0000$ at four decimals; $10.8490$ vs.\ $10.8490$ nines) cross-pod and \textbf{$1.26 \times 10^{-6}$ nines} ($< 2 \times 10^{-6}$, $0.0000$ at four decimals; $7.1185$ vs.\ $7.1185$ nines) same-pod, whereas random $\GF(256)$ loses \textbf{$0.2627$ nines} cross-pod ($10.5863$ nines) and $0.0194$ nines same-pod ($7.0991$ nines).
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../fig2_epsilon_mr_zero_gap.pdf}
+  \caption{\textbf{Multi-Datacenter Backblaze $\epsilon$-MR Durability (Exact Disjoint Event Model, $0.05$ outages/site/yr).}
+  \textbf{(a)}~Across $T_{5\times 8}(1,1,1)$ (ideal MR reference over $\GF(512)$, 72h 1-site outage across active 4-DC tuples) and $T_{3\times 20}(1,1,2)$ (ideal MR reference over $\GF(4096)$, combined 72h 1-site outage + exact disjoint 24h 3-sites-up across active 3-DC triples), structured $\GF(256)$ codes (genuine Theorem~3D product labels for $h=1$; $U_{17}$-extended norm-1 parities for $h=2$) achieve exact $0$ gap on $T_{5\times 8}$ and $< 5 \times 10^{-5}$ nines gap on $T_{3\times 20}$, while random $\GF(256)$ forfeits $0.845$ nines on $T_{5\times 8}$ and $0.263$ nines on $T_{3\times 20}$.
+  \textbf{(b)}~Exact exhaustive deficit census showing how structured $\GF(256)$ eliminates $100\%$ of leading-order singularities ($0/280$ 4-cycles, $0/6{,}840$ 1-site+$(3,0)$, $0/3{,}420$ $B_1$, $0/190$ $C_1$) and reduces $T_{5\times 8}$ 6-cycle deficits to $2/3{,}360$ ($0.06\%$).}
+  \label{fig:mr}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Backblaze multi-DC $\epsilon$-MR comparison (annualized nines; disclosed $0.05$ outages/site/yr, 72h 1-site outage across active 4-DC tuples for $T_{5\times 8}$, and combined 72h 1-site outage + exact disjoint 24h 3-sites-up for $T_{3\times 20}$). Structured $\GF(256)$ uses Theorem~3D product labels ($T_{5\times 8}$) and $U_{17}$-extended norm-1 parities ($T_{3\times 20}$); gaps shown in parentheses are exact ($0$ on $T_{5\times 8}$ 1-site outage; $4.98 \times 10^{-5}$ and $1.26 \times 10^{-6}$ nines on $T_{3\times 20}$, rounding to $0.0000$ at four decimals).}
+\label{tab:emr}
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Grid Topology & Placement & MR Ref.\ Field & Ideal MR & Structured $\GF(256)$ (Gap) & Random $\GF(256)$ (Gap) \\
+\midrule
+$T_{5\times 8}(1,1,1)$ & Cross-Pod/Site & $\GF(512)$ & $9.2134$ & $9.2134$ ($0$ exact) & $8.3681$ ($-0.8453$) \\
+$T_{5\times 8}(1,1,1)$ & Same-Pod/Site & $\GF(512)$ & $6.6560$ & $6.6560$ ($0$ exact) & $6.5705$ ($-0.0855$) \\
+$T_{3\times 20}(1,1,2)$ & Cross-Pod/Site & $\GF(4096)$ & $10.8490$ & $10.8490$ ($-5.0\times 10^{-5}$) & $10.5863$ ($-0.2627$) \\
+$T_{3\times 20}(1,1,2)$ & Same-Pod/Site & $\GF(4096)$ & $7.1185$ & $7.1185$ ($-1.3\times 10^{-6}$) & $7.0991$ ($-0.0194$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Machine-Checked Kernel Certification in Lean 4}
+\label{sec:lean}
+
+To eliminate algebraic and floating-point solver errors in our durability bounds, we formalized our dual certificate pipeline in a zero-dependency 415-line Lean~4 artifact (\texttt{DurabilityDualCertificates.lean}, containing 57 theorem/lemma declarations including 34 finite dual certificates) and compiled it live under Lean~4.37.1. Rather than invoking unverified external solvers or compiler-backed tactics (\texttt{native\_decide}, which introduces the \texttt{Lean.trustCompiler} / \texttt{Lean.ofReduceBool} axiom), every finite certificate is checked purely inside the Lean kernel via \texttt{decide +kernel}.
+
+\paragraph{Architecture and Specification Guarantees.}
+Our formalization explicitly resolves four specification hazards common in informal LP certificates:
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Explicit Probability Normalization ($S_0 = 1$).} We define \texttt{IsProbDist n p} requiring both $p(k) \ge 0$ for $k \le n$ and $\sum_{k=0}^n p(k) = 1$, and prove \texttt{factorial\_\allowbreak moment\_\allowbreak zero\_\allowbreak eq\_\allowbreak one} deriving $S_0 = 1$ from \texttt{IsProbDist} and \texttt{FactorialMoments}.
+  \item \textbf{Positive-Denominator Division Wrapper ($D > 0$).} Clearing denominators to integers keeps the pointwise polynomial inequality $\sum_{j=0}^m Y_j \binom{k}{j} \ge D \cdot \1\{k \ge t\}$ inside integer kernel arithmetic (\texttt{dualCheck}). Our soundness theorem \texttt{moment\_\allowbreak cert\_\allowbreak prob} takes \texttt{hD : 0 < D} and derives the exact rational probability bound $\Prob(X \ge t) \le \bigl(\sum_{j=0}^m Y_j S_j\bigr) / D$ directly over \texttt{Rat}.
+  \item \textbf{Dual Checks, Representative Corollaries, and Quantized Primal Sharpness.} All 33 Backblaze configuration duals across $\mathrm{RS}(12,9)$, $\mathrm{RS}(14,10)$, and $\mathrm{RS}(20,16)$ ($m=1\dots 4$ and all three placements), plus the canonical $17+3$ benchmark ($n=20, t=4, m=2, D=6$), are proved as 34 finite \texttt{dualCheck} theorems via \texttt{decide +kernel}. Five representative probability corollaries ({\small\texttt{cert\_\allowbreak 17\_\allowbreak 3\_\allowbreak m2\_\allowbreak prob}} and {\small\texttt{cert\_\allowbreak RS\_\allowbreak 14\_\allowbreak 10\_\allowbreak m1\_\allowbreak prob}} through {\small\texttt{cert\_\allowbreak RS\_\allowbreak 14\_\allowbreak 10\_\allowbreak m4\_\allowbreak prob}}) explicitly instantiate {\small\texttt{moment\_\allowbreak cert\_\allowbreak single\_\allowbreak prob}} in the file; the remaining 29 kernel-checked duals are standalone \texttt{dualCheck} theorems that plug identically into the same general wrapper. In addition, {\small\texttt{primal\_\allowbreak sharpness\_\allowbreak RS\_\allowbreak 14\_\allowbreak 10\_\allowbreak 24h\_\allowbreak same\_\allowbreak pod\_\allowbreak m2}} checks via \texttt{decide +kernel} the integer nonnegativity, normalization, moment-matching, and attainment identities for one quantized rational Backblaze instance ($D = 5 \times 10^{16}$), rather than an end-to-end mechanized raw-telemetry ingestion pipeline.
+  \item \textbf{Symbolic Theorem~2A Dual Identities.} The symbolic lemmas {\small\texttt{bounded\_\allowbreak excitation\_\allowbreak dual\_\allowbreak r3}} and {\small\texttt{bounded\_\allowbreak excitation\_\allowbreak dual\_\allowbreak r4}} prove the exact telescoping identity~\eqref{eq:2A_dual} over \texttt{Rat} for arbitrary nonzero excitation caps $(a_2, a_3)$ and $(a_2, a_3, a_4)$ with explicit denominator-cancellation proofs.
+\end{enumerate}
+
+\begin{lstlisting}[float=htb,caption={Excerpt from \texttt{DurabilityDualCertificates.lean}, compiled live with Lean~4.37.1 using pure \texttt{decide +kernel} (zero \texttt{sorry}, zero \texttt{native\_decide}).}]
+theorem moment_cert_prob (n t m D : Nat) (Y : Nat -> Int) (p S : Nat -> Rat)
+    (hp : IsProbDist n p) (hS : FactorialMoments n m p S) (hD : 0 < D)
+    (hcert : dualCheck n t m D Y = true) :
+    tailProb n t p <= (sumRange (m + 1) (fun j => (Y j : Rat) * S j)) / (D : Rat)
+
+theorem dual_cert_RS_14_10_24h_same_pod_m2 :
+    dualCheck 14 5 2 10 (unitDual 2) = true := by decide +kernel
+
+theorem cert_RS_14_10_m2_prob (p S : Nat -> Rat)
+    (hp : IsProbDist 14 p) (hS : FactorialMoments 14 2 p S) :
+    tailProb 14 5 p <= S 2 / 10 :=
+  moment_cert_single_prob 14 5 2 10 p S hp hS (by decide)
+    dual_cert_RS_14_10_24h_same_pod_m2
+\end{lstlisting}
+
+Running \texttt{\#print axioms} under Lean~4.37.1 confirms zero errors, zero warnings, zero \texttt{sorryAx}, and zero compiler-trust axioms: all kernel checks (including the primal sharpness theorem) depend on \emph{no axioms at all}, while the general \texttt{Rat} theorems depend exclusively on the standard Lean axioms \texttt{[propext, Classical.choice, Quot.sound]}.
+
+\paragraph{Honest Epistemological Scope.}
+Formal verification must not be conflated with statistical certainty. Lean certifies the deductive implication ``if a probability law has moments $(S_j)$ (and satisfies excitation caps $a_j$), then $\Prob(X \ge t)$ obeys the stated ceiling.'' Lean does \emph{not} certify that empirical moments estimated from finite fleet logs are free of unseen contamination atoms; that boundary is governed irrevocably by Theorem~1C.
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Storage Reliability Modeling and Correlated Failures.}
+Rosenthal~\cite{rosenthal2010keeping} highlighted why long-term bit preservation is governed by correlated environmental, media, and organizational threats that elude independent-failure models. Greenan, Plank, and Wylie~\cite{greenan2010reliability} critiqued MTTDL as a misleading single-number summary and advocated normalized annual failure metrics under non-exponential dynamics. Ford et al.~\cite{ford2010availability} measured correlated node failures in Google storage cells and showed that burst correlations dominate availability loss by orders of magnitude, while Nath et al.~\cite{nath2006subtleties} exposed how subtle placement and shared-component dependencies break independence assumptions in distributed storage, and Han et al.~\cite{han2021ssd} documented severe intra-node and intra-rack correlated SSD failures across nearly one million Alibaba Cloud drives. The present paper complements empirical correlation studies by reframing parametric durability extrapolations through exact distribution-free ceilings, priced tail-shape assumptions, and direct cross-fleet falsification of monotonicity and Borell concavity across both Backblaze HDDs and Alibaba SSDs.
+
+\paragraph{Discrete-Moment Inequalities and Formal Verification in Storage.}
+Theorems~1A and 1D build directly on the discrete-moment LP framework of Pr\'ekopa~\cite{prekopa1988boole} and Boros and Pr\'ekopa~\cite{boros1989closed} for bounding tail probabilities of integer-valued random variables from binomial moments. On the systems verification side, Bornholt et al.~\cite{bornholt2021using} demonstrated the practical value of lightweight formal methods for industrial cloud storage (Amazon S3 ShardStore). Our Lean~4 kernel certifier applies formal proof checking to the mathematical durability claims themselves, separating machine-verified deduction from empirical assumption risk.
+
+\paragraph{Maximally Recoverable Grid Codes.}
+Gopalan et al.~\cite{gopalan2017maximally} characterized maximally recoverable grid topologies $T_{m\times n}(a, b, h)$ via bipartite graph cycle spaces and initiated the field-size study of MR codes. Kane, Lovett, and Rao~\cite{kane2017independence} proved the exponential field-size lower bound $q \ge 2^{n/2-2}$ for exact MR codes in square $T_{n\times n}(1, 1, 1)$ grids, while recent characteristic-gap and characteristic-two constructions~\cite{kurz2026chargap,kurz2026char2mr} map the exact algebraic field-size boundary for rectangular grids (including the $U_{17}$ norm-1 MR core over $\GF(256)$ extended in Section~\ref{sec:mr}). Our Theorems~3D--3E and Backblaze multi-DC $\epsilon$-MR results show that exact algebraic MR is unnecessarily strong for storage durability: eliminating leading-order small-cycle deficits inside hardware-native $\GF(256)$ achieves zero worst-alignment gap and $< 5 \times 10^{-5}$ nines ($0$ exact on $T_{5\times 8}$ 1-site outage) empirical durability gap.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+High-nines storage durability claims cannot be justified by telemetry alone: under Theorem~1C, even treating nine quarters of Backblaze fleet data as an optimistic independent-exposure benchmark of 52,302 nominal all-zero stripe-years for $\mathrm{RS}(14,10)$ certifies at most $4.24$ nines at $95\%$ confidence, and passing through nonparametric moment confidence bounds cannot beat direct Clopper-Pearson counting for $t < n$. Every nine beyond this optimistic benchmark has a name and a mathematical price.
+
+By formulating exact worst-case ceilings for bounded excitation (Theorem~2A), parameter-free post-first-failure monotonicity (Theorem~2B), conditional-i.i.d.\ frailty and de Finetti mixtures (Theorems~2C--2D), Borell $\gamma$-concave tail transitions (Theorem~2E), and minimax sample complexity (Corollary~2F), we enable storage architects to audit durability claims transparently and test their structural hypotheses directly against fleet logs. On Backblaze telemetry, that audit delivers a twofold warning across 24h, 72h, and 7d repair windows: inside pods and vaults, conditional failure escalation \emph{accelerates} ($\kappa_2 = 2.18$--$3.67\times \kappa_1$; descriptive cluster-bootstrap support $\le 1/2{,}000$), falsifying monotonic tail extrapolation (producing $+1.75$- to $+1.80$-nine five-failure tail-probability overstatements on our $\mathrm{RS}(14,10)$ 24h model), while elevated pair-correlation ($\rho_2$ 95\% bootstrap CIs strictly above $8/3 = 2.67$) is incompatible with every $O(p^5)$-certifiable Borell $\gamma$-concave mixing class ($\gamma > 6$, leaving Borell's inequality intact while ruling out the mixing-class hypothesis). Under fleet-wide cross-pod diversity, early tail ratios decrease strictly (bootstrap support $2{,}000/2{,}000$) and $\rho_2 \le 1.28$ remains log-concave compatible, unlocking $14.47$ nines conditional on the monotone tail model and plug-in moments. Cross-fleet validation on 965,495 Alibaba Cloud enterprise SSDs~\cite{han2021ssd} and disjoint Backblaze temporal eras and drive manufacturers confirms that local-domain $\gamma > 6$ mixing-class incompatibility and monotonicity failure generalize across media, operators, time, and vendors, and demonstrates on Alibaba SSDs that fleet-wide burst events can falsify monotonicity even across distinct racks (overstating five-failure tail-probability durability by $+1.53$ nines, or $34\times$, under the falsified monotonicity hypothesis on our $\mathrm{RS}(14,10)$ 24h model). Finally, our Zero-Gap Theorem for $h=1$ MR grids and exact disjoint multi-DC $\GF(256)$ evaluation on $T_{5\times 8}(1,1,1)$ and $T_{3\times 20}(1,1,2)$ show that practical geo-distributed storage codes can capture the durability of ideal MR reference constructions inside hardware-native $\GF(256)$ without paying the exponential field-size tax of exact maximal recoverability.
+
+\bibliographystyle{plain}
+\begin{thebibliography}{20}
+
+\bibitem{backblaze2024drivestats}
+Backblaze, Inc.
+\newblock Hard drive data and stats (Q3~2024--Q3~2026).
+\newblock \url{https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data}, 2024--2026.
+
+\bibitem{berge1963topological}
+C.~Berge.
+\newblock {\em Topological Spaces: Including a Treatment of Multi-Valued Functions, Vector Spaces and Convexity}.
+\newblock Oliver \& Boyd, Edinburgh, 1963.
+
+\bibitem{borell1975convex}
+C.~Borell.
+\newblock Convex set functions in $d$-space.
+\newblock {\em Periodica Mathematica Hungarica}, 6(2):111--136, 1975.
+
+\bibitem{bornholt2021using}
+J.~Bornholt, R.~Joshi, V.~Astrauskas, B.~Cully, B.~Kragl, S.~Markle, K.~Sauri, D.~Schleit, G.~Slatton, S.~Tasiran, J.~Van~Geffen, and A.~Warfield.
+\newblock Using lightweight formal methods to validate a key-value storage node in {Amazon S3}.
+\newblock In {\em Proceedings of the ACM SIGOPS 28th Symposium on Operating Systems Principles (SOSP)}, pages 836--850, 2021.
+
+\bibitem{boros1989closed}
+E.~Boros and A.~Pr\'ekopa.
+\newblock Closed form two-sided bounds for probabilities that at least $r$ and exactly $r$ out of $n$ events occur.
+\newblock {\em Mathematics of Operations Research}, 14(2):317--342, 1989.
+
+\bibitem{clopper1934use}
+C.~J.~Clopper and E.~S.~Pearson.
+\newblock The use of confidence or fiducial limits illustrated in the case of the binomial.
+\newblock {\em Biometrika}, 26(4):404--413, 1934.
+
+\bibitem{definetti1937prevision}
+B.~de~Finetti.
+\newblock La pr\'evision: ses lois logiques, ses sources subjectives.
+\newblock {\em Annales de l'Institut Henri Poincar\'e}, 7(1):1--68, 1937.
+
+\bibitem{devroye1986nonuniform}
+L.~Devroye.
+\newblock {\em Non-Uniform Random Variate Generation}.
+\newblock Springer-Verlag, New York, 1986.
+
+\bibitem{diaconis1980finite}
+P.~Diaconis and D.~Freedman.
+\newblock Finite exchangeable sequences.
+\newblock {\em Annals of Probability}, 8(4):745--764, 1980.
+
+\bibitem{ford2010availability}
+D.~Ford, F.~Labelle, F.~I.~Popovici, M.~Stokely, V.-A.~Truong, L.~Barroso, C.~Grimes, and S.~Quinlan.
+\newblock Availability in globally distributed storage systems.
+\newblock In {\em Proceedings of the 9th USENIX Symposium on Operating Systems Design and Implementation (OSDI)}, pages 61--74, 2010.
+
+\bibitem{fradelizi2004extremal}
+M.~Fradelizi and O.~Gu\'edon.
+\newblock The extreme points of subsets of $s$-concave probabilities and a geometric localization theorem.
+\newblock {\em Discrete \& Computational Geometry}, 31(2):327--335, 2004.
+
+\bibitem{gopalan2017maximally}
+P.~Gopalan, G.~Hu, S.~Kopparty, S.~Saraf, C.~Wang, and S.~Yekhanin.
+\newblock Maximally recoverable codes for grid-like topologies.
+\newblock In {\em Proceedings of the 28th Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)}, pages 2092--2108, 2017.
+
+\bibitem{greenan2010reliability}
+K.~M.~Greenan, J.~S.~Plank, and J.~J.~Wylie.
+\newblock Mean time to meaningless: {MTTDL}, {Markov} models, and storage system reliability.
+\newblock In {\em Proceedings of the 2nd USENIX Workshop on Hot Topics in Storage and File Systems (HotStorage)}, 2010.
+
+\bibitem{han2021ssd}
+S.~Han, P.~P.~C.~Lee, F.~Xu, Y.~Liu, C.~He, and J.~Liu.
+\newblock An in-depth study of correlated failures in production {SSD}-based data centers.
+\newblock In {\em Proceedings of the 19th USENIX Conference on File and Storage Technologies (FAST)}, pages 417--429, 2021.
+
+\bibitem{kane2017independence}
+D.~Kane, S.~Lovett, and S.~Rao.
+\newblock The independence number of the {Birkhoff} polytope graph, and applications to maximally recoverable codes.
+\newblock In {\em Proceedings of the 58th Annual IEEE Symposium on Foundations of Computer Science (FOCS)}, pages 252--259, 2017. (arXiv:1702.05773).
+
+\bibitem{khintchine1938unimodal}
+A.~Y.~Khintchine.
+\newblock On unimodal distributions.
+\newblock {\em Izvestiya Nauchno-Issledovatel'skogo Instituta Matematiki i Mekhaniki pri Tomskom Gosudarstvennom Universitete}, 2(2):1--7, 1938.
+
+\bibitem{krein1977markov}
+M.~G.~Krein and A.~A.~Nudelman.
+\newblock {\em The {Markov} Moment Problem and Extremal Problems}.
+\newblock Translations of Mathematical Monographs, Vol.~50, American Mathematical Society, Providence, RI, 1977.
+
+\bibitem{kurz2026chargap}
+J.~Kurz.
+\newblock An unbounded characteristic gap for maximally recoverable grid codes.
+\newblock Zenodo, 2026. \texttt{doi:10.5281/zenodo.25509164}.
+
+\bibitem{kurz2026char2mr}
+J.~Kurz.
+\newblock Characteristic-two maximally recoverable grid codes over small fields.
+\newblock Zenodo, 2026. \texttt{doi:10.5281/zenodo.25509194}.
+
+\bibitem{nath2006subtleties}
+S.~Nath, H.~Yu, P.~B.~Gibbons, and S.~Seshan.
+\newblock Subtleties in tolerating correlated failures in wide-area storage systems.
+\newblock In {\em Proceedings of the 3rd USENIX Symposium on Networked Systems Design and Implementation (NSDI)}, pages 225--238, 2006.
+
+\bibitem{prekopa1988boole}
+A.~Pr\'ekopa.
+\newblock Boole-{Bonferroni} inequalities and linear programming.
+\newblock {\em Operations Research}, 36(1):145--162, 1988.
+
+\bibitem{rosenthal2010keeping}
+D.~S.~H.~Rosenthal.
+\newblock Keeping bits safe: How hard can it be?
+\newblock {\em Communications of the ACM}, 53(11):47--55, 2010.
+
+\end{thebibliography}
+
+\end{document}

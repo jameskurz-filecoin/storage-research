@@ -1,0 +1,99 @@
+{
+  "backend": "ARM64 NEON (vqtbl1q_u8 Split-Slice)",
+  "shard_mib": 16, "trials": 30, "mt_threads": 10,
+  "normone_orbit_a": {
+    "fullsym_p1_1t": {
+      "mean_ms": 13.7382, "std_ms": 0.6717, "p50_ms": 13.7230, "p99_ms": 14.9610, "mean_gbps": 1.224, "std_gbps": 0.060, "p50_gbps": 1.223, "p99_gbps": 1.121
+    },
+    "fullsym_p1_4t": {
+      "mean_ms": 4.6725, "std_ms": 0.8771, "p50_ms": 5.0260, "p99_ms": 6.0380, "mean_gbps": 3.729, "std_gbps": 0.777, "p50_gbps": 3.338, "p99_gbps": 2.779
+    },
+    "fullsym_p1_mt": {
+      "mean_ms": 4.2174, "std_ms": 1.2695, "p50_ms": 4.0170, "p99_ms": 7.2920, "mean_gbps": 4.298, "std_gbps": 1.150, "p50_gbps": 4.177, "p99_gbps": 2.301
+    },
+    "fullsym_4c_1t": {
+      "mean_ms": 21.8854, "std_ms": 0.8420, "p50_ms": 21.9450, "p99_ms": 23.5710, "mean_gbps": 3.071, "std_gbps": 0.117, "p50_gbps": 3.058, "p99_gbps": 2.847
+    },
+    "fullsym_4c_4t": {
+      "mean_ms": 8.7211, "std_ms": 1.6427, "p50_ms": 8.6750, "p99_ms": 11.4070, "mean_gbps": 7.985, "std_gbps": 1.622, "p50_gbps": 7.736, "p99_gbps": 5.883
+    },
+    "fullsym_4c_mt": {
+      "mean_ms": 6.5972, "std_ms": 1.2420, "p50_ms": 6.8140, "p99_ms": 9.1380, "mean_gbps": 10.530, "std_gbps": 1.991, "p50_gbps": 9.849, "p99_gbps": 7.344
+    },
+    "trace_p1_1t": {
+      "mean_ms": 12.8310, "std_ms": 0.4041, "p50_ms": 12.8970, "p99_ms": 13.6980, "mean_gbps": 1.309, "std_gbps": 0.041, "p50_gbps": 1.301, "p99_gbps": 1.225
+    },
+    "trace_p1_4t": {
+      "mean_ms": 4.0565, "std_ms": 0.6137, "p50_ms": 3.9940, "p99_ms": 5.1220, "mean_gbps": 4.227, "std_gbps": 0.626, "p50_gbps": 4.201, "p99_gbps": 3.276
+    },
+    "trace_p1_mt": {
+      "mean_ms": 3.1158, "std_ms": 0.6961, "p50_ms": 3.2510, "p99_ms": 4.5880, "mean_gbps": 5.649, "std_gbps": 1.245, "p50_gbps": 5.161, "p99_gbps": 3.657
+    },
+    "trace_4c_1t": {
+      "mean_ms": 22.8512, "std_ms": 1.0489, "p50_ms": 22.8720, "p99_ms": 26.5050, "mean_gbps": 2.943, "std_gbps": 0.130, "p50_gbps": 2.934, "p99_gbps": 2.532
+    },
+    "trace_4c_4t": {
+      "mean_ms": 8.6313, "std_ms": 1.7302, "p50_ms": 8.9790, "p99_ms": 11.0680, "mean_gbps": 8.104, "std_gbps": 1.715, "p50_gbps": 7.474, "p99_gbps": 6.063
+    },
+    "trace_4c_mt": {
+      "mean_ms": 6.5028, "std_ms": 1.3739, "p50_ms": 6.4220, "p99_ms": 8.8270, "mean_gbps": 10.786, "std_gbps": 2.314, "p50_gbps": 10.450, "p99_gbps": 7.603
+    },
+    "helper_ext_1t": {
+      "mean_ms": 10.7674, "std_ms": 0.4971, "p50_ms": 10.8170, "p99_ms": 11.6320, "mean_gbps": 29.667, "std_gbps": 1.382, "p50_gbps": 29.469, "p99_gbps": 27.404
+    },
+    "helper_ext_4t": {
+      "mean_ms": 4.3132, "std_ms": 0.7872, "p50_ms": 4.2130, "p99_ms": 5.8040, "mean_gbps": 76.314, "std_gbps": 13.838, "p50_gbps": 75.663, "p99_gbps": 54.922
+    },
+    "helper_ext_mt": {
+      "mean_ms": 3.7729, "std_ms": 0.8213, "p50_ms": 3.6990, "p99_ms": 5.0770, "mean_gbps": 88.532, "std_gbps": 19.445, "p50_gbps": 86.177, "p99_gbps": 62.787
+    }
+  },
+  "mrlrc_site0": {
+    "fullsym_1t": {
+      "mean_ms": 13.8560, "std_ms": 0.5269, "p50_ms": 13.9090, "p99_ms": 15.1220, "mean_gbps": 1.212, "std_gbps": 0.046, "p50_gbps": 1.206, "p99_gbps": 1.109
+    },
+    "fullsym_mt": {
+      "mean_ms": 3.7212, "std_ms": 0.7652, "p50_ms": 3.8500, "p99_ms": 5.0080, "mean_gbps": 4.703, "std_gbps": 0.989, "p50_gbps": 4.358, "p99_gbps": 3.350
+    },
+    "trace_1t": {
+      "mean_ms": 14.6011, "std_ms": 1.0095, "p50_ms": 14.4260, "p99_ms": 19.5830, "mean_gbps": 1.153, "std_gbps": 0.063, "p50_gbps": 1.163, "p99_gbps": 0.857
+    },
+    "trace_mt": {
+      "mean_ms": 3.5493, "std_ms": 1.0070, "p50_ms": 3.3630, "p99_ms": 5.8770, "mean_gbps": 5.080, "std_gbps": 1.318, "p50_gbps": 4.989, "p99_gbps": 2.855
+    },
+    "helper_ext_1t": {
+      "mean_ms": 20.5988, "std_ms": 0.9261, "p50_ms": 20.6360, "p99_ms": 22.3350, "mean_gbps": 27.745, "std_gbps": 1.227, "p50_gbps": 27.642, "p99_gbps": 25.540
+    },
+    "helper_ext_mt": {
+      "mean_ms": 9.1775, "std_ms": 1.5176, "p50_ms": 9.6970, "p99_ms": 11.3290, "mean_gbps": 63.993, "std_gbps": 11.613, "p50_gbps": 58.825, "p99_gbps": 50.351
+    }
+  },
+  "rs2016_node0": {
+    "fullsym_1t": {
+      "mean_ms": 6.9432, "std_ms": 0.4302, "p50_ms": 6.9020, "p99_ms": 7.6600, "mean_gbps": 2.425, "std_gbps": 0.150, "p50_gbps": 2.431, "p99_gbps": 2.190
+    },
+    "fullsym_mt": {
+      "mean_ms": 2.1268, "std_ms": 0.5289, "p50_ms": 2.1470, "p99_ms": 3.1930, "mean_gbps": 8.366, "std_gbps": 2.039, "p50_gbps": 7.814, "p99_gbps": 5.254
+    },
+    "trace_1t": {
+      "mean_ms": 7.5659, "std_ms": 0.3749, "p50_ms": 7.5370, "p99_ms": 8.2760, "mean_gbps": 2.223, "std_gbps": 0.109, "p50_gbps": 2.226, "p99_gbps": 2.027
+    },
+    "trace_mt": {
+      "mean_ms": 1.6769, "std_ms": 0.3798, "p50_ms": 1.6130, "p99_ms": 2.4780, "mean_gbps": 10.499, "std_gbps": 2.298, "p50_gbps": 10.401, "p99_gbps": 6.770
+    },
+    "helper_ext_1t": {
+      "mean_ms": 10.8281, "std_ms": 0.5909, "p50_ms": 10.9760, "p99_ms": 11.8820, "mean_gbps": 29.524, "std_gbps": 1.616, "p50_gbps": 29.042, "p99_gbps": 26.828
+    },
+    "helper_ext_mt": {
+      "mean_ms": 4.1436, "std_ms": 0.7288, "p50_ms": 4.1750, "p99_ms": 5.2310, "mean_gbps": 79.382, "std_gbps": 14.530, "p50_gbps": 76.351, "p99_gbps": 60.938
+    }
+  },
+  "disk_bench": [
+    {"label": "Trace repair 1-seek full shard (s=1, 64 MiB)", "runs": 1, "bytes": 67108864, "mean_ms": 5.1167, "std_ms": 0.6413, "p50_ms": 5.2440, "p99_ms": 6.4430, "mean_gbps": 13.313, "std_gbps": 1.635, "p50_gbps": 12.797, "p99_gbps": 10.416},
+    {"label": "Thm D 1-seek [14,10] MSR (s=1, 24.75 MiB)", "runs": 1, "bytes": 25952256, "mean_ms": 1.7852, "std_ms": 0.4094, "p50_ms": 1.7550, "p99_ms": 2.8000, "mean_gbps": 15.254, "std_gbps": 3.313, "p50_gbps": 14.788, "p99_gbps": 9.269},
+    {"label": "Opt-access [14,10] 4-run scatter (s=4, 16 MiB)", "runs": 4, "bytes": 16777216, "mean_ms": 1.0247, "std_ms": 0.3159, "p50_ms": 0.9720, "p99_ms": 1.7530, "mean_gbps": 17.808, "std_gbps": 4.987, "p50_gbps": 17.261, "p99_gbps": 9.571},
+    {"label": "Opt-access [14,10] 16-run scatter (s=16, 16 MiB)", "runs": 16, "bytes": 16777216, "mean_ms": 1.0401, "std_ms": 0.3923, "p50_ms": 0.8250, "p99_ms": 1.9510, "mean_gbps": 18.068, "std_gbps": 5.468, "p50_gbps": 20.336, "p99_gbps": 8.599},
+    {"label": "Opt-access Clay 64-run scatter (s=64, 16 MiB)", "runs": 64, "bytes": 16777216, "mean_ms": 1.0302, "std_ms": 0.3334, "p50_ms": 0.9300, "p99_ms": 1.9610, "mean_gbps": 17.718, "std_gbps": 4.761, "p50_gbps": 18.040, "p99_gbps": 8.555},
+    {"label": "Opt-access Clay 256-run scatter (s=256, 16 MiB)", "runs": 256, "bytes": 16777216, "mean_ms": 1.0941, "std_ms": 0.2755, "p50_ms": 1.0040, "p99_ms": 1.7860, "mean_gbps": 16.182, "std_gbps": 3.578, "p50_gbps": 16.710, "p99_gbps": 9.394}
+  ]
+}
