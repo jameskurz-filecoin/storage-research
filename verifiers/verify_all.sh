@@ -632,15 +632,25 @@ echo ""
 echo "[9/9] Verifying expanded 14-paper suite (002-012 C/Python verifiers, staged Lean 4 pure-kernel audit, receipts, and docs/CLAIMS.json)..."
 python3 "${REPO_ROOT}/preprints/003-zero-migration-trace-repair-systems/verify_balanced_clay.py" >/dev/null
 LTR_BIN="${TMP_DIR}/test_libtrace_repair"
-"${CC_BIN}" -std=c11 -O2 -I"${REPO_ROOT}/preprints/003-zero-migration-trace-repair-systems" \
+"${CC_BIN}" -std=c11 -O2 -pthread -I"${REPO_ROOT}/preprints/003-zero-migration-trace-repair-systems" \
   "${REPO_ROOT}/preprints/003-zero-migration-trace-repair-systems/test_libtrace_repair.c" -o "${LTR_BIN}" -lm
-"${LTR_BIN}" >/dev/null
+if [[ "${PORTABLE_MODE}" == "1" ]]; then
+  "${LTR_BIN}" --shard-mib 1 --trials 1 --threads "${SIMD_THREADS}" --portable >/dev/null
+else
+  "${LTR_BIN}" --shard-mib 1 --trials 1 --threads "${SIMD_THREADS}" >/dev/null
+fi
 
 NMR_BIN="${TMP_DIR}/near_mr_gf256"
 "${CC_BIN}" -std=c11 -O2 "${REPO_ROOT}/preprints/005-durability-certification-ceiling/near_mr_gf256.c" -o "${NMR_BIN}" -lm
 "${NMR_BIN}" >/dev/null
 
-python3 "${REPO_ROOT}/preprints/007-flash-write-amplification-limits/verify_flash_wa_limits.py" >/dev/null
+if python3 -c "import numpy" 2>/dev/null; then
+  python3 "${REPO_ROOT}/preprints/007-flash-write-amplification-limits/verify_flash_wa_limits.py" >/dev/null
+  WA_STATUS="007 (1,049 live WA checks)"
+else
+  SKIPPED_ITEMS+=("Live 007 verify_flash_wa_limits.py (numpy not installed)")
+  WA_STATUS="007 (receipt verified; numpy absent)"
+fi
 python3 "${REPO_ROOT}/preprints/010-history-independent-vector-indexes/verify_hi_nested_net.py" >/dev/null
 
 if [[ "${FULL_MODE}" -eq 1 ]]; then
