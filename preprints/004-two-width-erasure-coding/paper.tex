@@ -839,11 +839,11 @@ Setting $X_1 = 4$ and $X_2 = 15$ gives the 14-domain bimodal fleet $w = (19^{10}
 
 We implemented a self-contained verifier (\texttt{verify\_\allowbreak nine\_\allowbreak reversals\_\allowbreak and\_\allowbreak mixed.py}) in Python using arbitrary-precision rational arithmetic (\texttt{fractions.Fraction}) for every linear program (Bland's anti-cycling simplex over $\Q$) and every Bernstein polynomial ordering test. Each LP solve checks primal nonnegativity ($x \ge 0$), dual nonnegativity ($y \ge 0$), primal feasibility ($Ax \le T$), global dual feasibility across \emph{all} feasible partitions in $F$ (not merely undominated ones), and exact zero duality gap ($c^\top x = T^\top y$).
 
-In total, the verifier certifies \textbf{858 exact-rational primal-dual LP instances} and \textbf{85 exact-rational Bernstein polynomial ordering inequalities} in $0.68\text{ s}$ with zero floating-point tolerances:
+In standalone execution, \texttt{verify\_\allowbreak nine\_\allowbreak reversals\_\allowbreak and\_\allowbreak mixed.py} reproduces all \textbf{727} theory and synthetic-fleet exact-rational primal-dual LP certificates and all \textbf{85} exact-rational Bernstein polynomial ordering inequalities in $\approx 0.5\text{ s}$ with zero floating-point tolerances; all \textbf{858} exact-rational primal-dual LP certificates (including the 131 additional certificates on the anonymized 39-cluster and 74-zone production fleets, $\approx 0.97\text{ s}$ total with the external production fleet inputs) are archived in \texttt{skewed\_\allowbreak domain\_\allowbreak results.json} (raw production fleet dumps are external and not bundled):
 \begin{itemize}[leftmargin=1.8em,itemsep=1pt]
 \item \textbf{Polynomial orderings on $(0, 0.01]$:} $57/57$ adjacent pairs for $(10,6)$ vs.\ $(14,10)$ ($11$ alternating drop runs) and $28/28$ adjacent pairs for $(9,6)$ vs.\ $(13,10)$ ($7$ alternating drop runs).
 \item \textbf{Reversal witnesses:} $120$ exact LP certificates each at $p = 10^{-3}$ and $p = 10^{-2}$ for the $9$-reversal witness $w = (100, 22, 19, 10^{12})$; $62$ LP certificates for the $r=3$ $5$-reversal witness; $28$ LP certificates for the $r=2$ $3$-reversal witness; exact $r=1$ checks at $p = 3/4$ ($0$ reversals) and $p = 1/4$ ($1$ reversal); and all $21$ pairs $3 \le n_1 < n_2 \le 9$ at $r = 2$, confirming only $(3,4)$ and $(5,6)$ give $1$ reversal while all $19$ others attain $3$.
-\item \textbf{Mixed-width certificates:} Exact primal-dual verification of the $+16.00\%$ witness ($174/150 = 29/25$), the $3$-width convex-chain dual uniqueness witness ($U^* = 85$, $y_0 = 2/5, y_5 = 2/5, y_{10} = 1/30$), and all production-fleet mixed-width LPs below.
+\item \textbf{Mixed-width and fleet certificates:} Exact primal-dual verification of the $+16.00\%$ witness ($174/150 = 29/25$), the $3$-width convex-chain dual uniqueness witness ($U^* = 85$, $y_0 = 2/5, y_5 = 2/5, y_{10} = 1/30$), all synthetic heavy-tailed scenario LPs, and the archived production-fleet mixed-width and $5$-reversal LPs in \texttt{skewed\_\allowbreak domain\_\allowbreak results.json}.
 \end{itemize}
 
 \subsection{Evaluation on Multi-Region Storage Fleets and Synthetic Cloud/ASN Scenarios}
@@ -872,9 +872,9 @@ Table~\ref{tab:real-fleets} and Figure~\ref{fig:mixed} summarize single-width an
 \textbf{Fleet / Scenario} & $M$ & $\mathrm{iHHI}$ & \textbf{$(10,6)$} & \textbf{$(14,10)$} & \textbf{Best $1$-Width} & \textbf{Opt.\ $2$-Width} & \textbf{vs.\ $(14,10)$} \\
 \midrule
 Production 39-Cluster Fleet & $39$ & $8.98$ & $43.60\%$ ($s{=}3$) & $46.05\%$ ($s{=}5$) & $46.05\%$ ($n{=}14$) & $\mathbf{46.09\%}$ ($=T_4$) & $+0.09\%$ \\
-Production 74-Zone Fleet & $74$ & $22.71$ & $58.11\%$ ($s{=}1$) & $62.99\%$ ($s{=}3$) & $64.23\%$ ($n{=}18$) & $\mathbf{64.23\%}$ ($=T_4$) & $+1.97\%$ \\
-Heavy-Tail Cloud/ASN A (synth.) & $39$ & $6.17$ & $29.68\%$ ($s{=}5$) & $26.91\%$ ($s{=}6$) & $30.50\%$ ($n{=}9$) & $\mathbf{30.50\%}$ ($=T_4$) & $\mathbf{+13.32\%}$ \\
-Heavy-Tail Cloud/ASN B (synth.) & $39$ & $10.71$ & $46.00\%$ ($s{=}4$) & $40.95\%$ ($s{=}6$) & $46.00\%$ ($n{=}10$) & $\mathbf{46.00\%}$ ($=T_4$) & $\mathbf{+12.32\%}$ \\
+Production 74-Zone Fleet & $74$ & $22.71$ & $58.11\%$ ($s{=}1$) & $62.99\%$ ($s{=}3$) & $64.23\%$ ($n{\in}\{17,18\}$) & $\mathbf{64.23\%}$ ($=T_4$) & $+1.97\%$ \\
+Heavy-Tail Cloud/ASN A (synth.) & $39$ & $6.17$ & $29.68\%$ ($s{=}5$) & $26.91\%$ ($s{=}6$) & $30.50\%$ ($n{\in}\{8,9\}$) & $\mathbf{30.50\%}$ ($=T_4$) & $\mathbf{+13.32\%}$ \\
+Heavy-Tail Cloud/ASN B (synth.) & $39$ & $10.71$ & $46.00\%$ ($s{=}4$) & $40.95\%$ ($s{=}6$) & $46.00\%$ ($n{\in}\{9,10\}$) & $\mathbf{46.00\%}$ ($=T_4$) & $\mathbf{+12.32\%}$ \\
 Bimodal 14-Rack (witness) & $14$ & $13.86$ & $60.00\%$ ($s{=}0$) & $60.00\%$ ($s{=}10$) & $69.23\%$ ($n{=}13$) & $\mathbf{69.60\%}$ ($=T_4$) & $\mathbf{+16.00\%}$ \\
 \bottomrule
 \end{tabular}
@@ -894,7 +894,7 @@ Two structural insights emerge immediately from Table~\ref{tab:real-fleets} and 
 \end{enumerate}
 
 \paragraph{Multi-Width Strictly Convex Portfolios Under SLA-Driven Parity.}
-When parity $r(n) = \min\{r : \Pr(\mathrm{Bin}(n, p) > r) \le \varepsilon\}$ is chosen dynamically to meet a fixed strict-placement SLA at $p = 0.01$ over widths $n \in \{5, \dots, 34\}$, $r(n)$ grows sublinearly in $n$, breaking concavity of $k(n) = n - r(n)$. Evaluating~\eqref{eq:mix-primal} directly on the production 39-cluster fleet produces genuine multi-width strictly convex portfolios that substantially beat every single width (Table~\ref{tab:sla-portfolios}). At $\varepsilon = 10^{-9}$, the unique optimal portfolio uses \textbf{four} widths $\{(6,2), (12,7), (20,14), (32,25)\}$ whose consecutive slopes from the origin are strictly increasing ($1/3 < 5/6 < 7/8 < 11/12$), delivering $+4.65\%$ ($+13.62\text{ PiB}$) above the best single width $(12,7)$ and providing a concrete empirical realization of Theorem~\ref{thm:convex-support}.
+When parity $r(n) = \min\{r : \Pr(\mathrm{Bin}(n, p) > r) \le \varepsilon\}$ is chosen dynamically to meet a fixed strict-placement SLA at $p = 0.01$ over widths $n \in \{5, \dots, 34\}$, $r(n)$ grows sublinearly in $n$, breaking concavity of $k(n) = n - r(n)$. Evaluating~\eqref{eq:mix-primal} directly on the production 39-cluster fleet produces genuine multi-width strictly convex portfolios that substantially beat every single width (Table~\ref{tab:sla-portfolios}). At $\varepsilon = 10^{-9}$, the optimal portfolio uses \textbf{four} widths $\{(6,2), (12,7), (20,14), (32,25)\}$ whose consecutive slopes from the origin are strictly increasing ($1/3 < 5/6 < 7/8 < 11/12$), delivering $+4.65\%$ ($+13.62\text{ PiB}$) above the best single width $(12,7)$ and providing a concrete empirical realization of Theorem~\ref{thm:convex-support}.
 
 \begin{table}[t]
 \centering
@@ -924,6 +924,9 @@ Production erasure-coded clusters such as Azure LRC~\cite{huang2012erasure}, Fac
 
 \paragraph{Conclusion and Open Problems.}
 We have shown that optimal erasure-code width selection on skewed failure domains obeys sharp, exact combinatorial laws rather than monotone rules of thumb. Across an SLA sweep, optimality between two equal-parity widths can reverse up to nine times for $r = 4$ (and five times on the production 39-cluster multi-region fleet), yet never unboundedly in the number of domains $M$. Under strict placement, the capacity landscape is governed by a Schur-concave tail functional centered at the parity pivot $s = r$, where equal-parity mixing requires at most two adjacent widths and achieves up to $2 - (k_1/n_1)/(k_2/n_2)$ more usable capacity than the best single width, while SLA-driven sublinear parity naturally unlocks multi-width strictly convex portfolios. Two natural open problems remain: (1) resolving Conjecture~\ref{conj:2pr} ($\Rmax = 2p(r) - 1$) for general parity $r \ge 5$ and arbitrary $p \in (0, 1)$, and (2) extending the permutohedron capacity LP to heterogeneous domain failure rates $p_1 \ne \dots \ne p_M$, where orbit symmetrization breaks down and non-symmetric polymatroid constraints replace the prefix sums $T_s$.
+
+{\sloppy\paragraph{Artifact Availability and Disclosure.}
+The standalone exact-rational verifier (\texttt{verify\_\allowbreak nine\_\allowbreak reversals\_\allowbreak and\_\allowbreak mixed.py}) and archived 858-certificate JSON receipt (\texttt{skewed\_\allowbreak domain\_\allowbreak results.json}) are available at \url{https://github.com/jameskurz-filecoin/storage-research}. Large language models assisted with drafting, proof engineering, and verification tooling under author direction and review; the author takes full responsibility for all mathematical statements, proofs, and code. This is an unrefereed preprint.\par}
 
 {\footnotesize
 \begin{thebibliography}{15}

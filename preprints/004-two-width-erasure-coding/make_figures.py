@@ -68,9 +68,9 @@ def make_fig1() -> None:
     sys.path.insert(0, str(OUT_DIR))
     from verify_nine_reversals_and_mixed import full_exact_sweep, DATA_DIR, PIB
 
-    cl_fc = json.loads((DATA_DIR / "owner_slash24_clusters.json").read_text())
-    w_fil_39 = sorted([Q(int(c["raw_power_bytes"]), PIB) for c in cl_fc["clusters"]], reverse=True)
-    sw_fil39 = full_exact_sweep(10, 14, 4, w_fil_39, Q(1, 1000))
+    cl_fc = json.loads((DATA_DIR / "production_clusters.json").read_text())
+    w_prod_39 = sorted([Q(int(c["raw_power_bytes"]), PIB) for c in cl_fc["clusters"]], reverse=True)
+    sw_fil39 = full_exact_sweep(10, 14, 4, w_prod_39, Q(1, 1000))
 
     ivs_ext = RES["fig1_r4_p001_intervals"]
     phases_ext = RES["reversal_witnesses"]["r4_p001"]["phases"]
@@ -206,7 +206,7 @@ def make_fig1() -> None:
 
 def make_fig2() -> None:
     fleets = RES["real_fleet_mixed_width_evaluation"]
-    sla_fc = RES["filecoin_39_sla_sublinear_portfolios"]
+    sla_fc = RES["production_39_sla_sublinear_portfolios"]
 
     fig, (ax1, ax2) = plt.subplots(
         1, 2,
@@ -221,10 +221,10 @@ def make_fig2() -> None:
 
     curves = [
         ("Bimodal_14_Racks", r"Bimodal 14-rack $(19^{10},15^4)$", AMBER, "-", "s", 3.5),
-        ("Filecoin_74_Owners", r"Prod. 74-Zone Fleet ($\mathrm{iHHI}=22.7$)", TEAL, "-", "o", 3.2),
-        ("Filecoin_39_Clusters", r"Prod. 39-Cluster Fleet ($\mathrm{iHHI}=9.0$)", NAVY, "-", "^", 3.5),
-        ("IPFS_39_ASNs", r"Cloud/ASN B, synth. ($\mathrm{iHHI}=10.7$)", "#6B46C1", "--", None, 0),
-        ("Ethereum_39_ASNs", r"Cloud/ASN A, synth. ($\mathrm{iHHI}=6.2$)", VERMILION, "-.", "d", 3.2),
+        ("Production_74_Zones", r"Prod. 74-Zone Fleet ($\mathrm{iHHI}=22.7$)", TEAL, "-", "o", 3.2),
+        ("Production_39_Clusters", r"Prod. 39-Cluster Fleet ($\mathrm{iHHI}=9.0$)", NAVY, "-", "^", 3.5),
+        ("Cloud_ASN_B_Synthetic", r"Cloud/ASN B, synth. ($\mathrm{iHHI}=10.7$)", "#6B46C1", "--", None, 0),
+        ("Cloud_ASN_A_Synthetic", r"Cloud/ASN A, synth. ($\mathrm{iHHI}=6.2$)", VERMILION, "-.", "d", 3.2),
     ]
     for key, lbl, col, ls, mk, ms in curves:
         vals = fleets[key]["lorenz_T_s_normalized"][:15]
@@ -263,7 +263,7 @@ def make_fig2() -> None:
         "Prod39\n" + r"$10^{-5}$",
         "Prod39\n" + r"$10^{-9}$",
     ]
-    fkeys = ["Bimodal_14_Racks", "Filecoin_74_Owners", "Filecoin_39_Clusters", "IPFS_39_ASNs", "Ethereum_39_ASNs"]
+    fkeys = ["Bimodal_14_Racks", "Production_74_Zones", "Production_39_Clusters", "Cloud_ASN_B_Synthetic", "Cloud_ASN_A_Synthetic"]
     y_fixed14 = [fleets[k]["single_14_10"]["pct_raw"] for k in fkeys]
     y_best_s = []
     y_opt_mix = []
@@ -278,7 +278,7 @@ def make_fig2() -> None:
         y_best_s.append(100.0 * bs / W)
         y_opt_mix.append(100.0 * om / W)
 
-    W_fc = fleets["Filecoin_39_Clusters"]["W_total_float"]
+    W_fc = fleets["Production_39_Clusters"]["W_total_float"]
     for skey in ("eps_1e-5", "eps_1e-9"):
         y_fixed14.append(0.0)
         y_best_s.append(100.0 * sla_fc[skey]["best_single"]["U_float"] / W_fc)

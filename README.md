@@ -31,7 +31,7 @@ Live Zenodo v3 links resolve to archived releases; other entries are preprints s
 |---|---|---|---|
 | `001c` | [Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline](preprints/001c-mr-grid-trace-repair/) | Exact repair optimum for all `s >= 3`; 43.3% to 52.4% less cross-site traffic at `s = 4, 6, 8` | [v3 DOI](https://doi.org/10.5281/zenodo.25509271) |
 | `001a` | [An Unbounded Characteristic Gap for MR Grid Codes](preprints/001a-mr-grid-characteristic-gap/) | Near-linear prime fields suffice; fixed characteristic does not keep up | [v3 DOI](https://doi.org/10.5281/zenodo.25509164) |
-| `002` | [Seek-Optimal Byte-Field MSR and Mosaic Codes](preprints/002-seek-optimal-msr-mosaic-codes/) | Four seek-optimality theorems; `GF(256)` codecs 1.29x to 1.55x faster than LESS; 222 Lean 4 theorems | Preprint ready |
+| `002` | [Seek-Optimal Byte-Field MSR and Mosaic Codes](preprints/002-seek-optimal-msr-mosaic-codes/) | Four seek-optimality theorems; `GF(256)` codecs 1.29x to 1.55x faster than LESS; 221 Lean 4 theorems | Preprint ready |
 | `003` | [Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts](preprints/003-zero-migration-trace-repair-systems/) | 261.3 ms normalized 60b P1 1-GET vs. 921.8 ms 64-GET Clay on a 104.6 ms RTT WAN link (68b four-cycle) | Preprint ready |
 | `001b` | [Characteristic-Two MR Grid Codes over Small Fields](preprints/001b-mr-grid-char2-small-fields/) | Exact sum-free equivalence; 94-cell atlas with 45 exact minima | [v3 DOI](https://doi.org/10.5281/zenodo.25509194) |
 | `004` | [Nine Reversals and Two-Width Optimality](preprints/004-two-width-erasure-coding/) | Pairing two widths recovers up to +16.00% usable capacity (restricted pair; +0.53% over full menu) | Preprint ready |

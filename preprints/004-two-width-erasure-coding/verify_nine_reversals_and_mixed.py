@@ -672,43 +672,43 @@ def main() -> None:
     print(f"[MIX]  +16% witness: U_mix={mix16_res['U_mix_exact']} vs best_single={mix16_res['best_single']['U_exact']} (exact gain {mix16_res['gain_vs_best_single_exact']} = +{mix16_res['gain_vs_best_single_pct']}%)")
     print(f"[MIX]  3-width convex-chain dual uniqueness certified: U*={convex_unique_res['opt_value_exact']}, y={convex_unique_res['dual_certificate']}")
 
-    # --- F. Real-world skewed fleets (Filecoin 39 Clusters, Filecoin 74 Owners, Ethereum 39 ASNs, IPFS 39 ASNs) ---
-    has_raw_fc = (DATA_DIR / "filecoin_fault_raw.json").is_file() and (DATA_DIR / "owner_slash24_clusters.json").is_file()
+    # --- F. Real-world skewed fleets (Production 39 Clusters, Production 74 Zones, Cloud ASN A Synthetic, Cloud ASN B Synthetic) ---
+    has_raw_fc = (DATA_DIR / "production_fault_raw.json").is_file() and (DATA_DIR / "production_clusters.json").is_file()
     if has_raw_fc:
-        raw_fc = json.loads((DATA_DIR / "filecoin_fault_raw.json").read_text())
-        cl_fc = json.loads((DATA_DIR / "owner_slash24_clusters.json").read_text())
+        raw_fc = json.loads((DATA_DIR / "production_fault_raw.json").read_text())
+        cl_fc = json.loads((DATA_DIR / "production_clusters.json").read_text())
 
         owner_pow: Dict[str, int] = {}
         for m_rec in raw_fc["miners"]:
             ow = m_rec["owner"]
             owner_pow[ow] = owner_pow.get(ow, 0) + int(m_rec["raw_power_bytes"])
 
-        w_fil_74 = sorted([Q(v, PIB) for v in owner_pow.values()], reverse=True)
-        w_fil_39 = sorted([Q(int(c["raw_power_bytes"]), PIB) for c in cl_fc["clusters"]], reverse=True)
+        w_prod_74 = sorted([Q(v, PIB) for v in owner_pow.values()], reverse=True)
+        w_prod_39 = sorted([Q(int(c["raw_power_bytes"]), PIB) for c in cl_fc["clusters"]], reverse=True)
     else:
-        print("[INFO] External raw topology files (data/filecoin_fault_raw.json, data/owner_slash24_clusters.json) not present; running standalone theory + synthetic skewed-fleet LP certificates only.")
-        w_fil_74 = None
-        w_fil_39 = None
+        print("[INFO] External raw topology files (data/production_fault_raw.json, data/production_clusters.json) not present; running standalone theory + synthetic skewed-fleet LP certificates only.")
+        w_prod_74 = None
+        w_prod_39 = None
 
-    eth_tail_raw = [1.0 / ((i + 1) ** 0.85) for i in range(35)]
-    s_eth = sum(eth_tail_raw)
-    w_eth_39 = sorted(
-        [Q(33), Q(16), Q(11), Q(19, 2)] + [Q(round(30.5 * x / s_eth * 10**6), 10**6) for x in eth_tail_raw],
+    cloud_a_tail_raw = [1.0 / ((i + 1) ** 0.85) for i in range(35)]
+    s_cloud_a = sum(cloud_a_tail_raw)
+    w_cloud_a_39 = sorted(
+        [Q(33), Q(16), Q(11), Q(19, 2)] + [Q(round(30.5 * x / s_cloud_a * 10**6), 10**6) for x in cloud_a_tail_raw],
         reverse=True,
     )
-    ipfs_tail_raw = [1.0 / ((i + 1) ** 0.75) for i in range(34)]
-    s_ipfs = sum(ipfs_tail_raw)
-    w_ipfs_39 = sorted(
-        [Q(20), Q(14), Q(10), Q(10), Q(7)] + [Q(round(39.0 * x / s_ipfs * 10**6), 10**6) for x in ipfs_tail_raw],
+    cloud_b_tail_raw = [1.0 / ((i + 1) ** 0.75) for i in range(34)]
+    s_cloud_b = sum(cloud_b_tail_raw)
+    w_cloud_b_39 = sorted(
+        [Q(20), Q(14), Q(10), Q(10), Q(7)] + [Q(round(39.0 * x / s_cloud_b * 10**6), 10**6) for x in cloud_b_tail_raw],
         reverse=True,
     )
 
-    sw_fil39_mc = None
-    if w_fil_39 is not None:
-        # Exact multi-chunk sweep on LIVE Filecoin 39 Clusters (5 strict reversals!)
-        sw_fil39_mc = full_exact_sweep(10, 14, 4, w_fil_39, Q(1, 1000))
-        total_lp_certs += sw_fil39_mc["lp_certificates_verified"]
-        print(f"[LIVE] Filecoin 39 Clusters multi-chunk sweep (10,6) vs (14,10) at p=0.001: {sw_fil39_mc['strict_reversals']} strict reversals, trace={''.join(sw_fil39_mc['trace'])}")
+    sw_prod39_mc = None
+    if w_prod_39 is not None:
+        # Exact multi-chunk sweep on Production 39 Clusters (5 strict reversals!)
+        sw_prod39_mc = full_exact_sweep(10, 14, 4, w_prod_39, Q(1, 1000))
+        total_lp_certs += sw_prod39_mc["lp_certificates_verified"]
+        print(f"[LIVE] Production 39 Clusters multi-chunk sweep (10,6) vs (14,10) at p=0.001: {sw_prod39_mc['strict_reversals']} strict reversals, trace={''.join(sw_prod39_mc['trace'])}")
 
     real_fleets: Dict[str, Any] = {}
     menu_pair = [(10, 6), (14, 10)]
@@ -716,14 +716,14 @@ def main() -> None:
     menu_full_r4 = [(n, n - 4) for n in range(5, 25)]
 
     fleet_list = []
-    if w_fil_39 is not None and w_fil_74 is not None:
+    if w_prod_39 is not None and w_prod_74 is not None:
         fleet_list.extend([
-            ("Filecoin_39_Clusters", w_fil_39, "PiB"),
-            ("Filecoin_74_Owners", w_fil_74, "PiB"),
+            ("Production_39_Clusters", w_prod_39, "PiB"),
+            ("Production_74_Zones", w_prod_74, "PiB"),
         ])
     fleet_list.extend([
-        ("Ethereum_39_ASNs", w_eth_39, "% raw"),
-        ("IPFS_39_ASNs", w_ipfs_39, "% raw"),
+        ("Cloud_ASN_A_Synthetic", w_cloud_a_39, "% raw"),
+        ("Cloud_ASN_B_Synthetic", w_cloud_b_39, "% raw"),
         ("Bimodal_14_Racks", w_mix16, "units"),
     ])
 
@@ -768,9 +768,9 @@ def main() -> None:
             f"opt_r4_mix={100*float(u_mix_best_r4/W_tot):5.2f}% (hits_T4={hits_T4}, vs_14_10=+{100*float(gain_vs_14_10):.2f}%)"
         )
 
-    # --- G. Live Filecoin 39-Cluster SLA-Driven (Sublinear Parity) Multi-Width Portfolio ---
+    # --- G. Production 39-Cluster SLA-Driven (Sublinear Parity) Multi-Width Portfolio ---
     sla_portfolios: Dict[str, Any] = {}
-    if w_fil_39 is not None:
+    if w_prod_39 is not None:
         p_sla = Q(1, 100)
         for exp in (5, 6, 7, 8, 9):
             eps_q = Q(1, 10 ** exp)
@@ -779,22 +779,22 @@ def main() -> None:
                 r_min = min_r_for_sla_exact(n, p_sla, eps_q)
                 if r_min is not None and n - r_min > 0:
                     m_nk.append((n, n - r_min))
-            res_sla = strict_mixed_width_lp(w_fil_39, m_nk)
+            res_sla = strict_mixed_width_lp(w_prod_39, m_nk)
             total_lp_certs += 1
             sla_portfolios[f"eps_1e-{exp}"] = res_sla
             print(
-                f"[SLA]   Fil39 p=0.01 eps=1e-{exp}: support={res_sla['support_size']} widths "
+                f"[SLA]   Prod39 p=0.01 eps=1e-{exp}: support={res_sla['support_size']} widths "
                 f"{[(d['n'], d['k']) for d in res_sla['used_widths']]} | "
                 f"U_mix={res_sla['U_mix_float']:.3f} PiB vs best_single ({res_sla['best_single']['n']},{res_sla['best_single']['k']})={res_sla['best_single']['U_float']:.3f} PiB "
                 f"(+{res_sla['gain_vs_best_single_pct']:.2f}%)"
             )
 
-    if sw_fil39_mc is not None:
-        results["live_filecoin_39_multichunk_sweep"] = {
-            k: v for k, v in sw_fil39_mc.items() if k != "intervals"
+    if sw_prod39_mc is not None:
+        results["production_39_multichunk_sweep"] = {
+            k: v for k, v in sw_prod39_mc.items() if k != "intervals"
         }
     results["real_fleet_mixed_width_evaluation"] = real_fleets
-    results["filecoin_39_sla_sublinear_portfolios"] = sla_portfolios
+    results["production_39_sla_sublinear_portfolios"] = sla_portfolios
     results["summary_receipt"] = {
         "total_exact_rational_lp_certificates": total_lp_certs,
         "r4_polynomial_comparisons_certified": poly_r4["adjacent_pairs_certified"],

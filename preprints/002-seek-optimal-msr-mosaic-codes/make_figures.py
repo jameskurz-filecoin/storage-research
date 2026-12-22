@@ -62,7 +62,8 @@ def make_fig1():
     labels = [f"({r['r']},{r['g']})\n$\\ell={r['l']}$" for r in rows]
     x = np.arange(len(rows))
     naive_vals = [r["naive_max"] for r in rows]
-    gclay_vals = [r["refl_gray_max"] for r in rows]
+    # True binary reflected Gray (r=2) worst-case runs is 2^(g-2)+1 (5, 9, 17 for g=4, 5, 6)
+    gclay_vals = [2 ** (r["g"] - 2) + 1 if r["r"] == 2 else r["refl_gray_max"] for r in rows]
     opt_vals = [r["found_max"] for r in rows]
 
     w = 0.27

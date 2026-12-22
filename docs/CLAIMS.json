@@ -14,6 +14,23 @@
     "001b": "10.5281/zenodo.25509194"
   },
   "multimedia_asset_count": 27,
+  "business_lead_metrics": {
+    "three_site_disk_cut_pct": "15% to 36%",
+    "three_site_raw_tb_per_tb": [1.70, 2.00, 2.67],
+    "three_site_100pb_spend_m": [6.9, 8.1, 10.8],
+    "mosaic_30tb_rebuild_read_tb": [480, 180],
+    "ouroboros_gpu_cut": "About 1/4 (27.0% median across 5 traces)",
+    "ouroboros_per_dollar_per_1000gpu_yr_m": 2.4,
+    "hi_delete_mean_ms": 34.9,
+    "hi_delete_p99_ms": 139,
+    "hamr_eol_capacity_up_to_pct": 12.45,
+    "hamr_industry_modeled_b_yr": 3.7,
+    "skewed_network_pb": 830,
+    "skewed_network_more_customer_pct": 53,
+    "bigann_h100_rent_mo_usd": 3200,
+    "durability_fleet_drives": 325361,
+    "durability_11_nines_years_m": 12.9
+  },
   "canonical_metrics": {
     "paper_01_trace_repair": {
       "wire_cut_pct": "43.3%–52.4%",
@@ -30,7 +47,7 @@
     },
     "paper_03_seek_optimal_msr": {
       "lean_lines": 4982,
-      "lean_theorems": 222,
+      "lean_theorems": 221,
       "frozen_gf256_codes": 6,
       "vs_less_zen5": "1.29x",
       "vs_less_m4pro": "1.55x",
@@ -120,8 +137,8 @@
       "bigann_1b_hbm_gb": 70.22,
       "llm_1m_dense_ppl": 10.50,
       "llm_1m_sparse_uncomp_ppl": 15.21,
-      "lean_public_theorems": 42,
-      "lean_total_theorems": 54
+      "lean_public_theorems": 62,
+      "lean_total_theorems": 76
     },
     "paper_12_hi_vector": {
       "merkle_update_ms": 0.50,

@@ -34,7 +34,7 @@ Preprint ready. [Folder](preprints/002-seek-optimal-msr-mosaic-codes/)
 
 - **Problem:** Minimum-storage regenerating (MSR) codes save repair bandwidth but scatter helper reads across many small runs.
 - **Result:** Four infinite-family theorems: a universal minimax lower bound, `g = 2` serpentine exactness for all `r >= 2`, an unconditional `1.5x` ternary Gray obstruction for all `g >= 1`, and an Euler-tour construction for `r >= 2g`. Six frozen `GF(256)` near-MSR Mosaic codes run `1.29x` to `1.55x` faster than LESS (FAST '26).
-- **Verification:** A 10/10 exact small-`r` Clay atlas (`R(3,3)=4`, `R(3,4)=7`, `R(3,5)=17`), `11/11` Euler-tour layouts checked up to `161,051` words, and `4,982` lines (`222` theorems) of pure-kernel Lean 4, including `ZeroSkipObstruction.lean` and `MosaicParametricConverse.lean`.
+- **Verification:** A 10/10 exact small-`r` Clay atlas (`R(3,3)=4`, `R(3,4)=7`, `R(3,5)=17`), `11/11` Euler-tour layouts checked up to `161,051` words, and `4,982` lines (`221` theorems) of pure-kernel Lean 4, including `ZeroSkipObstruction.lean` and `MosaicParametricConverse.lean`.
 - **Scope:** Codec speeds were measured on Zen 5 AVX-512 GFNI and Apple M4 Pro NEON. Local storage repair speedups (`1.36x` to `2.45x`) come from dual-KIOXIA Gen5 NVMe `O_DIRECT` measurements; 100-GbE serialization figures in Table 10 are analytical illustrations.
 
 ### `003`: Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts
@@ -77,7 +77,7 @@ Preprint ready, 17 pp. [Folder](preprints/004-two-width-erasure-coding/)
 
 ### `006`: Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes
 
-Preprint ready. [Folder](preprints/006-hamr-byte-field-pmds/)
+Preprint ready, 16 pp. [Folder](preprints/006-hamr-byte-field-pmds/)
 
 - **Problem:** Unlock more usable capacity per high-density HAMR hard drive by relaxing legacy `10^-15` standalone error guardbands to an opt-in cloud format without sacrificing durability.
 - **Result:** Models `+6.63%` conservative to `+16.35%` nominal more usable CMR capacity per drive before end-of-life reserve (`+3.94%` to `+12.45%` after reserving `0.20 dB` for 5–7-year thermal/fly-height/NFT drift; `+85.6` to `+222.9 EB/yr` pre-EOL industry-wide, conditional on OEM read-channel validation), while `PMDS(16,14,4,2)` over `GF(256)` holds `13.71` nines unchanged through `UBER = 10^-9` at `1.25%` parity overhead: `+8.12` nines over `1 MiB` chunk RS (`5.58` nines) and `+1.40` nines over `4 KiB` sector RS on `1 MiB` objects (`12.31` nines; `+2.36` over `10 MiB` stripes at `11.34`). The C11 NEON codec runs at `45.6` to `57.7 GB/s`.
@@ -110,7 +110,7 @@ Preprint ready, 19 pp. [Folder](preprints/009-certified-gpu-attention-and-bigann
 
 - **Problem:** Serve million-token sparse top-k contexts and search a billion vectors exactly on one 80 GB GPU.
 - **Result:** Zero-PCA full-128d screening at `70.0 B/item` avoids PCA degradation on continuous 1M contexts and serves `B = 4 x 1M` concurrent `Qwen2.5-7B-1M` contexts on one H100 (exact against the defined sparse top-k operator, not full dense attention), where dense `B = 2` runs out of memory. All `1,000,000,000 x 128d` `BIGANN-1B` vectors fit in `70.22 GB`, returning `10,000/10,000` exact nearest neighbors at `359.5 QPS` (W4A8, `99.9998%` host pruning).
-- **Verification:** `1,011` lines (`42` public / `54` total theorems) of pure-kernel Lean 4 for the algebraic screening bounds, plus empirical FP32 CUDA exactness verified on all `10,000/10,000` `BIGANN-1B` queries.
+- **Verification:** `1,334` lines (`62` public / `76` total theorems across two modules) of pure-kernel Lean 4 for the algebraic screening bounds, plus empirical FP32 CUDA exactness verified on all `10,000/10,000` `BIGANN-1B` queries.
 - **Scope:** Capacity and throughput were measured on a single 80 GB H100; the CUDA kernels are not bundled in this repository yet. For LLM serving, exactness is relative to sparse top-k selection, not dense attention: relative to dense BF16, sparse truncation stays close at `262K` (`1.46 -> 1.47` perplexity) but raises perplexity at `1M` (`10.50 -> 15.21` uncompensated, or `34.59` with 0%-fallback 4-bit compensation). The paper also reports a negative result: a Hopper SM90a WGMMA kernel bounded by its L2 epilogue.
 
 ### `010`: History-Independent Vector Indexes and Verifiable Deletion at 1M Scale
@@ -124,7 +124,7 @@ Preprint ready, 18 pp. [Folder](preprints/010-history-independent-vector-indexes
 
 ### `011`: The Ouroboros Bifurcation in Disaggregated LLM Prefix-Cache Serving
 
-Preprint ready, 18 pp. [Folder](preprints/011-ouroboros-prefix-cache-bifurcation/)
+Preprint ready, 19 pp. [Folder](preprints/011-ouroboros-prefix-cache-bifurcation/)
 
 - **Problem:** Explain why LLM serving throughput can collapse when active requests evict cached prompt prefixes.
 - **Result:** Reduces the coupled queue and KV-cache dynamics to one convex curve, $1/\lambda = K/(M_T - M) + c(1 - H(M))$, and locates the exact fold. Moving from LRU toward LFU or Belady raises peak throughput while widening the bistable collapse window `1.26x` to `7.47x`. A static cap $N^{\ast} = \lfloor (M_T - M^{\ast})/L_a \rfloor$ removes the collapse state in the model.

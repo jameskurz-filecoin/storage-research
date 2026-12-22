@@ -3,7 +3,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "001c",
       anchor: "#paper-001c",
-      plainTitle: "Rebuild lost cloud data across regions with half the network traffic",
+      plainTitle: "Rare multi-drive failures, repaired with 43% less traffic between sites",
       title: "Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes",
       titleVerified: true,
       pillarId: "p-coding",
@@ -11,8 +11,8 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Cloud Architect", "Storage Theory"],
       pages: "28 pp. + 6 pp. conference draft",
       flagship: true,
-      headlineMetric: "43% to 52% less cross-region traffic to rebuild a failed disk",
-      soWhat: "Rebuilding one failed drive across regions typically forces surviving sites to ship full data shards over costly wide-area links. For multi-site grid codes, this paper nails down the exact minimum direct-helper repair traffic (without an intra-site relay), cutting bits sent by 43.3% to 52.4% across tested code sizes where prior work only gave loose bounds or required re-encoding stored files. Real cloud billing savings still depend on network pricing and failure patterns, but operators gain a software-only recovery path that avoids migrating existing data.",
+      headlineMetric: "43.3% less direct-helper cross-site traffic on rare four-drive patterns (68/120 bits)",
+      soWhat: "When four drives fail in a pattern that spans two sites, local repair is not enough. For this layout, our repair method would send 43.3% less data between sites than sending whole blocks, and we prove that is the least possible for direct repair of this kind. A known method that combines data inside each site first sends less still.",
       keyFindings: [
         "Exact direct-helper bit counts for rebuilding one lost piece are 68/120, 370/756, and 1,944/4,080, compared with conventional full transfer.",
         "Savings range from 43.3% to 52.4% across those cases (without an intra-site relay; adding a stateful relay in each site lowers s=4 wire traffic to 24 bits).",
@@ -63,7 +63,7 @@ window.DROP_GUIDE_DATA = {
         "Six frozen codes (6 in total) work in GF(256), the byte arithmetic that modern processors already accelerate.",
         "Encoder comparisons show 1.29x vs LESS (FAST '26) on Zen 5 GFNI and 1.55x on M4 Pro NEON.",
         "All 11/11 Euler layouts tested are seek-optimal, at sizes up to 161,051 words.",
-        "The mathematical core is checked by 222 pure-kernel Lean 4 theorems across 4,982 lines."
+        "The mathematical core is checked by 221 pure-kernel Lean 4 theorems across 4,982 lines."
       ],
       scope: "Speedups reflect the specific CPUs, dual NVMe drives, and queue depths tested. The formal proofs verify the underlying math separately from the hardware benchmarks.",
       zenodoUrl: null,
@@ -119,7 +119,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "004",
       anchor: "#paper-004",
-      plainTitle: "Recovering stranded capacity in uneven data centers",
+      plainTitle: "Fitting 53% more customer data onto an uneven 830-petabyte network, modeled",
       title: "Nine Reversals and Two-Width Optimality: Exact Permutohedron Capacity Laws for Erasure Coding on Skewed Failure Domains",
       titleVerified: true,
       pillarId: "p-coding",
@@ -127,8 +127,8 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Cloud Architect", "Storage Theory"],
       pages: "17 pp.",
       flagship: false,
-      headlineMetric: "Up to +16% modeled usable capacity on skewed clusters vs. a restricted single-layout menu (+0.53% vs. full menu)",
-      soWhat: "Real cloud fleets are rarely balanced across racks or regions, yet standard planning rules assume uniform site sizes and miss nine points where common 10-site and 14-site data-protection layouts trade the lead. Mixing just two stripe sizes recovers up to 16% more modeled usable capacity when operators are locked into a restricted single-layout menu, and 0.53% even against an unrestricted single-layout menu, across 39 anonymized cloud clusters and synthetic skewed fleets. Rather than buying hardware to offset lopsided growth, storage architects can match two layouts to the cluster shape they already own.",
+      headlineMetric: "53% more customer data than three copies on an 830-petabyte network, with over 10x lower modeled risk",
+      soWhat: "On the real capacities of an 830-petabyte network, standard coding plus our placement math would fit 53% more customer data than three copies on the same drives, with over ten times lower modeled risk of loss.",
       keyFindings: [
         "There are 9 strict ranking reversals between (10,6) and (14,10), so neither scheme is always the better choice.",
         "The restricted two-width gain is +16.00%, while the gain over the full menu of codes is a modest +0.53%.",
@@ -167,16 +167,16 @@ window.DROP_GUIDE_DATA = {
     {
       num: "006",
       anchor: "#paper-006",
-      plainTitle: "Unlocking 3.9% to 12.5% EOL-adjusted (6.6% to 16.4% pre-EOL) more usable space per cloud hard drive",
+      plainTitle: "Up to 12% more storage from the same hard drives, modeled",
       title: "Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes",
       titleVerified: true,
       pillarId: "p-durability",
       pillar: "Durability & Flash",
       audiences: ["Cloud Architect", "Systems Eng"],
-      pages: "15 pp.",
-      flagship: false,
-      headlineMetric: "+3.9% to +12.5% EOL-adjusted (+6.6% to +16.4% pre-EOL) modeled usable HDD capacity while holding 13.71 nines (+8.12 vs. 1 MiB RS; +1.40 vs. 4 KiB RS)",
-      soWhat: "Enterprise hard drives still format every platter to a legacy standalone error floor, leaving substantial usable space locked inside internal safety guardbands even when cloud fleets already run multi-drive protection. Modeling an opt-in cloud drive format with a higher raw error rate unlocks 6.6% conservative to 16.4% nominal more usable capacity per drive (3.9% to 12.5% after reserving 0.20 dB for end-of-life drift, conditional on drive-maker read-channel validation), while a lightweight software protection code (1.25% outer parity, 45.6 to 57.7 GB/s on ARM server chips) absorbs the extra read errors and keeps modeled durability flat at 13.71 nines (+8.12 nines over 1 MiB chunk coding, and +1.40 nines over 4 KiB sector coding).",
+      pages: "16 pp.",
+      flagship: true,
+      headlineMetric: "Up to +12.5% EOL-adjusted modeled usable HDD capacity (~$3.7B/yr industry-wide, modeled) while holding 13.71 nines (+1.40 vs. 4 KiB RS)",
+      soWhat: "If drive makers let the network fix rare errors, the same number of drives could hold up to 12% more after aging reserves, modeled (about $3.7 billion a year industry-wide, modeled), while 1.25% software coding holds modeled durability flat at 13.71 nines.",
       keyFindings: [
         "Modeled net usable CMR hard-drive capacity scaling spans +6.63% conservative to +16.35% nominal before end-of-life reserve (+3.94% to +12.45% after reserving 0.20 dB for 5-7 year thermal/fly-height/NFT drift), conditional on OEM read-channel validation.",
         "Modeled protection stays at 13.71 nines, unchanged at two decimals, through an unrecoverable error rate of UBER=10^-9 at 1.25% outer parity overhead.",
@@ -255,7 +255,7 @@ window.DROP_GUIDE_DATA = {
         "Deterministic zero-false-dismissal 4-bit screening is 100% exact for Euclidean vector search and exact against the sparse top-k attention operator (not full dense attention).",
         "The BIGANN-1B test returned 10,000/10,000 exact results at 359.5 QPS (batch-2048) inside 70.22 GB on one H100.",
         "Long-context serving was shown with live B=4x1M Qwen2.5-7B-1M decoding on one H100; relative to full dense attention, sparse top-k truncation matches closely at 262K (1.46 to 1.47 perplexity) but raises perplexity at 1M tokens (10.50 to 15.21 uncompensated).",
-        "Supporting proofs include 42 public (54 total) Lean 4 discrete algebraic theorems."
+        "Supporting proofs include 76 Lean 4 discrete algebraic theorems (62 exported) across two modules."
       ],
       scope: "Reported search throughput uses batch-2048 queries on a single H100 rather than single-query latency. For 1M-token LLM serving, exactness applies to sparse top-k selection rather than dense attention (where truncation raises 1M perplexity from 10.50 to 15.21). The Lean 4 theorems verify the discrete algebraic steps separately from the CUDA kernels, which are not bundled in this repository yet.",
       zenodoUrl: null,
@@ -270,7 +270,7 @@ window.DROP_GUIDE_DATA = {
       pillarId: "p-ai",
       pillar: "AI Serving & Vectors",
       audiences: ["AI Infra", "Storage Theory"],
-      pages: "18 pp.",
+      pages: "19 pp.",
       flagship: false,
       headlineMetric: "Compact 2 KB cryptographic proof that a record is gone",
       soWhat: "Standard AI search indexes retain structural footprints of past insertions and deletions, making it impossible to prove from the index alone that a regulated record is truly gone. By making the index layout independent of edit history up to one million items, this design produces a 2 KB cryptographic deletion proof and updates its fingerprint in 0.5 milliseconds while pruning 99.96% of heavy floating-point distance math. Compliance teams can audit erasure inside the search index itself, though separate backups, logs, and trained models still need their own controls.",
@@ -294,7 +294,7 @@ window.DROP_GUIDE_DATA = {
       pillarId: "p-ai",
       pillar: "AI Serving & Vectors",
       audiences: ["AI Infra", "Cloud Architect"],
-      pages: "18 pp.",
+      pages: "19 pp.",
       flagship: true,
       headlineMetric: "Zero collapses across 48 simulated surge trials at 0.06% analytical capacity cost",
       soWhat: "Traffic spikes can push an AI server into a self-reinforcing slowdown where shared GPU memory runs out of room for cached prompts, trapping throughput even after traffic subsides. Across 262,309 real Mooncake and Qwen production trace requests, upgrading memory-eviction rules raises peak speed yet perversely widens this collapse zone 1.3x to 7.5x. By contrast, capping simultaneous active requests at one fixed threshold stopped all 48 simulated collapses with zero rejected requests and a 0.06% analytical cost to baseline capacity, replacing fragile auto-tuners with one calibrated setting.",

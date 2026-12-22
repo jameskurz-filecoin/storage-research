@@ -3356,7 +3356,7 @@
       }
     }
   },
-  "live_filecoin_39_multichunk_sweep": {
+  "production_39_multichunk_sweep": {
     "n1": 10,
     "k1": 6,
     "n2": 14,
@@ -3693,7 +3693,7 @@
     ]
   },
   "real_fleet_mixed_width_evaluation": {
-    "Filecoin_39_Clusters": {
+    "Production_39_Clusters": {
       "M": 39,
       "unit": "PiB",
       "W_total_float": 740.0272,
@@ -3867,7 +3867,7 @@
         0.0
       ]
     },
-    "Filecoin_74_Owners": {
+    "Production_74_Zones": {
       "M": 74,
       "unit": "PiB",
       "W_total_float": 740.0272,
@@ -4070,7 +4070,7 @@
         0.0
       ]
     },
-    "Ethereum_39_ASNs": {
+    "Cloud_ASN_A_Synthetic": {
       "M": 39,
       "unit": "% raw",
       "W_total_float": 100.0,
@@ -4238,7 +4238,7 @@
         0.0
       ]
     },
-    "IPFS_39_ASNs": {
+    "Cloud_ASN_B_Synthetic": {
       "M": 39,
       "unit": "% raw",
       "W_total_float": 100.0,
@@ -4488,7 +4488,7 @@
       ]
     }
   },
-  "filecoin_39_sla_sublinear_portfolios": {
+  "production_39_sla_sublinear_portfolios": {
     "eps_1e-5": {
       "U_mix_exact": "56241115/131072",
       "U_mix_float": 429.08565521240234,

@@ -62,7 +62,7 @@ Filecoin Foundation\\
 \texttt{james@fil.org}
 }
 
-\date{}
+\date{December 2026}
 
 \begin{document}
 \maketitle
@@ -771,7 +771,7 @@ Direct evaluation of $r_{i+1} = 1 + (r_i^\alpha - 1)/\alpha$ overflows IEEE-754 
 \[
 c_{i+1} \;=\; c_i \cdot \frac{1 - r_{i+1}^{-\alpha}}{\alpha(1 - r_{i+1}^{-1})},
 \]
-whose multiplier lies strictly in $(1/\alpha, 1)$ for every $r_{i+1} > 1, \alpha > 1$. This guarantees $0 < \E[D]/L = u - c_S < u$ with zero overflow, zero negative dead times, and zero \texttt{NaN} across all $S \ge 1$ (tested through $S = 1024$), while preserving the exact $(\E[D]/L, Q_S, \ln Q_S)$ recurrence API and serializing underflowed $\log_{10} Q_S$ as \texttt{null} in strict RFC~8259 JSON. Similarly, in \texttt{hazard\_dp}, replacing prefix-sum subtraction $a_j - a_i$ with reverse positive accumulation over $i = j-1, \dots, 0$ eliminates tiny-mass erasure (returning the exact $1.0 \times 10^{-20}$ on $A = (1, 10^{-20}), B = (0, 1), S = 2$ instead of $0.0$).
+whose multiplier lies strictly in $(1/\alpha, 1)$ for every $r_{i+1} > 1, \alpha > 1$. Defining $u := r_1 - 1 > 0$, this guarantees $0 < \E[D]/L = u - c_S < u$ with zero overflow, zero negative dead times, and zero \texttt{NaN} across all $S \ge 1$ (tested through $S = 1024$), while preserving the exact $(\E[D]/L, Q_S, \ln Q_S)$ recurrence API and serializing underflowed $\log_{10} Q_S$ as \texttt{null} in strict RFC~8259 JSON. Similarly, in \texttt{hazard\_dp}, replacing prefix-sum subtraction $a_j - a_i$ with reverse positive accumulation over $i = j-1, \dots, 0$ eliminates tiny-mass erasure (returning the exact $1.0 \times 10^{-20}$ on $A = (1, 10^{-20}), B = (0, 1), S = 2$ instead of $0.0$).
 
 \begin{table}[t]
 \centering
@@ -861,6 +861,11 @@ Four boundaries define our results and suggest natural directions for future wor
 \paragraph{Conclusion.}
 Under the average-space relaxation~\eqref{eq:avg_space} and large-block scaling, write amplification in log-structured flash storage obeys clean, tight information-theoretic and finite-stream laws. Without arrival hints, adaptive GC is fundamentally governed by the single-page inspection functional $1 + m^*(\rho)$, which unlimited-burst dynamic batch-sorted relocation already attains with a single open stream ($S = 1$). With arrival hints under the same average-space, unlimited-burst dynamic-role model, finite open streams $S$ constrain only first copies, establishing $1 + Q_S(\rho)$ as the exact dynamic-role optimum and the R\'enyi-$1/2$ critical count $S_c(\rho) = e^{h_{1/2}(T)} / (2\rho L)$ as the leading asymptotic relocation-invariant threshold separating sub-critical excess WA from asymptotic zero-amplification storage.
 
+\paragraph{Artifact Availability and AI-Assistance Disclosure.}
+Verification scripts, archived receipts, and figure generators are available in the public companion repository at \url{https://github.com/jameskurz-filecoin/storage-research}. Specifically, \texttt{verify\_flash\_wa\_limits.py} runs all $1{,}049$ mathematical and numerical checks standalone (outputs archived in \texttt{flash\_wa\_verified\_results.json}, alongside \texttt{verify\_kv\_matched\_controls.py} and \texttt{make\_figures.py}), while \texttt{kv\_matched\_controls.json} archives the precomputed C99 FTL trace-replay receipts; the C99 FTL simulator and raw Mooncake/Qwen JSONL access traces are external to the repository.
+
+This manuscript is an unrefereed preprint; its analytic proofs and empirical evaluations have not yet undergone peer review. Large language models assisted with verification tooling, numerical solver engineering, adversarial auditing, and manuscript drafting under author direction and review. All proofs, numerical solvers, and archived receipts were independently audited, and the author takes full responsibility for all mathematical statements, proofs, code, and scope boundaries.
+
 {\small
 \begin{thebibliography}{12}
 \setlength{\itemsep}{1.2pt}
@@ -872,7 +877,7 @@ R.~E. Barlow, L.~C. Hunter, and F.~Proschan, ``Optimum checking procedures,'' \e
 P.~Desnoyers, ``Analytic models of SSD write performance,'' \emph{ACM Transactions on Storage}, vol.~10, no.~2, pp.~8:1--8:25, 2014.
 
 \bibitem{guo2027minos}
-X.~Guo, G.~Xing, H.~Wang, K.~Zhou, J.~Tang, J.~Xu, M.~Fu, M.~Xie, F.~Yang, and G.~Yang, ``MINOS: Towards a theoretical WAF = 1 in log-structured storage,'' in \emph{Proceedings of the 25th USENIX Conference on File and Storage Technologies (FAST '27)}, February 2027.
+X.~Guo, G.~Xing, H.~Wang, K.~Zhou, J.~Tang, J.~Xu, M.~Fu, M.~Xie, F.~Yang, and G.~Yang, ``MINOS: Towards a theoretical WAF = 1 in log-structured storage,'' To appear in \emph{Proceedings of the 25th USENIX Conference on File and Storage Technologies (FAST '27)}, February 2027.
 
 \bibitem{hu2009write}
 X.-Y. Hu, E.~Eleftheriou, R.~Haas, I.~Iliadis, and R.~Pletka, ``Write amplification analysis in flash-based solid state drives,'' in \emph{Proceedings of SYSTOR}, 2009.
