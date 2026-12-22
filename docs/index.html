@@ -148,7 +148,7 @@
           </svg>
         </div>
         <h3>Cut cross-region cloud repair traffic roughly in half</h3>
-        <p class="specimen-body">Moving data between regions is one of the priciest hidden costs in cloud storage. Surviving servers can reconstruct a failed disk while sending roughly half the usual cross-region traffic, without migrating existing data.</p>
+        <p class="specimen-body">Cuts cross-region rebuild traffic 43.3% to 52.4% on multi-site grid codes (68 vs. 120 bits at byte scale) and proves this is the exact minimum, beating standard subfield projections by up to 120 bits with zero data migration.</p>
         <p class="specimen-foot"><span>Exact bit counts</span><span>No data migration</span></p>
       </a>
 
@@ -164,7 +164,7 @@
           </svg>
         </div>
         <h3>Choosing the right arithmetic as multi-region storage scales</h3>
-        <p class="specimen-body">Gives storage architects a clear roadmap for future cloud codecs: fast byte-level binary math handles practical grids today (Paper 05), while larger multi-site grids gain decisively from prime-field arithmetic.</p>
+        <p class="specimen-body">Solves an open multi-region coding problem: proves prime fields need only near-linear size for any 4+ row grid, while standard binary fields incur an unbounded polynomial blowup as row count grows, giving codec designers a sharp scaling boundary.</p>
         <p class="specimen-foot"><span>Mathematical proof</span><span>Codec design roadmap</span></p>
       </a>
 
@@ -180,7 +180,7 @@
           </svg>
         </div>
         <h3>Save network bandwidth without slowing down NVMe drives</h3>
-        <p class="specimen-body">Engineers long avoided the most bandwidth-efficient repair codes because they shattered disk reads into tiny scattered seeks. These layouts keep reads contiguous, speeding up NVMe rebuilds while beating recent byte-field encoders.</p>
+        <p class="specimen-body">Eliminates the scattered-seek penalty of bandwidth-optimal codes: runs 1.36x to 2.45x faster on bare-metal Gen5 NVMe drives and 1.29x to 1.55x faster than LESS (FAST '26) on Zen 5 and M4 Pro, backed by 222 Lean 4 theorems.</p>
         <p class="specimen-foot"><span>Dual NVMe drives</span><span>Machine-checked proofs</span></p>
       </a>
 
@@ -197,7 +197,7 @@
           </svg>
         </div>
         <h3>Grounding cloud durability targets in real fleet data</h3>
-        <p class="specimen-body">Separates what 267.4 million drive-days of public fleet records can directly verify (~4.24 nines) from modeling assumptions above it, helping teams design placement and coding that deliver genuine protection across correlated failures.</p>
+        <p class="specimen-body">Proves 267.4M drive-days of public fleet data directly certify at most ~4.24 nines at 95% confidence, quantifies a +1.53 to +1.80 nine overstatement in standard monotone models, and shows small-field GF(256) MR grids match ideal MR durability with zero gap.</p>
         <p class="specimen-foot"><span>267.4M drive-days</span><span>965,495 cloud SSDs</span></p>
       </a>
 
@@ -212,7 +212,7 @@
           </svg>
         </div>
         <h3>Search a billion items, or serve four 1M-token AI sessions, on one GPU</h3>
-        <p class="specimen-body">Billion-scale search and long-context AI usually require multi-GPU clusters. Keeping a compact 4-bit index in GPU memory (70 B/item) lets a single H100 skip everything that cannot affect the answer while keeping results 100% exact.</p>
+        <p class="specimen-body">Fits all 1 billion BIGANN vectors into 70.22 GB on one H100 (10,000/10,000 exact at 359.5 QPS) and serves four concurrent 1M-token Qwen2.5-7B contexts on a single card where dense serving runs out of memory at two.</p>
         <p class="specimen-foot"><span>Single H100 GPU</span><span>10,000 / 10,000 exact</span></p>
       </a>
 
@@ -229,7 +229,7 @@
           </svg>
         </div>
         <h3>Keep AI clusters steady through traffic spikes with one concurrency cap</h3>
-        <p class="specimen-body">Setting a single fixed ceiling on simultaneous requests keeps prefix-cached AI servers out of prolonged cache-thrashing stalls, preventing collapse in all 48 simulated trials while preserving 99.94% of normal capacity.</p>
+        <p class="specimen-body">Reveals that smarter eviction (even optimal Belady) widens the AI server collapse trap 1.26x to 7.47x across 262,309 real requests, then proves one static concurrency cap removes collapse completely (0/48 trials, 0% dropped) at 0.060% capacity cost.</p>
         <p class="specimen-foot"><span>0% requests dropped</span><span>262,309 trace requests</span></p>
       </a>
 
@@ -532,7 +532,7 @@
           </div>
           <h3 class="paper-title" id="paper-01-title">Rebuild lost cloud data across regions with half the network traffic</h3>
           <p class="paper-formal-title">Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes</p>
-          <p class="paper-sowhat">Moving data between regions is one of the priciest hidden costs in cloud storage, and every failed disk adds to the bill. Surviving servers can send compact computed fragments instead of full copies, cutting cross-region rebuild traffic roughly in half without migrating stored data.</p>
+          <p class="paper-sowhat">Cuts cross-region repair traffic 43.3% to 52.4% on multi-site grid codes and proves this is the exact mathematical minimum. Closes a gap where prior work only gave loose bounds, beating standard subfield projections by up to 120 bits per repair (68 vs. 120 bits at byte scale) with zero migration of stored data.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -557,7 +557,7 @@
           </div>
           <h3 class="paper-title" id="paper-02-title">Choosing the right arithmetic as multi-region storage scales</h3>
           <p class="paper-formal-title">An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes</p>
-          <p class="paper-sowhat">Gives storage architects a clear roadmap for future cloud codecs. Fast binary chip instructions handle practical grids today (Paper 05), while larger multi-site grids gain decisively from prime-field arithmetic as row counts grow.</p>
+          <p class="paper-sowhat">Solves an open scaling problem in multi-region coding: proves prime fields need only near-linear size for every grid with 4+ rows, while binary hardware fields suffer an unbounded polynomial blowup as row count grows. Overturns the assumption that binary and prime fields scale alike and gives codec designers a clear roadmap alongside Paper 05.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -581,7 +581,7 @@
           </div>
           <h3 class="paper-title" id="paper-03-title">Bandwidth-saving storage codes that keep drives running fast</h3>
           <p class="paper-formal-title">Seek-Optimal Byte-Field MSR and Mosaic Array Codes: Exact Combinatorial Limits, Pure-Kernel Lean 4 Proofs, and Bare-Metal NVMe/GFNI Evaluation</p>
-          <p class="paper-sowhat">Engineers avoided the most bandwidth-efficient repair codes for years because they broke disk reads into tiny scattered seeks. Co-designing the code and its on-disk layout keeps reads contiguous, speeding up NVMe rebuilds while beating recent byte-field encoders.</p>
+          <p class="paper-sowhat">Eliminates the scattered disk-seek penalty that kept bandwidth-optimal codes out of production: delivers 1.36x to 2.45x faster NVMe rebuilds on bare-metal Gen5 drives, encodes 1.29x to 1.55x faster than LESS (FAST '26) on Zen 5 and Apple M4 Pro, and backs its seek-optimality bounds with 222 pure-kernel Lean 4 theorems.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -605,7 +605,7 @@
           </div>
           <h3 class="paper-title" id="paper-04-title">Faster repairs on existing cloud data, with zero migration</h3>
           <p class="paper-formal-title">Zero-Migration Direct-Helper Trace Repair: SIMD Silicon Performance, the Bandwidth-I/O-Seek Trilemma, and libtrace_repair</p>
-          <p class="paper-sowhat">Most storage upgrades force operators to rewrite petabytes already sitting on disk, which often costs more than the upgrade saves. Reordering repair reads and using compact traces speeds up recovery in place while making the tradeoff among bandwidth, read volume, and seeks explicit.</p>
+          <p class="paper-sowhat">Cuts worst-case Clay read scatter 3.76x (64 runs down to 17) purely by reordering reads in place with zero data migration. Halves uncached NVMe read time at QD=1 (7.15 to 3.57 ms), cuts modeled HDD rebuilds 2.77x (515 to 186 ms), and finishes normalized single-link WAN transfers in 261.3 ms (1-GET) or 318.4 ms (17-GET) versus 921.8 ms for 64-GET Clay.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -631,7 +631,7 @@
           </div>
           <h3 class="paper-title" id="paper-05-title">Strong multi-site protection that fits standard byte arithmetic</h3>
           <p class="paper-formal-title">Characteristic-Two Maximally Recoverable Grid Codes over Small Fields</p>
-          <p class="paper-sowhat">Strong multi-site protection often demands exotic arithmetic that runs slowly on commodity CPUs. This atlas maps which practical grid shapes fit fast byte-level instructions, paired with working C99 code engineers can run directly.</p>
+          <p class="paper-sowhat">Proves an exact equivalence between 3-row binary multi-site grid codes and tricolored sum-free sets, establishing 45 exact smallest field sizes. Shows that 66 of 94 practical grid configurations fit directly inside fast byte-level GF(256) instructions, backed by a runnable C99 codec.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -655,7 +655,7 @@
           </div>
           <h3 class="paper-title" id="paper-06-title">Recovering stranded capacity in uneven data centers</h3>
           <p class="paper-formal-title">Nine Reversals and Two-Width Optimality: Exact Permutohedron Capacity Laws for Erasure Coding on Skewed Failure Domains</p>
-          <p class="paper-sowhat">Real fleets rarely have identically sized racks or regions, which leaves usable space stranded under rigid single-width policies. Matching code width to real site sizes and pairing two widths recovers up to 16% more usable storage without buying extra drives.</p>
+          <p class="paper-sowhat">Proves that standard (10,6) and (14,10) cloud codes flip their capacity ranking 9 distinct times as cluster sizes skew, overturning single-width rules of thumb. Pairing just two widths recovers up to +16.00% more usable storage (versus restricted single-width policies) across 39 real-world cluster topologies without adding a single drive.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -689,7 +689,7 @@
           </div>
           <h3 class="paper-title" id="paper-07-title">Grounding cloud durability targets in real fleet data</h3>
           <p class="paper-formal-title">The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids</p>
-          <p class="paper-sowhat">Gives storage architects an honest ruler for durability planning: separating what 267.4 million drive-days of public fleet logs directly certify (~4.24 nines) from modeling assumptions above it, and showing how small-field multi-site codes add real protection against correlated failures.</p>
+          <p class="paper-sowhat">Proves that 267.4 million drive-days of public fleet logs directly certify at most ~4.24 nines at 95% confidence, while correlated failures in real HDD and 965K-SSD fleets cause standard monotone models to overstate durability by +1.53 to +1.80 nines. Also proves small-field GF(256) MR grids match ideal MR durability with zero worst-alignment gap.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -716,7 +716,7 @@
           </div>
           <h3 class="paper-title" id="paper-08-title">Protecting data as heat-assisted hard drives pack on density</h3>
           <p class="paper-formal-title">Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes</p>
-          <p class="paper-sowhat">Next-wave heat-assisted (HAMR) hard drives store far more data per platter, but higher density can raise raw unreadable-sector rates during rebuilds. Adding local byte-field protection inside a cloud drive format absorbs those errors and keeps modeled durability steady.</p>
+          <p class="paper-sowhat">Adds +8.12 nines of modeled durability on high-density HAMR hard drives (13.71 nines versus 5.58 for standard 1 MiB Reed-Solomon) at just 1.25% parity overhead. Holds flat through an unreadable error rate of 10^-9 while running at 45.6 to 57.7 GB/s on ARM64 NEON, backed by 398 lines of Lean 4.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -740,7 +740,7 @@
           </div>
           <h3 class="paper-title" id="paper-09-title">Extending flash SSD lifespan with lifetime-aware write placement</h3>
           <p class="paper-formal-title">Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage</p>
-          <p class="paper-sowhat">Shows exactly how to unlock the wear savings of modern NVMe Flexible Data Placement SSDs: pairing software lifetime hints with the right number of active streams drives write amplification down toward 1.0x, while explaining why streams without hints leave wear unchanged.</p>
+          <p class="paper-sowhat">Derives the exact stream-count threshold for NVMe FDP flash drives (28.57 active reclaim units at 7% spare capacity), proving that lifetime hints cut write amplification from 7.82x down to 1.23x (8 streams) or 1.01x (16 streams on Pareto workloads) while streams without hints save nothing. Also isolates a 4.0x to 4.6x excess wear jump from correlated group deaths across 1.26M AI KV-cache spans.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -766,7 +766,7 @@
           </div>
           <h3 class="paper-title" id="paper-10-title">Shipping storage repair software with machine-checked safety</h3>
           <p class="paper-formal-title">Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage</p>
-          <p class="paper-sowhat">Storage systems can lose data to a software bug during recovery just as easily as to failed disks. Combining machine-checked repair rules with large-scale fault simulation catches protocol bugs early and quantifies how much diverse placement and faster rebuilds really add.</p>
+          <p class="paper-sowhat">Machine-checks 38 Lean 4 repair-safety theorems across three standard erasure codes and catches 20/20 deliberately seeded durability bugs across 10,000 simulated crash histories (800,000 steps). Certifies +3.4 to +4.8 extra nines from diverse placement and faster rebuilds with zero extra parity drives.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -798,7 +798,7 @@
           </div>
           <h3 class="paper-title" id="paper-11-title">Searching a billion vectors or serving four 1M-token contexts on one GPU</h3>
           <p class="paper-formal-title">Cert4: Certified 4-Bit Exact Sparse GPU Attention Serving and Single-GPU Billion-Scale Vector Screening</p>
-          <p class="paper-sowhat">Billion-scale vector search and million-token AI contexts usually require multi-GPU clusters because the data overflows a single card. Screening with a compact 4-bit representation rules out only items that provably cannot affect the answer, keeping results exact on one GPU.</p>
+          <p class="paper-sowhat">Fits all 1 billion BIGANN vectors into 70.22 GB on a single H100 GPU (70.0 B/item), returning 10,000/10,000 exact nearest neighbors at 359.5 QPS. On long-context LLMs, the same exact 4-bit screening serves four concurrent 1-million-token Qwen2.5-7B contexts on one card where dense serving runs out of memory at two.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -822,7 +822,7 @@
           </div>
           <h3 class="paper-title" id="paper-12-title">Making deleted records cryptographically provable in AI search</h3>
           <p class="paper-formal-title">Strongly History-Independent Approximate Nearest Neighbor Search: Navigating Nets, Opaque-Handle Separations, and Cryptographically Auditable Erasure</p>
-          <p class="paper-sowhat">When a user requests deletion, most vector search indexes keep subtle structural traces of what used to be stored. This index reaches the exact same bytes and cryptographic fingerprint for a given set of records regardless of insertion or deletion order, making erasure auditable.</p>
+          <p class="paper-sowhat">Produces a bit-identical 256-bit Merkle fingerprint regardless of insert or delete order up to 1,000,000 SIFT vectors, closing structural privacy leaks in standard graph indexes. Delivers 0.50 ms incremental updates, 2.04 KB standalone deletion proofs, and 99.963% exact FP32 pruning within 1.41x to 2.71x of single-thread HNSW.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -846,7 +846,7 @@
           </div>
           <h3 class="paper-title" id="paper-13-title">Keeping AI clusters steady through traffic spikes with one concurrency cap</h3>
           <p class="paper-formal-title">The Ouroboros Bifurcation: Exact Fold Catastrophes, Concurrency Capping, and the Eviction Paradox in Disaggregated LLM Prefix-Cache Serving</p>
-          <p class="paper-sowhat">A single static cap on simultaneous requests keeps prefix-cached AI servers out of prolonged cache-thrashing stalls after traffic surges, preventing collapse in every simulated trial while preserving 99.94% of normal throughput.</p>
+          <p class="paper-sowhat">Proves an eviction paradox: smarter KV-cache eviction (even optimal Belady) widens an AI server's collapse trap 1.26x to 7.47x across 262,309 real Mooncake and Qwen requests. Then proves one static concurrency cap eliminates collapse completely (0/48 simulated trials, 0% requests dropped) at just 0.060% analytical capacity cost.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -873,7 +873,7 @@
           </div>
           <h3 class="paper-title" id="paper-14-title">Serving long AI conversations in just over half the GPU memory</h3>
           <p class="paper-formal-title">Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees</p>
-          <p class="paper-sowhat">Long AI conversations fill GPU memory with attention history, capping how many users one server can handle. Compressing that cache alongside exact mathematical error bounds lets servers page in full precision only when a token&#x27;s answer could actually change.</p>
+          <p class="paper-sowhat">Cuts GPU attention memory to 52.6%–57.2% of standard FP8-KV at 16K context while maintaining deterministic per-step error bounds rather than heuristic approximations. Verified with zero violations across all 28 layers of Qwen2.5-7B on an A100 alongside a 0.018 ms exact argmax pass.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>

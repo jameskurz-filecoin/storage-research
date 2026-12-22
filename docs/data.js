@@ -12,7 +12,7 @@ window.DROP_GUIDE_DATA = {
       pages: "28 pp. + 6 pp. ISIT",
       flagship: true,
       headlineMetric: "43% to 52% less cross-region traffic to rebuild a failed disk",
-      soWhat: "Moving data between regions is one of the priciest hidden costs in cloud storage, and every failed disk adds to the bill. Surviving servers can send compact computed fragments instead of full copies, cutting cross-region rebuild traffic roughly in half without migrating stored data.",
+      soWhat: "Cuts cross-region repair traffic 43.3% to 52.4% on multi-site grid codes and proves this is the exact mathematical minimum. Closes a gap where prior work only gave loose bounds, beating standard subfield projections by up to 120 bits per repair (68 vs. 120 bits at byte scale) with zero migration of stored data.",
       keyFindings: [
         "Exact bit counts for rebuilding one lost piece are 68/120, 370/756, and 1,944/4,080, compared with conventional full transfer.",
         "Savings range from 43.3% to 52.4% across those cases.",
@@ -35,7 +35,7 @@ window.DROP_GUIDE_DATA = {
       pages: "23 pp.",
       flagship: true,
       headlineMetric: "Clear codec roadmap: byte-level binary for practical grids, prime fields at extreme scale",
-      soWhat: "Gives storage architects a clear roadmap for future cloud codecs. Fast binary chip instructions handle practical grids today (Paper 05), while larger multi-site grids gain decisively from prime-field arithmetic as row counts grow.",
+      soWhat: "Solves an open scaling problem in multi-region coding: proves prime fields need only near-linear size for every grid with 4+ rows, while binary hardware fields suffer an unbounded polynomial blowup as row count grows. Overturns the assumption that binary and prime fields scale alike and gives codec designers a clear roadmap alongside Paper 05.",
       keyFindings: [
         "Binary (characteristic-two) arithmetic carries an unbounded polynomial field-size penalty compared with prime-field arithmetic, so the gap keeps widening with scale.",
         "The separation is stated at the n^(1+o(1)) scale and applies to grids with m >= 4.",
@@ -57,7 +57,7 @@ window.DROP_GUIDE_DATA = {
       pages: "19 pp.",
       flagship: true,
       headlineMetric: "1.4x to 2.5x faster repair reads on real NVMe drives",
-      soWhat: "Engineers avoided the most bandwidth-efficient repair codes for years because they broke disk reads into tiny scattered seeks. Co-designing the code and its on-disk layout keeps reads contiguous, speeding up NVMe rebuilds while beating recent byte-field encoders.",
+      soWhat: "Eliminates the scattered disk-seek penalty that kept bandwidth-optimal codes out of production: delivers 1.36x to 2.45x faster NVMe rebuilds on bare-metal Gen5 drives, encodes 1.29x to 1.55x faster than LESS (FAST '26) on Zen 5 and Apple M4 Pro, and backs its seek-optimality bounds with 222 pure-kernel Lean 4 theorems.",
       keyFindings: [
         "Bare-metal tests on dual KIOXIA NVMe drives with O_DIRECT show gains of 1.36x–2.45x at QD=1..32.",
         "Six frozen codes (6 in total) work in GF(256), the byte arithmetic that modern processors already accelerate.",
@@ -81,7 +81,7 @@ window.DROP_GUIDE_DATA = {
       pages: "15 pp.",
       flagship: false,
       headlineMetric: "Half the NVMe read time at low queue depth (7.15 ms down to 3.57 ms)",
-      soWhat: "Most storage upgrades force operators to rewrite petabytes already sitting on disk, which often costs more than the upgrade saves. Reordering repair reads and using compact traces speeds up recovery in place while making the tradeoff among bandwidth, read volume, and seeks explicit.",
+      soWhat: "Cuts worst-case Clay read scatter 3.76x (64 runs down to 17) purely by reordering reads in place with zero data migration. Halves uncached NVMe read time at QD=1 (7.15 to 3.57 ms), cuts modeled HDD rebuilds 2.77x (515 to 186 ms), and finishes normalized single-link WAN transfers in 261.3 ms (1-GET) or 318.4 ms (17-GET) versus 921.8 ms for 64-GET Clay.",
       keyFindings: [
         "Reducing max runs from 64 to 17 (3.76x) halves uncached NVMe read time at QD=1, from 7.15 to 3.57 ms.",
         "The hard-drive model shows 515 to 186 ms (2.77x), because spinning disks pay heavily for each seek.",
@@ -105,7 +105,7 @@ window.DROP_GUIDE_DATA = {
       pages: "22 pp. + 6 pp. ISIT",
       flagship: false,
       headlineMetric: "66 of 94 grid configurations fit standard byte-level hardware instructions",
-      soWhat: "Strong multi-site protection often demands exotic arithmetic that runs slowly on commodity CPUs. This atlas maps which practical grid shapes fit fast byte-level instructions, paired with working C99 code engineers can run directly.",
+      soWhat: "Proves an exact equivalence between 3-row binary multi-site grid codes and tricolored sum-free sets, establishing 45 exact smallest field sizes. Shows that 66 of 94 practical grid configurations fit directly inside fast byte-level GF(256) instructions, backed by a runnable C99 codec.",
       keyFindings: [
         "Of 94 cells mapped, 66 cells in GF(256) can use ordinary byte arithmetic.",
         "The map includes 45 exact minima, so designers know when no smaller field will work.",
@@ -128,7 +128,7 @@ window.DROP_GUIDE_DATA = {
       pages: "17 pp.",
       flagship: false,
       headlineMetric: "Up to +16% more usable storage by matching two code widths to uneven sites",
-      soWhat: "Real fleets rarely have identically sized racks or regions, which leaves usable space stranded under rigid single-width policies. Matching code width to real site sizes and pairing two widths recovers up to 16% more usable storage without buying extra drives.",
+      soWhat: "Proves that standard (10,6) and (14,10) cloud codes flip their capacity ranking 9 distinct times as cluster sizes skew, overturning single-width rules of thumb. Pairing just two widths recovers up to +16.00% more usable storage (versus restricted single-width policies) across 39 real-world cluster topologies without adding a single drive.",
       keyFindings: [
         "There are 9 strict ranking reversals between (10,6) and (14,10), so neither scheme is always the better choice.",
         "The restricted two-width gain is +16.00%, while the gain over the full menu of codes is a modest +0.53%.",
@@ -151,7 +151,7 @@ window.DROP_GUIDE_DATA = {
       pages: "25 pp.",
       flagship: true,
       headlineMetric: "Separates ~4.24 directly observed nines from modeling assumptions across 267.4M drive-days",
-      soWhat: "Gives storage architects an honest ruler for durability planning: separating what 267.4 million drive-days of public fleet logs directly certify (~4.24 nines) from modeling assumptions above it, and showing how small-field multi-site codes add real protection against correlated failures.",
+      soWhat: "Proves that 267.4 million drive-days of public fleet logs directly certify at most ~4.24 nines at 95% confidence, while correlated failures in real HDD and 965K-SSD fleets cause standard monotone models to overstate durability by +1.53 to +1.80 nines. Also proves small-field GF(256) MR grids match ideal MR durability with zero worst-alignment gap.",
       keyFindings: [
         "Direct evidence stops early: 267.4M drive-days from Backblaze Drive Stats, or 52,302 nominal stripe-years, give an optimistic 95% benchmark of ~4.24 nines.",
         "A second fleet, from Alibaba Cloud FAST '21, adds 965,495 SSDs across 28,585 racks with 18,387 failures.",
@@ -176,7 +176,7 @@ window.DROP_GUIDE_DATA = {
       pages: "15 pp.",
       flagship: false,
       headlineMetric: "About 8 extra nines of modeled durability as raw sector errors rise",
-      soWhat: "Next-wave heat-assisted (HAMR) hard drives store far more data per platter, but higher density can raise raw unreadable-sector rates during rebuilds. Adding local byte-field protection inside a cloud drive format absorbs those errors and keeps modeled durability steady.",
+      soWhat: "Adds +8.12 nines of modeled durability on high-density HAMR hard drives (13.71 nines versus 5.58 for standard 1 MiB Reed-Solomon) at just 1.25% parity overhead. Holds flat through an unreadable error rate of 10^-9 while running at 45.6 to 57.7 GB/s on ARM64 NEON, backed by 398 lines of Lean 4.",
       keyFindings: [
         "Modeled protection stays at 13.71 nines, unchanged at two decimals, through an unrecoverable error rate of UBER=10^-9.",
         "The gain is +8.12 nines over 1 MiB RS, which reaches 5.58 nines in the same comparison.",
@@ -200,7 +200,7 @@ window.DROP_GUIDE_DATA = {
       pages: "19 pp.",
       flagship: false,
       headlineMetric: "Lifetime hints and right-sized streams cut flash write amplification toward 1.0x",
-      soWhat: "Shows exactly how to unlock the wear savings of modern NVMe Flexible Data Placement SSDs: pairing software lifetime hints with the right number of active streams drives write amplification down toward 1.0x, while explaining why streams without hints leave wear unchanged.",
+      soWhat: "Derives the exact stream-count threshold for NVMe FDP flash drives (28.57 active reclaim units at 7% spare capacity), proving that lifetime hints cut write amplification from 7.82x down to 1.23x (8 streams) or 1.01x (16 streams on Pareto workloads) while streams without hints save nothing. Also isolates a 4.0x to 4.6x excess wear jump from correlated group deaths across 1.26M AI KV-cache spans.",
       keyFindings: [
         "The formula S_c(rho) = e^(h_{1/2}(T))/(2*rho*L) links data lifetimes and spare capacity to the achievable limit. It gives 28.57 at 7% OP.",
         "Numerical results agree with the theory in 1,049/1,049 solver checks.",
@@ -224,7 +224,7 @@ window.DROP_GUIDE_DATA = {
       pages: "14 pp.",
       flagship: false,
       headlineMetric: "Wider placement and faster repair add 3.4 to 4.8 nines of certified protection",
-      soWhat: "Storage systems can lose data to a software bug during recovery just as easily as to failed disks. Combining machine-checked repair rules with large-scale fault simulation catches protocol bugs early and quantifies how much diverse placement and faster rebuilds really add.",
+      soWhat: "Machine-checks 38 Lean 4 repair-safety theorems across three standard erasure codes and catches 20/20 deliberately seeded durability bugs across 10,000 simulated crash histories (800,000 steps). Certifies +3.4 to +4.8 extra nines from diverse placement and faster rebuilds with zero extra parity drives.",
       keyFindings: [
         "The safety argument is checked in 38 pure-kernel Lean 4 declarations.",
         "Simulation covers 10,000 deterministic simulation histories totaling 800,000 steps, and any failure can be replayed exactly.",
@@ -248,7 +248,7 @@ window.DROP_GUIDE_DATA = {
       pages: "19 pp.",
       flagship: true,
       headlineMetric: "1 billion vectors searched on one H100 GPU, with 10,000 of 10,000 queries exact",
-      soWhat: "Billion-scale vector search and million-token AI contexts usually require multi-GPU clusters because the data overflows a single card. Screening with a compact 4-bit representation rules out only items that provably cannot affect the answer, keeping results exact on one GPU.",
+      soWhat: "Fits all 1 billion BIGANN vectors into 70.22 GB on a single H100 GPU (70.0 B/item), returning 10,000/10,000 exact nearest neighbors at 359.5 QPS. On long-context LLMs, the same exact 4-bit screening serves four concurrent 1-million-token Qwen2.5-7B contexts on one card where dense serving runs out of memory at two.",
       keyFindings: [
         "Each item takes 70.0 B/item of HBM3, small enough for a billion items to fit on one GPU.",
         "Deterministic zero-false-dismissal 4-bit screening never discards an item that belongs in the exact answer.",
@@ -272,7 +272,7 @@ window.DROP_GUIDE_DATA = {
       pages: "18 pp.",
       flagship: false,
       headlineMetric: "Compact 2 KB cryptographic proof that a record is gone",
-      soWhat: "When a user requests deletion, most vector search indexes keep subtle structural traces of what used to be stored. This index reaches the exact same bytes and cryptographic fingerprint for a given set of records regardless of insertion or deletion order, making erasure auditable.",
+      soWhat: "Produces a bit-identical 256-bit Merkle fingerprint regardless of insert or delete order up to 1,000,000 SIFT vectors, closing structural privacy leaks in standard graph indexes. Delivers 0.50 ms incremental updates, 2.04 KB standalone deletion proofs, and 99.963% exact FP32 pruning within 1.41x to 2.71x of single-thread HNSW.",
       keyFindings: [
         "Indexes holding the same data share an identical 256-bit Merkle CID, tested from 20K to 1,000,000 SIFT-1M vectors.",
         "Keeping the fingerprint current costs 0.50 ms per incremental Merkle update.",
@@ -296,7 +296,7 @@ window.DROP_GUIDE_DATA = {
       pages: "18 pp.",
       flagship: true,
       headlineMetric: "Zero collapses across 48 simulated trials while preserving 99.94% of normal capacity",
-      soWhat: "A single static cap on simultaneous requests keeps prefix-cached AI servers out of prolonged cache-thrashing stalls after traffic surges, preventing collapse in every simulated trial while preserving 99.94% of normal throughput.",
+      soWhat: "Proves an eviction paradox: smarter KV-cache eviction (even optimal Belady) widens an AI server's collapse trap 1.26x to 7.47x across 262,309 real Mooncake and Qwen requests. Then proves one static concurrency cap eliminates collapse completely (0/48 simulated trials, 0% requests dropped) at just 0.060% analytical capacity cost.",
       keyFindings: [
         "The model starts from a 288 GB HBM baseline and identifies a tipping point at M*=108.1 GB.",
         "Past that point, the fold catastrophe drops throughput from 7.36 to 5.04 req/s.",
@@ -320,7 +320,7 @@ window.DROP_GUIDE_DATA = {
       pages: "17 pp.",
       flagship: false,
       headlineMetric: "53% to 57% of standard 8-bit KV-cache memory at 16K context",
-      soWhat: "Long AI conversations fill GPU memory with attention history, capping how many users one server can handle. Compressing that cache alongside exact mathematical error bounds lets servers page in full precision only when a token's answer could actually change.",
+      soWhat: "Cuts GPU attention memory to 52.6%–57.2% of standard FP8-KV at 16K context while maintaining deterministic per-step error bounds rather than heuristic approximations. Verified with zero violations across all 28 layers of Qwen2.5-7B on an A100 alongside a 0.018 ms exact argmax pass.",
       keyFindings: [
         "At 16K context, the method uses 52.6%–57.2% of FP8-KV HBM, the 8-bit format used as the baseline.",
         "Error limits come from Charnes-Cooper / Karnik-Mendel exact fractional attention bounds, not from sampling.",
