@@ -83,6 +83,8 @@
       "monotone_gap_backblaze_pod": 1.80
     },
     "paper_08_hamr_pmds": {
+      "modeled_cmr_gain_pct": "+6.63% to +16.35%",
+      "parity_overhead_pct": "1.25%",
       "nines_unchanged": 13.71,
       "nines_gain_over_rs": 8.12,
       "rs_baseline_nines": 5.58,

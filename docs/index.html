@@ -163,8 +163,8 @@
             <circle class="mark" cx="112" cy="6" r="3"/>
           </svg>
         </div>
-        <h3>Where everyday binary chip math breaks down in huge multi-region clouds</h3>
-        <p class="specimen-body">Engineers long assumed standard binary server math scaled just as well as prime-number math for multi-region data protection. This proof settles the question: as storage spans four or more rows of independent sites, binary math incurs an unbounded polynomial size penalty while prime-number math grows near-linearly, showing architects where today&#x27;s fast binary engines excel and where extreme-scale grids need new math.</p>
+        <h3>Solving how large multi-region storage grids scale, and when prime math beats binary chips</h3>
+        <p class="specimen-body">Solves a major open question in multi-region coding: proves prime-number math keeps multi-site protection near-linear in size for every 4+ row grid, while standard binary server math incurs an unbounded polynomial size penalty as rows grow. Gives architects a clear map of where fast binary engines excel today and where extreme-scale clouds unlock major gains with prime arithmetic.</p>
         <p class="specimen-foot"><span>Unbounded scaling gap</span><span>Architecture roadmap</span></p>
       </a>
 
@@ -555,9 +555,9 @@
           <div class="paper-meta">
             <span>23 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-02-title">Where everyday binary chip math breaks down in huge multi-region clouds</h3>
+          <h3 class="paper-title" id="paper-02-title">Solving how large multi-region storage grids scale, and when prime math beats binary chips</h3>
           <p class="paper-formal-title">An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes</p>
-          <p class="paper-sowhat">As cloud storage spreads data across ever more independent racks and regions, engineers assumed standard binary chip arithmetic could keep up with prime-number arithmetic. This paper proves the opposite: for grids with four or more rows, binary protection codes suffer an unbounded polynomial blowup in required number-system size while prime-number codes stay near-linear. While smaller clusters still run fast in binary (see Paper 05), chipmakers and cloud architects now know the exact structural limit where extreme-scale systems need different math.</p>
+          <p class="paper-sowhat">Solves a longstanding open question in cloud storage coding: proves that prime-number arithmetic keeps multi-site protection near-linear in size for every grid with four or more rows, while standard binary server math suffers an unbounded polynomial blowup as row count grows. Smaller clusters still run fast in binary (see Paper 05), and chipmakers and cloud architects now have an exact roadmap for where extreme-scale grids unlock major efficiency with prime-field arithmetic.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -714,17 +714,18 @@
           <div class="paper-meta">
             <span>15 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-08-title">Protecting data as heat-assisted hard drives pack on density</h3>
+          <h3 class="paper-title" id="paper-08-title">Unlocking 6.6% to 16.4% more usable space per cloud hard drive</h3>
           <p class="paper-formal-title">Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes</p>
-          <p class="paper-sowhat">Packing far more data onto laser-assisted (HAMR) hard-drive platters raises raw read-error rates during rebuilds, dragging standard coding down to 5.58 modeled &quot;nines&quot; of annual survival (99.9997%). A compact byte-level protection format keeps modeled durability flat at 13.71 nines, cutting modeled annual data-loss risk by more than 100 million times while running at 45.6 to 57.7 GB/s in software on ARM server chips. Because the figures are model-conditional and the layout requires drive-maker format support, it serves as a concrete co-design target for cloud buyers and disk manufacturers adopting ultra-dense drives.</p>
+          <p class="paper-sowhat">Enterprise hard drives still format every platter to a legacy standalone error floor, leaving substantial usable space locked inside internal safety guardbands even when cloud fleets already run multi-drive protection. Modeling an opt-in cloud drive format with a higher raw error rate unlocks 6.6% conservative to 16.4% nominal more usable capacity per drive (conditional on drive-maker read-channel validation), while a lightweight software protection code (1.25% outer parity, 45.6 to 57.7 GB/s on ARM server chips) absorbs the extra read errors and keeps modeled durability flat at 13.71 nines (+8.12 nines over standard coding).</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
-            <li>Modeled durability is 13.71 nines, unchanged at two decimals through UBER=10^-9.</li>
+            <li>Modeled net usable CMR hard-drive capacity scaling spans +6.63% conservative to +16.35% nominal (+85.6 to +222.9 EB/yr industry-wide), conditional on OEM read-channel validation.</li>
+            <li>Modeled durability is 13.71 nines, unchanged at two decimals through UBER=10^-9 at 1.25% outer parity overhead.</li>
             <li>That is +8.12 nines over 1 MiB RS, a conventional Reed-Solomon layout at 5.58 nines.</li>
             <li>Software throughput is 45.6 to 57.7 GB/s on ARM64 NEON, and the formal proof is 398 lines of Lean 4.</li>
             <li>The 2.29 MB/rev cross-track figure is OEM-dependent, and the tail quantiles are illustrative.</li>
-            <li>Durability figures are model-conditional rather than measured on a live HAMR fleet. Cross-track parameters vary by drive maker, and the operating format requires manufacturer support.</li>
+            <li>Both capacity and durability projections are model-conditional rather than measured on a live HAMR fleet. Cross-track parameters vary by drive maker, and the operating format requires manufacturer support.</li>
             </ul>
           </details>
           <div class="paper-links">
@@ -738,7 +739,7 @@
           <div class="paper-meta">
             <span>19 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-09-title">Extending flash SSD lifespan with lifetime-aware write placement</h3>
+          <h3 class="paper-title" id="paper-09-title">Cutting flash SSD wear up to 6x–7x (theoretical ceiling) and fixing 4x excess AI-cache wear</h3>
           <p class="paper-formal-title">Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage</p>
           <p class="paper-sowhat">Modern flash drives let software separate short-lived and long-lived data into distinct write lanes, yet mathematical analysis and 1,049 solver checks prove those lanes save zero drive wear if software omits expiration hints. With ideal, exact lifetime hints and enough active lanes, the theoretical ceiling cuts internal rewrites roughly 6x to 7x (from 7.8x down near 1x at 7% spare capacity), setting a hard upper bound that real software can only approximate. The same model also explains why AI prompt-caching workloads trigger 4.0x to 4.6x more excess background writes when related blocks expire together, giving teams an exact formula for sizing flash spare space and hardware lifespan.</p>
           <details class="deeper">
@@ -764,7 +765,7 @@
           <div class="paper-meta">
             <span>14 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-10-title">Shipping storage repair software with machine-checked safety</h3>
+          <h3 class="paper-title" id="paper-10-title">Adding 3.4 to 4.8 extra nines of protection with zero extra drives, and verifying repair code</h3>
           <p class="paper-formal-title">Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage</p>
           <p class="paper-sowhat">Hardware math gets most of the attention in storage reliability, yet bugs inside recovery software itself can silently destroy customer data during a crash. Combining 38 machine-checked proofs of the modeled repair protocol with 800,000 deterministic crash-replay steps catches 20 of 20 deliberately planted bugs, while correlated durability bounds show that wider disk placement and faster rebuilds add 3.4 to 4.8 modeled nines (cutting modeled loss risk by thousands of times) with zero extra backup drives. Storage teams get a concrete method for testing recovery logic against rare crash sequences before shipping updates.</p>
           <details class="deeper">
@@ -871,7 +872,7 @@
           <div class="paper-meta">
             <span>17 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-14-title">Serving long AI conversations in just over half the GPU memory</h3>
+          <h3 class="paper-title" id="paper-14-title">Fitting nearly twice as many long AI conversations on the same GPU with exact accuracy checks</h3>
           <p class="paper-formal-title">Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees</p>
           <p class="paper-sowhat">Long AI conversations burn huge amounts of GPU memory caching past text, and most aggressive compression tricks save space only by accepting unmeasured drift in output quality. Tested at 16,000-token context on a 7-billion-parameter model, this paging format uses 53% to 57% of standard 8-bit cache memory (packing almost twice as many long sessions into the same memory) while running a 0.018-millisecond mathematical check that certifies whether compression leaves the model&#x27;s top next-word choice unchanged. That gives serving teams a deterministic safety net for stretching existing GPUs further.</p>
           <details class="deeper">

@@ -41,7 +41,7 @@ Live Zenodo v3 links resolve to archived releases; other entries are preprints s
 | ID | Paper | Key result | Status |
 |---|---|---|---|
 | `005` | [The Certification Ceiling for Storage Durability](preprints/005-durability-certification-ceiling/) | Fleet observation alone certifies at most 4.24 nines at 95% confidence | Preprint ready |
-| `006` | [Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes](preprints/006-hamr-byte-field-pmds/) | 13.71 nines held through `UBER = 10^-9` at 1.25% parity overhead | Preprint ready |
+| `006` | [Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes](preprints/006-hamr-byte-field-pmds/) | Models +6.6% to +16.4% more usable HDD capacity (OEM-conditional) while holding 13.71 nines (+8.12 vs. RS) at 1.25% overhead | Preprint ready |
 | `007` | [Limits of Write Amplification in Log-Structured Flash](preprints/007-flash-write-amplification-limits/) | Exact critical stream count; 28.57 at 7% over-provisioning | Preprint ready |
 | `008` | [Proved Nines](preprints/008-proved-nines-dst/) | 38 machine-checked repair-safety theorems; 20/20 seeded mutants caught | Preprint ready |
 

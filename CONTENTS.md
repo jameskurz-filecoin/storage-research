@@ -79,8 +79,8 @@ Preprint ready, 17 pp. [Folder](preprints/004-two-width-erasure-coding/)
 
 Preprint ready. [Folder](preprints/006-hamr-byte-field-pmds/)
 
-- **Problem:** Protect data on high-areal-density HAMR drives as the uncorrectable bit error rate (UBER) rises.
-- **Result:** `PMDS(16,14,4,2)` over `GF(256)` holds `13.71` nines through `UBER = 10^-9` at `1.25%` parity overhead, a `+8.12`-nine gain over `1 MiB` chunk RS (`5.58` nines). The C11 NEON codec runs at `45.6` to `57.7 GB/s`.
+- **Problem:** Unlock more usable capacity per high-density HAMR hard drive by relaxing legacy `10^-15` standalone error guardbands to an opt-in cloud format without sacrificing durability.
+- **Result:** Models `+6.63%` conservative to `+16.35%` nominal more usable CMR capacity per drive (`+85.6` to `+222.9 EB/yr` industry-wide, conditional on OEM read-channel validation), while `PMDS(16,14,4,2)` over `GF(256)` holds `13.71` nines unchanged through `UBER = 10^-9` at `1.25%` parity overhead, a `+8.12`-nine gain over `1 MiB` chunk RS (`5.58` nines). The C11 NEON codec runs at `45.6` to `57.7 GB/s`.
 - **Verification:** `1,750/1,750` SHA-256 bit-exact checks, `70,403` exhaustive finite-field rank checks, and `398` lines of Lean 4 in `CloudFormatPMDS.lean`.
 - **Scope:** Deployment depends on cross-track stripe-group placement (`2.29 MB/rev` OEM track geometry), end-of-life SNR drift, and scrub budget relative to a `550 TB/yr` workload specification.
 
