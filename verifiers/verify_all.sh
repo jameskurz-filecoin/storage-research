@@ -590,13 +590,15 @@ PYEOF
 
 python3 "${TR_DIR}/verify_normone_60b_independent.py"
 python3 "${TR_DIR}/verify_lb_theorem.py"
+python3 "${TR_DIR}/verify_infinite_normone.py"
+python3 "${TR_DIR}/verify_anchor_and_mrlrc.py"
 
 if [[ "${FULL_MODE}" -eq 1 ]]; then
   python3 "${TR_DIR}/verify_exact_baselines_and_pairs.py" --no-write
 else
   python3 "${TR_DIR}/verify_exact_baselines_and_pairs.py" --baselines-only
 fi
-PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_normone_60b_independent.py + verify_lb_theorem.py + verify_exact_baselines_and_pairs.py")
+PASSED_ITEMS+=("Stage 7: Trace Repair receipts + verify_normone_60b_independent.py + verify_lb_theorem.py + verify_infinite_normone.py + verify_anchor_and_mrlrc.py + verify_exact_baselines_and_pairs.py")
 
 echo ""
 echo "[8/8] Compiling and running Trace Repair SHA-256 SIMD verifiers (RS/MR-LRC split-slice + buffer-isolated 60b/68b norm-one 4-cycle)..."

@@ -406,7 +406,7 @@ Appendices~\ref{app:binary-bch}--\ref{app:atlas}: $D_3(h)$, $m$-row, $4n-6$, Atl
 \end{table}
 
 \paragraph{Open Problems and Companion Work.}
-Three constructive and finite-field questions remain open: (1)~determining exact $t(7) \in [28, 34]$ and whether Edel and Bierbrauer's $\AG(4, 4)$ $40$-cap achieves exact $t(8) = 40$ over $\GF(256)$; (2)~lowering the characteristic-$2$ $h$-slope below $3/4$ for $m = 3$ (or below $1 - 2^{1-m}$ for $m \ge 4$); and (3)~whether any characteristic-$2$ construction for $T_{3\times n}(1, 1, 2)$ achieves $q = o(n^2)$ beyond Theorem~\ref{thm:normone} (narrowing the $[\Omega(n^{4/3}), N^2]$ gap with~\cite{Kurz2026CharGap}). On the systems side, companion work~\cite{Kurz2026Trace} applies zero-migration linear trace repair to Theorem~\ref{thm:normone}'s $\GF(256)$ norm-one code $T_{3\times 17}(1, 1, 2)$, reducing cross-site repair bandwidth by $35.0\%$ on single-target repair ($78/120$ bits/byte) and by $28.3\%$ on completed $4$-cycle repair ($86/120$ joint completion; $89/120$ independent basis extension; $94/120$ stateless) without altering stored shard formats.
+Three constructive and finite-field questions remain open: (1)~determining exact $t(7) \in [28, 34]$ and whether Edel and Bierbrauer's $\AG(4, 4)$ $40$-cap achieves exact $t(8) = 40$ over $\GF(256)$; (2)~lowering the characteristic-$2$ $h$-slope below $3/4$ for $m = 3$ (or below $1 - 2^{1-m}$ for $m \ge 4$); and (3)~whether any characteristic-$2$ construction for $T_{3\times n}(1, 1, 2)$ achieves $q = o(n^2)$ beyond Theorem~\ref{thm:normone} (narrowing the $[\Omega(n^{4/3}), N^2]$ gap with~\cite{Kurz2026CharGap}). On the repair side, companion work~\cite{Kurz2026Trace} applies zero-migration $\F_2$-linear trace repair to Theorem~\ref{thm:normone}'s $\GF(256)$ norm-one code $T_{3\times 17}(1, 1, 2)$, proving exact per-shard optimality at $60/120$ bits/byte ($-50.0\%$) for single-target repair and $68/120$ bits/byte ($-43.3\%$) for completed $4$-cycle reconstruction at Site~$0$ ($84/136$ bits/byte including Site-$1$ delivery, vs.\ $24$ bits/byte under rack-aware site aggregation) without altering stored shard formats.
 
 \paragraph{Reproducibility.}
 {\sloppy
@@ -617,12 +617,12 @@ L.~Pebody,
 \bibitem{Kurz2026CharGap}
 J.~Kurz,
 \emph{An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes},
-Filecoin Foundation Preprint, Dec.\ 2026, \texttt{doi:10.5281/zenodo.25500824}.
+Filecoin Foundation Preprint, Version~2, Dec.\ 2026, \texttt{doi:10.5281/zenodo.25502606} (concept \texttt{doi:10.5281/zenodo.25500823}).
 
 \bibitem{Kurz2026Trace}
 J.~Kurz,
-\emph{Zero-Migration Trace Repair for Multi-Site Maximally Recoverable Grid Codes and Wide-Stripe Reed--Solomon Arrays},
-Filecoin Foundation Preprint, Dec.\ 2026, \texttt{doi:10.5281/zenodo.25495473}.
+\emph{Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes},
+Filecoin Foundation Preprint, Dec.\ 2026, concept \texttt{doi:10.5281/zenodo.25495472}.
 
 \end{thebibliography}
 
