@@ -122,7 +122,7 @@
     <div data-pillar="p-ai">
       <span class="strip-num">Theme 03 · 4 papers</span>
       <h2><a href="#p-ai">Higher-capacity, steadier AI serving</a></h2>
-      <p>Cut GPU hardware needed for exact billion-item search and book-length AI sessions at least in half, trim long-conversation memory nearly in half with exact accuracy checks, stop post-spike server stalls, and make index deletion cryptographically provable.</p>
+      <p>Cut GPU hardware needed for exact billion-item search and sparse million-token AI sessions at least in half, establish exact accuracy bounds for sub-8-bit conversation caches, stop post-spike server stalls, and make index deletion cryptographically provable.</p>
     </div>
   </section>
 
@@ -148,7 +148,7 @@
           </svg>
         </div>
         <h3>Cut cross-region cloud repair traffic roughly in half</h3>
-        <p class="specimen-body">Rebuilding a failed disk across cloud regions normally means pulling full copies of surviving data over expensive long-distance links. For multi-site grid codes, this paper proves exact repair schedules that cut transmitted bits by 43.3% to 52.4% and shows no lower bit count is mathematically possible, enabling software-only recovery upgrades without rewriting stored data.</p>
+        <p class="specimen-body">Rebuilding a failed disk across cloud regions normally means pulling full copies of surviving data over expensive long-distance links. For multi-site grid codes without an intra-site relay, this paper proves exact direct-helper repair schedules that cut transmitted bits by 43.3% to 52.4% and shows no lower direct-helper bit count is possible, enabling software-only recovery upgrades without rewriting stored data.</p>
         <p class="specimen-foot"><span>43.3%–52.4% bit cut</span><span>No data migration</span></p>
       </a>
 
@@ -211,8 +211,8 @@
             <circle class="mark" cx="96" cy="22" r="4"/>
           </svg>
         </div>
-        <h3>Cut GPU hardware at least in half for exact billion-item search and long-context AI</h3>
-        <p class="specimen-body">More than doubles what a single 80 GB NVIDIA H100 GPU can handle using a new exact 4-bit compression method that never trades away accuracy. One chip holds a full billion-item database in 70.2 GB (returning 10,000 of 10,000 exact matches in batch-2,048 screening) and runs four live million-token AI sessions where standard dense serving runs out of memory at two.</p>
+        <h3>Cut GPU hardware at least in half for exact billion-item search and sparse long-context AI</h3>
+        <p class="specimen-body">More than doubles what a single 80 GB NVIDIA H100 GPU can handle using an exact 4-bit screening method with zero false dismissals. One chip holds a full billion-item database in 70.2 GB (returning 10,000 of 10,000 exact matches in batch-2,048 screening) and runs four live million-token sparse top-k AI sessions where standard dense serving runs out of memory at two (exact against sparse top-k attention, not full dense attention).</p>
         <p class="specimen-foot"><span>One NVIDIA H100</span><span>Batch-2048 exact</span></p>
       </a>
 
@@ -532,14 +532,14 @@
           </div>
           <h3 class="paper-title" id="paper-001c-title">Rebuild lost cloud data across regions with half the network traffic</h3>
           <p class="paper-formal-title">Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline, with Applications to Multi-Site Maximally Recoverable Grid Codes</p>
-          <p class="paper-sowhat">Rebuilding one failed drive across regions typically forces surviving sites to ship full data shards over costly wide-area links. For multi-site grid codes, this paper nails down the exact minimum repair traffic, cutting bits sent by 43.3% to 52.4% across tested code sizes where prior work only gave loose bounds or required re-encoding stored files. Real cloud billing savings still depend on network pricing and failure patterns, but operators gain a software-only recovery path that avoids migrating existing data.</p>
+          <p class="paper-sowhat">Rebuilding one failed drive across regions typically forces surviving sites to ship full data shards over costly wide-area links. For multi-site grid codes, this paper nails down the exact minimum direct-helper repair traffic (without an intra-site relay), cutting bits sent by 43.3% to 52.4% across tested code sizes where prior work only gave loose bounds or required re-encoding stored files. Real cloud billing savings still depend on network pricing and failure patterns, but operators gain a software-only recovery path that avoids migrating existing data.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
-            <li>Repair traffic falls by 43.3% in the smallest case reported (68/120 bits sent) and by 52.4% in the largest (1,944/4,080 bits).</li>
-            <li>An intermediate case sends 370/756 bits, so the saving holds across several field sizes.</li>
+            <li>Direct-helper repair traffic falls by 43.3% in the smallest case reported (68/120 bits sent) and by 52.4% in the largest (1,944/4,080 bits).</li>
+            <li>An intermediate case sends 370/756 bits, so the saving holds across several field sizes (adding a stateful intra-site relay lowers s=4 traffic to 24 bits).</li>
             <li>The exact bandwidth analysis includes the closed-form term 2^(s-1)-s and reports a 1-bit LP gap (linear programming).</li>
-            <li>These figures are exact bit counts for the code structures studied rather than measured cloud egress bills. Real-world savings depend on code parameters, failure patterns, and network pricing.</li>
+            <li>These figures are exact direct-helper bit counts for the code structures studied (without a site relay) rather than measured cloud egress bills. Helpers still read their full local shard, and real-world savings depend on code parameters, failure patterns, and network pricing.</li>
             </ul>
           </details>
           <div class="paper-links">
@@ -714,15 +714,15 @@
           <div class="paper-meta">
             <span>15 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-006-title">Unlocking 6.6% to 16.4% more usable space per cloud hard drive</h3>
+          <h3 class="paper-title" id="paper-006-title">Unlocking 3.9% to 12.5% EOL-adjusted (6.6% to 16.4% pre-EOL) more usable space per cloud hard drive</h3>
           <p class="paper-formal-title">Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes</p>
-          <p class="paper-sowhat">Enterprise hard drives still format every platter to a legacy standalone error floor, leaving substantial usable space locked inside internal safety guardbands even when cloud fleets already run multi-drive protection. Modeling an opt-in cloud drive format with a higher raw error rate unlocks 6.6% conservative to 16.4% nominal more usable capacity per drive (conditional on drive-maker read-channel validation), while a lightweight software protection code (1.25% outer parity, 45.6 to 57.7 GB/s on ARM server chips) absorbs the extra read errors and keeps modeled durability flat at 13.71 nines (+8.12 nines over standard coding).</p>
+          <p class="paper-sowhat">Enterprise hard drives still format every platter to a legacy standalone error floor, leaving substantial usable space locked inside internal safety guardbands even when cloud fleets already run multi-drive protection. Modeling an opt-in cloud drive format with a higher raw error rate unlocks 6.6% conservative to 16.4% nominal more usable capacity per drive (3.9% to 12.5% after reserving 0.20 dB for end-of-life drift, conditional on drive-maker read-channel validation), while a lightweight software protection code (1.25% outer parity, 45.6 to 57.7 GB/s on ARM server chips) absorbs the extra read errors and keeps modeled durability flat at 13.71 nines (+8.12 nines over 1 MiB chunk coding, and +1.40 nines over 4 KiB sector coding).</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
-            <li>Modeled net usable CMR hard-drive capacity scaling spans +6.63% conservative to +16.35% nominal (+85.6 to +222.9 EB/yr industry-wide), conditional on OEM read-channel validation.</li>
+            <li>Modeled net usable CMR hard-drive capacity scaling spans +6.63% conservative to +16.35% nominal before end-of-life reserve (+3.94% to +12.45% after reserving 0.20 dB for 5-7 year thermal/fly-height/NFT drift), conditional on OEM read-channel validation.</li>
             <li>Modeled durability is 13.71 nines, unchanged at two decimals through UBER=10^-9 at 1.25% outer parity overhead.</li>
-            <li>That is +8.12 nines over 1 MiB RS, a conventional Reed-Solomon layout at 5.58 nines.</li>
+            <li>That is +8.12 nines over production 1 MiB chunk RS (5.58 nines) and +1.40 nines over 4 KiB sector RS on 1 MiB objects (12.31 nines; +2.36 over 10 MiB stripes).</li>
             <li>Software throughput is 45.6 to 57.7 GB/s on ARM64 NEON, and the formal proof is 398 lines of Lean 4.</li>
             <li>The 2.29 MB/rev cross-track figure is OEM-dependent, and the tail quantiles are illustrative.</li>
             <li>Both capacity and durability projections are model-conditional rather than measured on a live HAMR fleet. Cross-track parameters vary by drive maker, and the operating format requires manufacturer support.</li>
@@ -799,15 +799,15 @@
           </div>
           <h3 class="paper-title" id="paper-009-title">Cut GPU hardware at least in half for exact billion-item AI search and long-context serving</h3>
           <p class="paper-formal-title">Cert4: Certified 4-Bit Exact Sparse GPU Attention Serving and Single-GPU Billion-Scale Vector Screening</p>
-          <p class="paper-sowhat">Compressing AI memory into 4 bits usually forces a painful trade: smaller GPU bills in exchange for approximate, occasionally wrong answers. Using a new exact 4-bit screening method that never discards a true match, this work cuts the GPU hardware needed at least in half (or more than doubles what a single 80 GB NVIDIA H100 can handle): one GPU holds a full billion-item database in 70.2 GB with 10,000 of 10,000 exact matches in batched screening (batch 2,048, 359.5 queries per second), and serves four live million-token sessions of a 7-billion-parameter model where standard dense serving runs out of memory at two.</p>
+          <p class="paper-sowhat">Compressing AI memory into 4 bits usually forces a painful trade: smaller GPU bills in exchange for approximate, occasionally wrong retrieval. Using a new exact 4-bit screening method that never discards a true top match, this work cuts the GPU hardware needed at least in half (or more than doubles what a single 80 GB NVIDIA H100 can handle): one GPU holds a full billion-item database in 70.2 GB with 10,000 of 10,000 exact matches in batched screening (batch 2,048, 359.5 queries per second), and serves four live million-token sparse top-k sessions of a 7-billion-parameter model where standard dense serving runs out of memory at two (exact relative to sparse top-k attention, not full dense attention).</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
-            <li>GPU memory use is 70.0 B/item in HBM3, using deterministic zero-false-dismissal 4-bit screening.</li>
+            <li>GPU memory use is 70.0 B/item in HBM3, using deterministic zero-false-dismissal 4-bit screening (100% exact for vector search; exact against sparse top-k attention, not full dense attention).</li>
             <li>On BIGANN-1B, one H100 returns 10,000/10,000 exact results at 359.5 QPS (batch-2048) inside 70.22 GB.</li>
-            <li>The same approach runs live B=4x1M Qwen2.5-7B-1M decoding on one H100 (where dense B=2 runs out of memory).</li>
+            <li>The same approach runs live B=4x1M Qwen2.5-7B-1M decoding on one H100 (where dense B=2 runs out of memory); relative to full dense attention, sparse top-k truncation matches closely at 262K (1.46 to 1.47 perplexity) but raises 1M perplexity from 10.50 to 15.21 uncompensated.</li>
             <li>The discrete algebra is covered by 42 public (54 total) Lean 4 theorems.</li>
-            <li>Reported search throughput uses batch-2048 queries on a single H100 rather than single-query latency. The Lean 4 theorems verify the discrete algebraic steps separately from the CUDA kernels.</li>
+            <li>Reported search throughput uses batch-2048 queries on a single H100 rather than single-query latency. The Lean 4 theorems verify the discrete algebraic steps separately from the CUDA kernels, which are not bundled in this repository yet.</li>
             </ul>
           </details>
           <div class="paper-links">
@@ -855,6 +855,7 @@
             <li>A static cap of N*=35 gives 0/48 simulated cap collapses with 0% shed and a 0.060% analytical baseline capacity cost.</li>
             <li>Completion-driven recovery takes 1.72 s.</li>
             <li>The eviction paradox measures 1.26x–7.47x across 262,309 real Mooncake and Qwen production trace requests.</li>
+            <li>Concurrent work credit: Valse, Samani, and Jannesari (arXiv:2612.29390) independently proved under processor-sharing that a concurrency cap eliminates collapse; this paper adds closed-form fold geometry and sensitivities, exact recovery-shedding threshold f*, the eviction paradox, and 3/2 escape scaling.</li>
             <li>Collapse and cap trials come from exact dynamical analysis, discrete-event simulation, and five production request traces. Operators need to size the concurrency cap to their own model, GPU memory, and workload.</li>
             </ul>
           </details>
@@ -872,17 +873,17 @@
           <div class="paper-meta">
             <span>17 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-012-title">Fitting nearly twice as many long AI conversations on the same GPU with exact accuracy checks</h3>
+          <h3 class="paper-title" id="paper-012-title">Exact accuracy checks for sub-8-bit AI conversation caches, and where real models hit the wall</h3>
           <p class="paper-formal-title">Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees</p>
-          <p class="paper-sowhat">Long AI conversations burn huge amounts of GPU memory caching past text, and most aggressive compression tricks save space only by accepting unmeasured drift in output quality. Tested at 16,000-token context on a 7-billion-parameter model, this paging format uses 53% to 57% of standard 8-bit cache memory (packing almost twice as many long sessions into the same memory) while running a 0.018-millisecond mathematical check that certifies whether compression leaves the model&#x27;s top next-word choice unchanged. That gives serving teams a deterministic safety net for stretching existing GPUs further.</p>
+          <p class="paper-sowhat">Shrinking long AI conversation caches below 8-bit saves GPU memory, yet most aggressive quantizers offer no mathematical check on output drift. This paper develops exact worst-case attention and top-token certificates (0.018 ms per check at 16K context, 0 violations across 3,426 synthetic and brute-force checks), cutting memory to 53%–57% of standard 8-bit caches on calibrated simulated attention heads. Testing the same 4-bit bounds on a real 28-layer 7-billion-parameter model on an NVIDIA A100 confirms zero deterministic violations and 93%–96% realized accuracy, while exposing the practical precision cliff: strict worst-case 4-bit certificates pass on only 6%–7% of real head queries, showing teams where higher precision or hybrid fallback is required.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
-            <li>GPU memory use is 52.6%–57.2% of FP8-KV HBM at 16K context.</li>
-            <li>Charnes-Cooper / Karnik-Mendel exact fractional attention bounds give a deterministic limit on error.</li>
-            <li>A partition-free exact argmax pass takes 0.018 ms.</li>
-            <li>Tests use the 28-layer Qwen2.5-7B-Instruct model on NVIDIA A100, with non-exchangeable split-conformal limits disclosed.</li>
-            <li>Experiments cover one 28-layer model on an NVIDIA A100 at 16K context. Deterministic attention bounds hold independently of the split-conformal analysis, whose standard statistical assumptions weaken on non-exchangeable sequences.</li>
+            <li>On calibrated synthetic sink-heavy and retrieval heads at 16K context, certified 4+4-bit paging uses 52.6%–57.2% of FP8-KV HBM, with 0/3,426 violations across 450 brute-force vertex, 1,296 long-context, and 1,680 argmax checks.</li>
+            <li>Charnes-Cooper / Karnik-Mendel exact fractional attention bounds give a deterministic limit on error, with a partition-free exact argmax pass in 0.018 ms (CPU, 16K context).</li>
+            <li>On real 28-layer Qwen2.5-7B-Instruct WikiText-2 activations (NVIDIA A100, 8K/16K), eigenbasis 4-bit keys + 4-bit values (~58%–59% of FP8-KV modeled packed payload) record 0/1,792 deterministic violations per length and 92.9%–95.8% realized within-5% head accuracy.</li>
+            <li>Strict deterministic worst-case certification on real Qwen2.5-7B-Instruct passes on only 6.14%–6.75% of head queries (0.00% across all 28 layers under the linear sum-W_O proxy), confirming the paper&#x27;s diffuse-head precision cliff.</li>
+            <li>The 52.6%–57.2% certified footprint comes from calibrated synthetic heads rather than full real-model certification. Non-exchangeable split-conformal drift exceedance on sequential single-document tokens is explicitly disclosed.</li>
             </ul>
           </details>
           <div class="paper-links">

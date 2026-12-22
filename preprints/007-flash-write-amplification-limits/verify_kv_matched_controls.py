@@ -36,7 +36,15 @@ import numpy as np
 SPRINT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SPRINT_DIR))
 
-import run_bet3_killgate as rbk  # noqa: E402
+try:
+    import run_bet3_killgate as rbk  # noqa: E402
+except ImportError as exc:
+    raise SystemExit(
+        "verify_kv_matched_controls.py requires the external Mooncake/Qwen JSONL traces and "
+        "C99 FTL simulator wrapper (`libftl_bet3.so` / `run_bet3_killgate.py`, not bundled here). "
+        "Run verify_flash_wa_limits.py for the standalone 1,049-check verification suite or "
+        "inspect the bundled kv_matched_controls.json receipt."
+    ) from exc
 
 
 def run_ftl_exact_blocks(
@@ -278,9 +286,15 @@ def verify_wrapper_measure_start_sanity() -> None:
 
 
 def main() -> None:
-    import argparse
+    import argparse, os, sys
     parser = argparse.ArgumentParser(description="Matched KV chronological vs renewal FTL controls.")
     parser.add_argument("--no-write", action="store_true", help="Do not write kv_matched_controls.json")
+    parser.add_argument(
+        "--trace-dir",
+        type=Path,
+        default=Path(os.environ.get("MOONCAKE_TRACE_DIR", ".")),
+        help="Directory containing external public Mooncake/Qwen JSONL traces.",
+    )
     args = parser.parse_args()
 
     verify_wrapper_measure_start_sanity()
@@ -288,10 +302,20 @@ def main() -> None:
 
     out_dir = Path(__file__).resolve().parent
     traces = [
-        ("mooncake_conversation", Path("/private/tmp/mooncake_conversation_trace.jsonl"), 1e-3, 32),
-        ("mooncake_toolagent", Path("/private/tmp/mooncake_toolagent_trace.jsonl"), 1e-3, 32),
-        ("qwen_traceA_1.175M", Path("/private/tmp/qwen_traceA_blksz_16.jsonl"), 1.0, 64),
+        ("mooncake_conversation", args.trace_dir / "mooncake_conversation_trace.jsonl", 1e-3, 32),
+        ("mooncake_toolagent", args.trace_dir / "mooncake_toolagent_trace.jsonl", 1e-3, 32),
+        ("qwen_traceA_1.175M", args.trace_dir / "qwen_traceA_blksz_16.jsonl", 1.0, 64),
     ]
+    missing = [str(p) for _, p, _, _ in traces if not p.is_file()]
+    if missing:
+        print(
+            "\nExternal public LLM KV-cache trace files were not found:\n  - "
+            + "\n  - ".join(missing)
+            + "\nDownload the public Mooncake and Qwen-Bailian traces and re-run with --trace-dir <dir> "
+            "(or inspect the bundled kv_matched_controls.json receipt).",
+            file=sys.stderr,
+        )
+        sys.exit(2)
     out = {}
     for name, path, ts_scale, P in traces:
         res = run_matched_for_trace(name, path, ts_scale, P)

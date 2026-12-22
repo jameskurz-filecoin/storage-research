@@ -10,7 +10,7 @@ Fourteen papers on erasure coding, storage durability, flash, and AI serving, pu
 
 ## Start Here
 
-- **[`001c`: Exact trace-repair bandwidth](preprints/001c-mr-grid-trace-repair/).** How few bits must cross the WAN to repair a multi-site code? For an infinite code family we prove the exact binary-linear answer: 68 bits vs. 120 at `s = 4`, a 43.3% cut. Helpers still read their full local shard.
+- **[`001c`: Exact trace-repair bandwidth](preprints/001c-mr-grid-trace-repair/).** How few bits must cross the WAN to repair a multi-site code? For an infinite code family we prove the exact binary-linear direct-helper optimum without an intra-site relay: 68 bits vs. 120 at `s = 4`, a 43.3% cut (a stateful relay inside each site reduces wire traffic to 24 bits). Helpers still read their full local shard.
 - **[`001a`: An unbounded characteristic gap](preprints/001a-mr-grid-characteristic-gap/).** Maximally recoverable grid codes need only $n^{1+o(1)}$ field size over growing prime fields, for every fixed `m >= 4`. Over any fixed characteristic, the required polynomial degree grows without bound as `m` grows.
 - **[`005`: The durability certification ceiling](preprints/005-durability-certification-ceiling/).** Direct observation of 267.4M Backblaze drive-days certifies at most 4.24 nines at 95% confidence. Across public Backblaze HDD and 965k Alibaba Cloud FAST '21 SSD datasets, local-domain pair correlations fall outside standard mixing classes, so higher durability targets depend on stated tail-correlation assumptions.
 
@@ -41,7 +41,7 @@ Live Zenodo v3 links resolve to archived releases; other entries are preprints s
 | ID | Paper | Key result | Status |
 |---|---|---|---|
 | `005` | [The Certification Ceiling for Storage Durability](preprints/005-durability-certification-ceiling/) | Fleet observation alone certifies at most 4.24 nines at 95% confidence | Preprint ready |
-| `006` | [Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes](preprints/006-hamr-byte-field-pmds/) | Models +6.6% to +16.4% more usable HDD capacity (OEM-conditional) while holding 13.71 nines (+8.12 vs. RS) at 1.25% overhead | Preprint ready |
+| `006` | [Cloud-Format HAMR Density Scaling via Byte-Field PMDS Codes](preprints/006-hamr-byte-field-pmds/) | Models +3.9% to +12.5% EOL-adjusted (+6.6% to +16.4% pre-EOL) usable HDD capacity (OEM-conditional) while holding 13.71 nines (+8.12 vs. 1 MiB RS; +1.40 vs. 4 KiB RS) at 1.25% overhead | Preprint ready |
 | `007` | [Limits of Write Amplification in Log-Structured Flash](preprints/007-flash-write-amplification-limits/) | Exact critical stream count; 28.57 at 7% over-provisioning | Preprint ready |
 | `008` | [Proved Nines](preprints/008-proved-nines-dst/) | 38 machine-checked repair-safety theorems; 20/20 seeded mutants caught | Preprint ready |
 
@@ -49,10 +49,10 @@ Live Zenodo v3 links resolve to archived releases; other entries are preprints s
 
 | ID | Paper | Key result | Status |
 |---|---|---|---|
-| `009` | [Certified 4-Bit Sparse Attention and Billion-Scale Vector Screening](preprints/009-certified-gpu-attention-and-bigann/) | `BIGANN-1B` on one 80 GB H100, 10,000/10,000 exact at 359.5 QPS | Preprint ready |
+| `009` | [Certified 4-Bit Sparse Attention and Billion-Scale Vector Screening](preprints/009-certified-gpu-attention-and-bigann/) | `BIGANN-1B` on one 80 GB H100 (10,000/10,000 exact at 359.5 QPS); exact sparse top-k `B = 4 x 1M` LLM serving (not dense attention) | Preprint ready |
 | `010` | [History-Independent Vector Indexes and Verifiable Deletion](preprints/010-history-independent-vector-indexes/) | Canonical Merkle root independent of insert/delete order, up to 1,000,000 vectors | Preprint ready |
-| `011` | [The Ouroboros Bifurcation in Prefix-Cache Serving](preprints/011-ouroboros-prefix-cache-bifurcation/) | A static concurrency cap gives 0/48 collapses at 0.060% analytical peak capacity cost | Preprint ready |
-| `012` | [Exact Key+Value Softmax Certificates](preprints/012-softmax-certificates-subfp8-paging/) | HBM attention footprint cut to 52.6% to 57.2% of FP8-KV at 16K context | Preprint ready |
+| `011` | [The Ouroboros Bifurcation in Prefix-Cache Serving](preprints/011-ouroboros-prefix-cache-bifurcation/) | Exact fold geometry, 1.26x–7.47x eviction paradox (262k traces), and static concurrency cap (0/48 collapses, 0.060% cost; concurrent cap proof credited) | Preprint ready |
+| `012` | [Exact Key+Value Softmax Certificates](preprints/012-softmax-certificates-subfp8-paging/) | 52.6%–57.2% of FP8-KV on calibrated synthetic heads (0/3,426 checks); real Qwen2.5-7B A100 certifies 6.1%–6.8% deterministically (0/1,792 violations) | Preprint ready |
 
 ## Quickstart
 
@@ -65,7 +65,7 @@ bash verifiers/verify_all.sh --portable  # portable scalar build (no -march=nati
 bash verifiers/verify_all.sh --full      # extended benchmarks, 100-digit bounds, and all-pair sweeps
 ```
 
-Stages 1 through 8 verify `001a`, `001b`, and `001c` in full; Stage 9 runs live C and Python verifiers for `003`, `005`, `007`, and `010`, audits all 9 staged Lean 4 modules (`0 sorry`, `0 custom axioms`), and checks frozen receipts across `004`, `006`, `008`, `011`, and `012` plus `docs/CLAIMS.json`. [REPRODUCIBILITY.md](REPRODUCIBILITY.md) lists every stage and hardware requirement.
+Stages 1 through 8 verify `001a`, `001b`, and `001c` in full; Stage 9 runs live C and Python verifiers for `003`, `005`, `007`, and `010`, audits all 9 staged Lean 4 modules (`0 sorry`, `0 custom axioms`), and checks numerical invariants in frozen receipts across `004`, `005`, `006`, `008`, `011`, and `012` plus `docs/CLAIMS.json`. [REPRODUCIBILITY.md](REPRODUCIBILITY.md) lists every stage, which scripts need external datasets, which kernels (`002`, `009`) are not yet bundled, and hardware requirements.
 
 ## Verification Scope and Peer-Review Status
 

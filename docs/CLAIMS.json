@@ -20,6 +20,7 @@
       "byte_scale_bits": "68/120",
       "s6_bits": "370/756",
       "s8_bits": "1,944/4,080",
+      "stateful_relay_bits_s4": 24,
       "zenodo_doi": "10.5281/zenodo.25509271"
     },
     "paper_02_char_gap": {
@@ -84,10 +85,13 @@
     },
     "paper_08_hamr_pmds": {
       "modeled_cmr_gain_pct": "+6.63% to +16.35%",
+      "eol_adjusted_cmr_gain_pct": "+3.94% to +12.45%",
       "parity_overhead_pct": "1.25%",
       "nines_unchanged": 13.71,
       "nines_gain_over_rs": 8.12,
       "rs_baseline_nines": 5.58,
+      "nines_gain_over_4kib_rs": 1.40,
+      "rs_4kib_baseline_nines": 12.31,
       "neon_codec_gbs": "45.6–57.7",
       "lean_lines": 398,
       "oem_crosstrack_mb_per_rev": 2.29
@@ -114,6 +118,8 @@
       "bigann_1b_exact": "10,000/10,000",
       "bigann_1b_qps": 359.5,
       "bigann_1b_hbm_gb": 70.22,
+      "llm_1m_dense_ppl": 10.50,
+      "llm_1m_sparse_uncomp_ppl": 15.21,
       "lean_public_theorems": 42,
       "lean_total_theorems": 54
     },
@@ -135,9 +141,12 @@
       "analytical_cost_pct": "0.060%"
     },
     "paper_14_certified_kv": {
-      "hbm_pct_of_fp8": "52.6%–57.2%",
+      "synthetic_hbm_pct_of_fp8": "52.6%–57.2%",
+      "synthetic_and_vertex_checks": 3426,
       "argmax_pass_ms": 0.018,
-      "qwen_layers": 28
+      "qwen_layers": 28,
+      "qwen_head_queries_per_len": 1792,
+      "qwen_4bit_det_cert_pct": "6.14%–6.75%"
     }
   }
 }

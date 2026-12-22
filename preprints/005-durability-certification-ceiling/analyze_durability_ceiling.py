@@ -15,10 +15,18 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
-from rational_moment_lp import (
-    generate_lean4_dual_certificate_module,
-    solve_moment_lp_exact,
-)
+try:
+    from rational_moment_lp import (
+        generate_lean4_dual_certificate_module,
+        solve_moment_lp_exact,
+    )
+except ImportError as exc:
+    raise SystemExit(
+        "analyze_durability_ceiling.py requires the external raw Backblaze/Alibaba ingestion "
+        "pipeline and helper module `rational_moment_lp` (not bundled in this public drop). "
+        "Run near_mr_gf256.c for standalone verification or inspect the bundled "
+        "durability_ceiling_results.json receipt."
+    ) from exc
 
 BASE = Path(__file__).resolve().parent
 PAPER8_RECEIPT = Path(__file__).resolve().parents[1] / "008-proved-nines-dst" / "proved_nines_receipt.json"
@@ -64,6 +72,14 @@ def frac_from_float(x: float, scale: int = 10**18) -> Fraction:
 # =============================================================================
 
 def analyze_bet4() -> Dict[str, Any]:
+    req = [BASE / "bet4_weekday_summary.json", BASE / "pod_meta.tsv", BASE / "day_dates.tsv"]
+    missing = [str(p.name) for p in req if not p.is_file()]
+    if missing:
+        raise SystemExit(
+            "Missing external Backblaze/Alibaba raw dataset extracts required for full re-ingestion: "
+            + ", ".join(missing)
+            + ". Run near_mr_gf256.c for standalone verification or inspect the bundled durability_ceiling_results.json receipt."
+        )
     raw = json.loads((BASE / "bet4_weekday_summary.json").read_text())
     days_by_dow = np.array(raw["days_by_dow"], dtype=np.float64)
     total_days = float(days_by_dow.sum())

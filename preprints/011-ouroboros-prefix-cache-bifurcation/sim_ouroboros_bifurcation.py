@@ -395,6 +395,10 @@ def calibrate_real_traces():
     with open(M21_RECEIPT_PATH, "r") as f:
         receipt = json.load(f)
 
+    if "trace_empirics" not in receipt and "real_traces_5x" in receipt:
+        print("  [info] Raw trace_empirics not present; reusing bundled calibrated real_traces_5x from ouroboros_results.json.")
+        return receipt["real_traces_5x"]
+
     node_MT = 2304.0        # 8 x 288 GiB HBM4 node
     node_C_pref = 800000.0  # 8 x 100k tok/s
     S0 = 2.0

@@ -93,32 +93,34 @@ The manuscript is the primary basis for every asymptotic statement. For the part
 
 Status labels:
 
-- **Live:** runs in CI via `bash verifiers/verify_all.sh`. Stages 1–8 verify `001a`, `001b`, and `001c`; Stage 9 runs live C/Python verifiers for `003`, `005`, `007`, and `010`, audits all 9 staged pure-kernel Lean 4 modules (`0 sorry`, `0 custom axioms`, `0 native_decide`), and checks receipts for `004`, `006`, `008`, `011`, and `012` (`--full` also replays `008`'s 100-digit Darboux-Mills bounds).
-- **Staged:** extended per-paper scripts or full trace-replay benchmarks held in each preprint folder.
-- **Hardware:** results that require named GPU, NVMe, or WAN hardware and do not run in GitHub Actions CI.
+- **Live:** runs in CI via `bash verifiers/verify_all.sh`. Stages 1–8 verify `001a`, `001b`, and `001c`; Stage 9 runs live C/Python verifiers for `003`, `005` (`near_mr_gf256.c`), `007` (`verify_flash_wa_limits.py`), and `010` (`verify_hi_nested_net.py`), audits all 9 staged pure-kernel Lean 4 modules (`0 sorry`, `0 custom axioms`, `0 native_decide`; all 9 also compile cleanly under Lean 4.37.1), and checks concrete schema and numerical invariants in frozen receipts for `004`, `005`, `006`, `008`, `011`, and `012` (`--full` also replays `008`'s 100-digit Darboux-Mills bounds).
+- **Staged:** extended per-paper scripts or full trace-replay benchmarks held in each preprint folder. Some scripts run standalone without external data (`004` theory core, `006`, `008`, `011`, `012` synthetic suite), while others require external public datasets not committed to this repository (`004` raw 39-cluster dump, `005` raw Backblaze/Alibaba extracts, `007` external Mooncake/Qwen JSONL traces).
+- **Hardware / Unbundled Kernels:** results that require named GPU, NVMe, or WAN hardware and do not run in GitHub Actions CI. **Important:** `002` (C GFNI/NEON codec) and `009` (CUDA kernels) are not bundled in this repository yet; those folders currently ship their manuscripts, Lean 4 formalizations (`lean/staged/`), and figure generators.
 
-A result marked *Staged* or *Hardware* is reported by its paper. A passing CI badge does not cover it.
+A result marked *Staged* or *Hardware* is reported by its paper. A passing CI badge does not re-execute staged scripts, external-data pipelines, or hardware kernels.
 
-| Paper | Staged checks | Recorded result | Hardware-dependent results |
+| Paper | Staged checks / bundled code | Recorded result | Hardware-dependent or external-data results |
 |---|---|---|---|
-| `002` | Clay atlas, Euler-tour construction, Lean modules | 10/10 exact cells; `11/11` Euler layouts checked to `161,051` words; `4,982` lines (`222` theorems) of pure-kernel Lean 4 | **Zen 5, Apple M4 Pro:** `1.29x` to `1.55x` vs. LESS. **Dual-KIOXIA Gen5 NVMe (`O_DIRECT`):** `1.36x` to `2.45x` |
-| `003` | `libtrace_repair` codec, balanced Clay ordering | 64 to 17 worst-case runs | **Normalized single-link WAN HTTP, 104.6 ms RTT:** `261.3 ms` (Norm-One 60b P1; 68b four-cycle), `921.8 ms` 64-GET Clay (`8` RTT batches), `318.4 ms` balanced Clay. **NVMe:** `7.15` to `3.57 ms` at `QD=1`. **CPU:** `23.2` to `88.5 GB/s` |
-| `004` | LP and Bernstein certificates | `858` exact-rational primal-dual certificates, `85` Bernstein certificates | None |
-| `005` | Sturm dual bounds, telemetry analysis | `52/52` exact rational Sturm duals, `26/26` rational primals; `4.24` nine ceiling at 95% confidence | None; needs the two public datasets |
-| `006` | Rank checks, codec hashes, `CloudFormatPMDS.lean` | `70,403` rank checks; `1,750/1,750` SHA-256 checks; `398` lines of Lean 4 | **ARM64 NEON:** `45.6` to `57.7 GB/s` |
-| `007` | Automated verification suite | `1,049` checks | None; trace results use `1.26M` KV-cache reuse spans (`4.0x` to `4.6x` matched-control excess WA jump) |
-| `008` | Lean state machines, deterministic simulation, correlated bounds | `38` theorems; `10,000` histories and `800,000` steps with zero violations; `20/20` mutants caught; 100-digit enclosures | None |
-| `009` | Lean modules | `1,011` lines (`42` public / `54` total theorems) of pure-kernel Lean 4 | **One 80 GB H100:** `B = 4 x 1M` contexts; `BIGANN-1B` in `70.22 GB`, `10,000/10,000` exact at `359.5 QPS` |
-| `010` | Merkle root invariance, deletion proofs | Bit-exact canonical roots from `20K` to `1,000,000` vectors; `2.04 KB` proofs | **Zen 5 AVX-512 VNNI:** `0.50 ms` root updates (`1.41x` to `2.71x` vs. single-thread HNSW) |
-| `011` | Trace replay, concurrency cap, `OuroborosBifurcation.lean` | `262,309` requests; `0/48` simulated cap collapses; `815` lines of Lean 4 | None listed |
-| `012` | Softmax certificate bounds | Deterministic per-step error bounds | **A100, 28-layer `Qwen2.5-7B`:** `0/3,426` violations; `52.6%` to `57.2%` of FP8-KV at 16K context; `0.018 ms` argmax check |
+| `002` | Manuscripts, figure scripts, 4 Lean modules in `lean/staged/` (C GFNI/NEON codec not bundled yet) | 10/10 exact cells; `11/11` Euler layouts checked to `161,051` words; `4,982` lines (`222` theorems) of pure-kernel Lean 4 | **Zen 5, Apple M4 Pro:** `1.29x` to `1.55x` vs. LESS. **Dual-KIOXIA Gen5 NVMe (`O_DIRECT`):** `1.36x` to `2.45x` |
+| `003` | `libtrace_repair` C11 codec & `verify_balanced_clay.py` (run live in Stage 9) | 64 to 17 worst-case runs | **Normalized single-link WAN HTTP, 104.6 ms RTT:** `261.3 ms` (Norm-One 60b P1; 68b four-cycle), `921.8 ms` 64-GET Clay (`8` RTT batches), `318.4 ms` balanced Clay. **NVMe:** `7.15` to `3.57 ms` at `QD=1`. **CPU:** `23.2` to `88.5 GB/s` |
+| `004` | `verify_nine_reversals_and_mixed.py` (runs standalone for theory/synthetic LPs; raw 39-cluster dump external) | `858` exact-rational primal-dual certificates, `85` Bernstein certificates | External anonymized 39-cluster topology dump for live-fleet sweep |
+| `005` | `near_mr_gf256.c` (runs live in Stage 9); `analyze_durability_ceiling.py` (needs external raw extracts); `DurabilityDualCertificates.lean` | `52/52` exact rational Sturm duals, `26/26` rational primals; `4.24` nine ceiling at 95% confidence | Needs external Backblaze Drive Stats and Alibaba Cloud FAST '21 raw dataset extracts |
+| `006` | `hamr_cloud_format_model.py` (standalone), `CloudFormatPMDS.lean`, receipt checked in Stage 9 | `70,403` rank checks; `1,750/1,750` SHA-256 checks; `13.71` nines (`+8.12` vs. 1 MiB RS; `+1.40` vs. 4 KiB RS); `+3.94%–12.45%` EOL-adjusted (`+6.63%–16.35%` pre-EOL); `398` lines of Lean 4 | **ARM64 NEON:** `45.6` to `57.7 GB/s` (C codec reported in paper) |
+| `007` | `verify_flash_wa_limits.py` (runs live in Stage 9 when `numpy` installed); `verify_kv_matched_controls.py` (needs external JSONL traces) | `1,049` automated checks | External Mooncake/Qwen JSONL traces (`1.26M` KV-cache reuse spans, `4.0x` to `4.6x` matched-control excess WA jump) |
+| `008` | `ForgeRepairSafety.lean`, `forge_dst_sim.py` (standalone), `certified_nines_bound.py` (`--full` in Stage 9) | `38` theorems; `10,000` histories and `800,000` steps with zero violations; `20/20` mutants caught; 100-digit enclosures | None |
+| `009` | Manuscripts, figure scripts, 2 Lean modules in `lean/staged/` (CUDA kernels not bundled yet) | `1,011` lines (`42` public / `54` total theorems) of pure-kernel Lean 4 | **One 80 GB H100:** `BIGANN-1B` in `70.22 GB`, `10,000/10,000` exact at `359.5 QPS`; exact sparse top-k `B = 4 x 1M` contexts (vs. dense BF16, 1M perplexity `10.50 -> 15.21` uncompensated) |
+| `010` | `verify_hi_nested_net.py` (runs live in Stage 9), C source (`canon_vamana*.c`) | Bit-exact canonical roots from `20K` to `1,000,000` vectors; `2.04 KB` proofs | **Zen 5 AVX-512 VNNI:** `0.50 ms` root updates (`1.41x` to `2.71x` vs. single-thread HNSW) |
+| `011` | `sim_ouroboros_bifurcation.py` (standalone using bundled trace calibration), `OuroborosBifurcation.lean` | `262,309` trace requests; `0/48` simulated cap collapses; `815` lines of Lean 4 | Raw Mooncake/Qwen trace ingestion external (calibrated summary bundled in `ouroboros_results.json`) |
+| `012` | `eval_certified_kv.py` (standalone Python/NumPy synthetic & brute-force suite) | `0/3,426` synthetic & vertex checks (`450` brute-force + `1,296` synthetic 16K + `1,680` argmax); `52.6%–57.2%` of FP8-KV on calibrated synthetic sink/retrieval heads; `0.018 ms` CPU argmax pass | **A100, 28-layer `Qwen2.5-7B-Instruct`:** `0/1,792` deterministic violations per length (`8K/16K`), `92.9%–95.8%` realized within-5% accuracy at `~58%–59%` of FP8-KV modeled packed payload, `6.14%–6.75%` strict deterministic 4-bit certification (`0.00%` all-layer linear proxy) |
 
 ### Reading the Hardware Results
 
+- **`002` and `009`:** The C GFNI/NEON codec (`002`) and CUDA kernels (`009`) are not bundled in this repository yet; only the manuscripts, Lean 4 formalizations, and figure scripts are shipped here.
 - **`003`:** Trace-repair helpers read their full local shard. NVMe layouts converge at deep queues (`QD=16..32` with `io_uring`), so the `QD=1` gain should not be extrapolated. The HDD figures (`515` to `186 ms`) come from a model.
 - **`005`:** The analysis places virtual `RS(14,10)` stripes on public drive-failure data. It does not measure the durability of any production service.
-- **`009`:** The paper includes a negative result on Hopper SM90a WGMMA, where the L2 epilogue sets the limit.
+- **`009`:** Exactness for 1M-token LLM serving is relative to sparse top-k selection, not full dense attention (`10.50 -> 15.21` perplexity at 1M uncompensated). The paper also includes a negative result on Hopper SM90a WGMMA, where the L2 epilogue sets the limit.
 - **`010`:** Query speed is lower than that of unconstrained single-thread approximate graph indexes.
+- **`012`:** The `52.6%–57.2%` sub-FP8 footprint and `0/3,426` checks come from calibrated synthetic heads and brute-force vertex verification (`eval_certified_kv.py`); on real `Qwen2.5-7B-Instruct` A100 activations, strict deterministic 4-bit certification passes on `6.14%–6.75%` of head queries (`0/1,792` violations per length).
 
 ## Reporting a Failure
 

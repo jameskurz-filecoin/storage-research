@@ -80,7 +80,7 @@ Preprint ready, 17 pp. [Folder](preprints/004-two-width-erasure-coding/)
 Preprint ready. [Folder](preprints/006-hamr-byte-field-pmds/)
 
 - **Problem:** Unlock more usable capacity per high-density HAMR hard drive by relaxing legacy `10^-15` standalone error guardbands to an opt-in cloud format without sacrificing durability.
-- **Result:** Models `+6.63%` conservative to `+16.35%` nominal more usable CMR capacity per drive (`+85.6` to `+222.9 EB/yr` industry-wide, conditional on OEM read-channel validation), while `PMDS(16,14,4,2)` over `GF(256)` holds `13.71` nines unchanged through `UBER = 10^-9` at `1.25%` parity overhead, a `+8.12`-nine gain over `1 MiB` chunk RS (`5.58` nines). The C11 NEON codec runs at `45.6` to `57.7 GB/s`.
+- **Result:** Models `+6.63%` conservative to `+16.35%` nominal more usable CMR capacity per drive before end-of-life reserve (`+3.94%` to `+12.45%` after reserving `0.20 dB` for 5–7-year thermal/fly-height/NFT drift; `+85.6` to `+222.9 EB/yr` pre-EOL industry-wide, conditional on OEM read-channel validation), while `PMDS(16,14,4,2)` over `GF(256)` holds `13.71` nines unchanged through `UBER = 10^-9` at `1.25%` parity overhead: `+8.12` nines over `1 MiB` chunk RS (`5.58` nines) and `+1.40` nines over `4 KiB` sector RS on `1 MiB` objects (`12.31` nines; `+2.36` over `10 MiB` stripes at `11.34`). The C11 NEON codec runs at `45.6` to `57.7 GB/s`.
 - **Verification:** `1,750/1,750` SHA-256 bit-exact checks, `70,403` exhaustive finite-field rank checks, and `398` lines of Lean 4 in `CloudFormatPMDS.lean`.
 - **Scope:** Deployment depends on cross-track stripe-group placement (`2.29 MB/rev` OEM track geometry), end-of-life SNR drift, and scrub budget relative to a `550 TB/yr` workload specification.
 
@@ -108,10 +108,10 @@ Preprint ready, 14 pp. [Folder](preprints/008-proved-nines-dst/)
 
 Preprint ready, 19 pp. [Folder](preprints/009-certified-gpu-attention-and-bigann/)
 
-- **Problem:** Serve million-token contexts and search a billion vectors on one 80 GB GPU while keeping exact results.
-- **Result:** Zero-PCA full-128d screening at `70.0 B/item` avoids PCA degradation on continuous 1M contexts and serves `B = 4 x 1M` concurrent `Qwen2.5-7B-1M` contexts on one H100, where dense `B = 2` runs out of memory. All `1,000,000,000 x 128d` `BIGANN-1B` vectors fit in `70.22 GB`, returning `10,000/10,000` exact nearest neighbors at `359.5 QPS` (W4A8, `99.9998%` host pruning).
+- **Problem:** Serve million-token sparse top-k contexts and search a billion vectors exactly on one 80 GB GPU.
+- **Result:** Zero-PCA full-128d screening at `70.0 B/item` avoids PCA degradation on continuous 1M contexts and serves `B = 4 x 1M` concurrent `Qwen2.5-7B-1M` contexts on one H100 (exact against the defined sparse top-k operator, not full dense attention), where dense `B = 2` runs out of memory. All `1,000,000,000 x 128d` `BIGANN-1B` vectors fit in `70.22 GB`, returning `10,000/10,000` exact nearest neighbors at `359.5 QPS` (W4A8, `99.9998%` host pruning).
 - **Verification:** `1,011` lines (`42` public / `54` total theorems) of pure-kernel Lean 4 for the algebraic screening bounds, plus empirical FP32 CUDA exactness verified on all `10,000/10,000` `BIGANN-1B` queries.
-- **Scope:** Capacity and throughput were measured on a single 80 GB H100. The paper also reports a negative result: a Hopper SM90a WGMMA kernel bounded by its L2 epilogue.
+- **Scope:** Capacity and throughput were measured on a single 80 GB H100; the CUDA kernels are not bundled in this repository yet. For LLM serving, exactness is relative to sparse top-k selection, not dense attention: relative to dense BF16, sparse truncation stays close at `262K` (`1.46 -> 1.47` perplexity) but raises perplexity at `1M` (`10.50 -> 15.21` uncompensated, or `34.59` with 0%-fallback 4-bit compensation). The paper also reports a negative result: a Hopper SM90a WGMMA kernel bounded by its L2 epilogue.
 
 ### `010`: History-Independent Vector Indexes and Verifiable Deletion at 1M Scale
 
@@ -129,16 +129,16 @@ Preprint ready, 18 pp. [Folder](preprints/011-ouroboros-prefix-cache-bifurcation
 - **Problem:** Explain why LLM serving throughput can collapse when active requests evict cached prompt prefixes.
 - **Result:** Reduces the coupled queue and KV-cache dynamics to one convex curve, $1/\lambda = K/(M_T - M) + c(1 - H(M))$, and locates the exact fold. Moving from LRU toward LFU or Belady raises peak throughput while widening the bistable collapse window `1.26x` to `7.47x`. A static cap $N^{\ast} = \lfloor (M_T - M^{\ast})/L_a \rfloor$ removes the collapse state in the model.
 - **Verification:** `262,309` Mooncake and Qwen requests, `0/48` simulated collapses with the cap, `0%` of requests shed, `0.060%` analytical peak capacity cost, and `815` lines of Lean 4 in `OuroborosBifurcation.lean`.
-- **Scope:** The cap is static and derived for the paper's scalar model. Live multi-node GPU cluster measurements, heterogeneous tenants, and KV-cache offloading remain open.
+- **Scope:** As credited in Section 6, a concurrent Nov–Dec 2026 preprint (Valse, Samani, and Jannesari, `arXiv:2612.29390`) independently proved under processor-sharing that a concurrency cap eliminates cache collapse; our distinct contributions are the exact closed-form fold geometry and sensitivities, the minimum wipe-recovery load-shedding threshold `f*`, the Amdahl eviction paradox (`1.26x–7.47x` across `262,309` trace requests), and finite-cluster `3/2` escape scaling. The cap is static and derived for the scalar model; live multi-node GPU cluster measurements, heterogeneous tenants, and KV-cache offloading remain open.
 
 ### `012`: Exact Key+Value Softmax Certificates for Sub-FP8 HBM Attention Paging
 
 Preprint ready, 17 pp. [Folder](preprints/012-softmax-certificates-subfp8-paging/)
 
-- **Problem:** Shrink the attention footprint in GPU memory below FP8 while keeping a deterministic error bound.
-- **Result:** Exact Charnes-Cooper and Karnik-Mendel bounds over joint key boxes and value balls cut the HBM attention footprint to `52.6%` to `57.2%` of FP8-KV at 16K context, with an error bound at every step.
-- **Verification:** `0/3,426` violations on a real 28-layer `Qwen2.5-7B` A100 run, with a partition-free exact argmax check in `0.018 ms`.
-- **Scope:** Footprint and timing figures apply to the tested model, context length, and GPU.
+- **Problem:** Shrink the attention footprint in GPU memory below FP8 while keeping a deterministic error bound, and characterize where real models hit a precision cliff.
+- **Result:** Exact Charnes-Cooper and Karnik-Mendel bounds over joint key boxes and value balls cut the HBM attention footprint to `52.6%` to `57.2%` of FP8-KV at `16K` context on calibrated synthetic sink-heavy and sparse-retrieval heads, with a partition-free exact argmax pass in `0.018 ms` (CPU, `n = 16,384`). On real 28-layer `Qwen2.5-7B-Instruct` WikiText-2 activations (NVIDIA A100, `8K/16K`), aligned eigenbasis 4-bit keys + 4-bit values (`148.1–152.1 B`, `57.9%–59.4%` of FP8-KV modeled packed payload) achieve `92.9%–95.8%` realized within-5% head accuracy and `0/1,792` deterministic violations per length, yet strict worst-case deterministic certification passes on only `6.14%–6.75%` of real head queries (`0.00%` under the all-28-layer linear sum-`W_O` proxy) due to high query effective rank.
+- **Verification:** `0/3,426` violations across synthetic and brute-force checks (`450` exhaustive `2^n` vertex checks + `1,296` calibrated synthetic long-context runs + `1,680` synthetic argmax checks, standalone in `eval_certified_kv.py`), plus `0/1,792` deterministic violations per length (`8K` and `16K`) on the A100 `Qwen2.5-7B-Instruct` audit.
+- **Scope:** The `52.6%–57.2%` sub-FP8 certified footprint applies to calibrated synthetic sink-heavy and retrieval heads; real diffuse heads in `Qwen2.5-7B-Instruct` confirm the paper's bit-width precision cliff (requiring higher precision, selective fallback, or hybrid certification). Non-exchangeable split-conformal drift exceedance on sequential single-document tokens is explicitly reported in Section 5.5.
 
 ## Companion Artifacts
 

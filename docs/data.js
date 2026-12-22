@@ -12,14 +12,14 @@ window.DROP_GUIDE_DATA = {
       pages: "28 pp. + 6 pp. conference draft",
       flagship: true,
       headlineMetric: "43% to 52% less cross-region traffic to rebuild a failed disk",
-      soWhat: "Rebuilding one failed drive across regions typically forces surviving sites to ship full data shards over costly wide-area links. For multi-site grid codes, this paper nails down the exact minimum repair traffic, cutting bits sent by 43.3% to 52.4% across tested code sizes where prior work only gave loose bounds or required re-encoding stored files. Real cloud billing savings still depend on network pricing and failure patterns, but operators gain a software-only recovery path that avoids migrating existing data.",
+      soWhat: "Rebuilding one failed drive across regions typically forces surviving sites to ship full data shards over costly wide-area links. For multi-site grid codes, this paper nails down the exact minimum direct-helper repair traffic (without an intra-site relay), cutting bits sent by 43.3% to 52.4% across tested code sizes where prior work only gave loose bounds or required re-encoding stored files. Real cloud billing savings still depend on network pricing and failure patterns, but operators gain a software-only recovery path that avoids migrating existing data.",
       keyFindings: [
-        "Exact bit counts for rebuilding one lost piece are 68/120, 370/756, and 1,944/4,080, compared with conventional full transfer.",
-        "Savings range from 43.3% to 52.4% across those cases.",
+        "Exact direct-helper bit counts for rebuilding one lost piece are 68/120, 370/756, and 1,944/4,080, compared with conventional full transfer.",
+        "Savings range from 43.3% to 52.4% across those cases (without an intra-site relay; adding a stateful relay in each site lowers s=4 wire traffic to 24 bits).",
         "The closed-form term 2^(s-1)-s appears in the exact bandwidth analysis, with a 1-bit LP gap reported against linear programming.",
         "The method applies to multi-site grid codes, where repair traffic crosses expensive regional links."
       ],
-      scope: "These figures are exact bit counts for the code structures studied rather than measured cloud egress bills. Real-world savings depend on code parameters, failure patterns, and network pricing.",
+      scope: "These figures are exact direct-helper bit counts for the code structures studied (without a stateful intra-site relay, which drops s=4 traffic to 24 bits) rather than measured cloud egress bills. Helpers still read their full local shard, and real-world savings depend on code parameters, failure patterns, and network pricing.",
       zenodoUrl: "https://doi.org/10.5281/zenodo.25509271",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001c-mr-grid-trace-repair"
     },
@@ -167,7 +167,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "006",
       anchor: "#paper-006",
-      plainTitle: "Unlocking 6.6% to 16.4% more usable space per cloud hard drive",
+      plainTitle: "Unlocking 3.9% to 12.5% EOL-adjusted (6.6% to 16.4% pre-EOL) more usable space per cloud hard drive",
       title: "Cloud-Format HAMR Density Scaling via Byte-Field GF(256) PMDS Codes",
       titleVerified: true,
       pillarId: "p-durability",
@@ -175,12 +175,12 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Cloud Architect", "Systems Eng"],
       pages: "15 pp.",
       flagship: false,
-      headlineMetric: "+6.6% to +16.4% modeled usable hard-drive capacity (OEM-conditional) while holding 13.71 nines (+8.12 vs. RS)",
-      soWhat: "Enterprise hard drives still format every platter to a legacy standalone error floor, leaving substantial usable space locked inside internal safety guardbands even when cloud fleets already run multi-drive protection. Modeling an opt-in cloud drive format with a higher raw error rate unlocks 6.6% conservative to 16.4% nominal more usable capacity per drive (conditional on drive-maker read-channel validation), while a lightweight software protection code (1.25% outer parity, 45.6 to 57.7 GB/s on ARM server chips) absorbs the extra read errors and keeps modeled durability flat at 13.71 nines (+8.12 nines over standard coding).",
+      headlineMetric: "+3.9% to +12.5% EOL-adjusted (+6.6% to +16.4% pre-EOL) modeled usable HDD capacity while holding 13.71 nines (+8.12 vs. 1 MiB RS; +1.40 vs. 4 KiB RS)",
+      soWhat: "Enterprise hard drives still format every platter to a legacy standalone error floor, leaving substantial usable space locked inside internal safety guardbands even when cloud fleets already run multi-drive protection. Modeling an opt-in cloud drive format with a higher raw error rate unlocks 6.6% conservative to 16.4% nominal more usable capacity per drive (3.9% to 12.5% after reserving 0.20 dB for end-of-life drift, conditional on drive-maker read-channel validation), while a lightweight software protection code (1.25% outer parity, 45.6 to 57.7 GB/s on ARM server chips) absorbs the extra read errors and keeps modeled durability flat at 13.71 nines (+8.12 nines over 1 MiB chunk coding, and +1.40 nines over 4 KiB sector coding).",
       keyFindings: [
-        "Modeled net usable CMR hard-drive capacity scaling spans +6.63% conservative to +16.35% nominal (+85.6 to +222.9 EB/yr industry-wide), conditional on OEM read-channel validation.",
+        "Modeled net usable CMR hard-drive capacity scaling spans +6.63% conservative to +16.35% nominal before end-of-life reserve (+3.94% to +12.45% after reserving 0.20 dB for 5-7 year thermal/fly-height/NFT drift), conditional on OEM read-channel validation.",
         "Modeled protection stays at 13.71 nines, unchanged at two decimals, through an unrecoverable error rate of UBER=10^-9 at 1.25% outer parity overhead.",
-        "The gain is +8.12 nines over 1 MiB RS, which reaches 5.58 nines in the same comparison.",
+        "The durability gain is +8.12 nines over production 1 MiB chunk RS (5.58 nines) and +1.40 nines over 4 KiB sector RS on 1 MiB objects (12.31 nines; +2.36 over 10 MiB stripes).",
         "The code is fast enough for practical use at 45.6 to 57.7 GB/s on ARM64 NEON.",
         "The supporting formal proof runs to 398 lines of Lean 4.",
         "The 2.29 MB/rev cross-track value is an OEM-dependent figure, and the tail quantiles shown are illustrative."
@@ -249,15 +249,15 @@ window.DROP_GUIDE_DATA = {
       pages: "19 pp.",
       flagship: true,
       headlineMetric: "2x+ capacity per 80 GB H100 GPU: 1B exact items in 70.2 GB (batch-2048) and four 1M-token sessions",
-      soWhat: "Compressing AI memory into 4 bits usually forces a painful trade: smaller GPU bills in exchange for approximate, occasionally wrong answers. Using a new exact 4-bit screening method that never discards a true match, this work cuts the GPU hardware needed at least in half (or more than doubles what a single 80 GB NVIDIA H100 can handle): one GPU holds a full billion-item database in 70.2 GB with 10,000 of 10,000 exact matches in batched screening (batch 2,048, 359.5 queries per second), and serves four live million-token sessions of a 7-billion-parameter model where standard dense serving runs out of memory at two.",
+      soWhat: "Compressing AI memory into 4 bits usually forces a painful trade: smaller GPU bills in exchange for approximate, occasionally wrong retrieval. Using a new exact 4-bit screening method that never discards a true top match, this work cuts the GPU hardware needed at least in half (or more than doubles what a single 80 GB NVIDIA H100 can handle): one GPU holds a full billion-item database in 70.2 GB with 10,000 of 10,000 exact matches in batched screening (batch 2,048, 359.5 queries per second), and serves four live million-token sparse top-k sessions of a 7-billion-parameter model where standard dense serving runs out of memory at two (exact relative to sparse top-k attention, not full dense attention).",
       keyFindings: [
         "Each item takes 70.0 B/item of HBM3, small enough for a billion items to fit on one GPU.",
-        "Deterministic zero-false-dismissal 4-bit screening never discards an item that belongs in the exact answer.",
+        "Deterministic zero-false-dismissal 4-bit screening is 100% exact for Euclidean vector search and exact against the sparse top-k attention operator (not full dense attention).",
         "The BIGANN-1B test returned 10,000/10,000 exact results at 359.5 QPS (batch-2048) inside 70.22 GB on one H100.",
-        "Long-context serving was shown with live B=4x1M Qwen2.5-7B-1M decoding on one H100.",
+        "Long-context serving was shown with live B=4x1M Qwen2.5-7B-1M decoding on one H100; relative to full dense attention, sparse top-k truncation matches closely at 262K (1.46 to 1.47 perplexity) but raises perplexity at 1M tokens (10.50 to 15.21 uncompensated).",
         "Supporting proofs include 42 public (54 total) Lean 4 discrete algebraic theorems."
       ],
-      scope: "Reported search throughput uses batch-2048 queries on a single H100 rather than single-query latency. The Lean 4 theorems verify the discrete algebraic steps separately from the CUDA kernels.",
+      scope: "Reported search throughput uses batch-2048 queries on a single H100 rather than single-query latency. For 1M-token LLM serving, exactness applies to sparse top-k selection rather than dense attention (where truncation raises 1M perplexity from 10.50 to 15.21). The Lean 4 theorems verify the discrete algebraic steps separately from the CUDA kernels, which are not bundled in this repository yet.",
       zenodoUrl: null,
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/009-certified-gpu-attention-and-bigann"
     },
@@ -303,16 +303,17 @@ window.DROP_GUIDE_DATA = {
         "Past that point, the fold catastrophe drops throughput from 7.36 to 5.04 req/s.",
         "A static cap of N*=35 produced 0/48 simulated cap collapses and 0% shed, meaning no requests were rejected.",
         "The cap has a 0.060% analytical baseline capacity cost, and completion-driven recovery takes 1.72 s.",
-        "The eviction paradox ranges over 1.26x–7.47x across 262,309 real Mooncake and Qwen production trace requests."
+        "The eviction paradox ranges over 1.26x–7.47x across 262,309 real Mooncake and Qwen production trace requests.",
+        "Prior/concurrent work credit: Valse, Samani, and Jannesari (arXiv:2612.29390) independently proved under processor-sharing that a concurrency cap eliminates collapse; this paper adds closed-form fold geometry and sensitivities, exact recovery-shedding threshold f*, the eviction paradox, and 3/2 escape scaling."
       ],
-      scope: "Collapse and cap trials come from exact dynamical analysis, discrete-event simulation, and five production request traces. Operators need to size the concurrency cap to their own model, GPU memory, and workload.",
+      scope: "Collapse and cap trials come from exact dynamical analysis, discrete-event simulation, and five production request traces; concurrent work (Valse et al., Dec 2026) already proved concurrency-cap stability under processor-sharing. Operators need to size the concurrency cap to their own model, GPU memory, and workload.",
       zenodoUrl: null,
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/011-ouroboros-prefix-cache-bifurcation"
     },
     {
       num: "012",
       anchor: "#paper-012",
-      plainTitle: "Fitting nearly twice as many long AI conversations on the same GPU with exact accuracy checks",
+      plainTitle: "Exact accuracy checks for sub-8-bit AI conversation caches, and where real models hit the wall",
       title: "Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees",
       titleVerified: true,
       pillarId: "p-ai",
@@ -320,16 +321,16 @@ window.DROP_GUIDE_DATA = {
       audiences: ["AI Infra", "Storage Theory"],
       pages: "17 pp.",
       flagship: false,
-      headlineMetric: "43% to 47% less conversation-cache GPU memory at 16K tokens, with a 0.018 ms exact top-token check",
-      soWhat: "Long AI conversations burn huge amounts of GPU memory caching past text, and most aggressive compression tricks save space only by accepting unmeasured drift in output quality. Tested at 16,000-token context on a 7-billion-parameter model, this paging format uses 53% to 57% of standard 8-bit cache memory (packing almost twice as many long sessions into the same memory) while running a 0.018-millisecond mathematical check that certifies whether compression leaves the model's top next-word choice unchanged. That gives serving teams a deterministic safety net for stretching existing GPUs further.",
+      headlineMetric: "53%–57% of FP8-KV memory on calibrated synthetic heads (0.018 ms argmax check); real 7B model certifies 6%–7% deterministically",
+      soWhat: "Shrinking long AI conversation caches below 8-bit saves GPU memory, yet most aggressive quantizers offer no mathematical check on output drift. This paper develops exact worst-case attention and top-token certificates (0.018 ms per check at 16K context, 0 violations across 3,426 synthetic and brute-force checks), cutting memory to 53%–57% of standard 8-bit caches on calibrated simulated attention heads. Testing the same 4-bit bounds on a real 28-layer 7-billion-parameter model on an NVIDIA A100 confirms zero deterministic violations and 93%–96% realized accuracy, while exposing the practical precision cliff: strict worst-case 4-bit certificates pass on only 6%–7% of real head queries, showing teams where higher precision or hybrid fallback is required.",
       keyFindings: [
-        "At 16K context, the method uses 52.6%–57.2% of FP8-KV HBM, the 8-bit format used as the baseline.",
-        "Error limits come from Charnes-Cooper / Karnik-Mendel exact fractional attention bounds, not from sampling.",
-        "The partition-free exact argmax pass takes 0.018 ms and checks whether the top choice is guaranteed to be unchanged.",
-        "The evaluation covers the 28-layer Qwen2.5-7B-Instruct model on NVIDIA A100.",
-        "The non-exchangeable split-conformal limits are disclosed: statistical guarantees weaken when data points are not interchangeable."
+        "On calibrated synthetic sink-heavy and retrieval heads at 16K context, certified 4+4-bit paging uses 52.6%–57.2% of FP8-KV HBM, with 0/3,426 violations across 450 brute-force vertex, 1,296 long-context, and 1,680 argmax checks.",
+        "Error limits come from Charnes-Cooper / Karnik-Mendel exact fractional attention bounds, with a partition-free exact argmax pass in 0.018 ms (CPU, 16K context).",
+        "On real 28-layer Qwen2.5-7B-Instruct WikiText-2 activations (NVIDIA A100, 8K/16K), eigenbasis 4-bit keys + 4-bit values (~58%–59% of FP8-KV modeled packed payload) record 0/1,792 deterministic violations per length and 92.9%–95.8% realized within-5% head accuracy.",
+        "Strict deterministic worst-case certification on real Qwen2.5-7B-Instruct passes on only 6.14%–6.75% of head queries (0.00% across all 28 layers under the linear sum-W_O proxy), confirming the paper's diffuse-head precision cliff.",
+        "The non-exchangeable split-conformal limits are disclosed: statistical guarantees weaken when sequential single-document tokens are not interchangeable."
       ],
-      scope: "Experiments cover one 28-layer model on an NVIDIA A100 at 16K context. Deterministic attention bounds hold independently of the split-conformal analysis, whose standard statistical assumptions weaken on non-exchangeable sequences.",
+      scope: "The 52.6%–57.2% sub-FP8 certified footprint and 0/3,426 check count come from calibrated synthetic heads and brute-force vertex tests, not full real-model certification. On real 28-layer Qwen2.5-7B-Instruct (NVIDIA A100, single-document WikiText-2), strict deterministic 4-bit certification passes on 6.14%–6.75% of head queries, highlighting where mixed precision or selective fallback is needed.",
       zenodoUrl: null,
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/012-softmax-certificates-subfp8-paging"
     }

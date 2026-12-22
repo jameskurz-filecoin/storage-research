@@ -680,23 +680,49 @@ for lf in staged_lean:
     assert not re.findall(r"\bnative_decide\b", code), f"native_decide found in {lf.name}"
     staged_decls += len(re.findall(r"(?m)^\s*(?:@\[[^\n]*?\]\s*)?(?:(?:private|protected)\s+)?(?:theorem|lemma)\s+", code))
 
-# 3. Verified receipts across 004, 005, 006, 008, 011, 012 + docs/CLAIMS.json
+# 3. Schema & numerical invariant checks on frozen receipts across 004, 005, 006, 008, 011, 012 + docs/CLAIMS.json
 claims = json.loads((root / "docs" / "CLAIMS.json").read_text(encoding="utf-8"))
 assert claims["paper_count"] == 14
 assert set(claims["zenodo_v3_dois"].keys()) == {"001c", "001a", "001b"}
-for rel in [
-    "preprints/004-two-width-erasure-coding/skewed_domain_results.json",
-    "preprints/005-durability-certification-ceiling/durability_ceiling_results.json",
-    "preprints/006-hamr-byte-field-pmds/cloud_format_hamr_receipt.json",
-    "preprints/008-proved-nines-dst/proved_nines_receipt.json",
-    "preprints/008-proved-nines-dst/dst_bug_catch_receipt.json",
-    "preprints/011-ouroboros-prefix-cache-bifurcation/ouroboros_results.json",
-    "preprints/012-softmax-certificates-subfp8-paging/certified_kv_results.json",
-]:
-    data = json.loads((root / rel).read_text(encoding="utf-8"))
-    assert data, f"Empty receipt: {rel}"
 
-print(f"  PASS Stage 9: 14/14 PDFs + 003 (Clay+libtrace_repair C11) + 005 (near_mr_gf256 C11) + 007 (1,049 WA checks) + 010 (HI nested-net suite) + 9/9 staged Lean 4 modules ({staged_decls} decls, 0 sorry/axiom/native_decide) + 7 receipts + CLAIMS.json.")
+d4 = json.loads((root / "preprints/004-two-width-erasure-coding/skewed_domain_results.json").read_text(encoding="utf-8"))
+assert d4["summary_receipt"]["total_exact_rational_lp_certificates"] == 858
+assert d4["summary_receipt"]["r4_polynomial_comparisons_certified"] + d4["summary_receipt"]["r3_polynomial_comparisons_certified"] == 85
+
+d5 = json.loads((root / "preprints/005-durability-certification-ceiling/durability_ceiling_results.json").read_text(encoding="utf-8"))
+assert abs(d5["data_only_rule_of_three"]["RS_14_10"]["ro3_95_nines_all"] - 4.242) < 0.01
+assert d5["data_only_rule_of_three"]["RS_14_10"]["disjoint_stripe_years_all"] > 52300
+assert d5["bet2_kill_gate"]["exceeds_11_nines"] is False
+
+d6 = json.loads((root / "preprints/006-hamr-byte-field-pmds/cloud_format_hamr_receipt.json").read_text(encoding="utf-8"))
+assert abs(d6["rs_uber_cliff_summary"]["PMDS_16x14_r4_h2_diverse"]["baseline_1e15_nines"] - 13.7084) < 0.01
+assert abs(d6["net_density_and_fab_multiplier"]["UBER_1e-9"]["conservative"]["net_usable_drive_gain_cmr_16x14_pct"] - 6.63) < 0.1
+assert abs(d6["net_density_and_fab_multiplier"]["UBER_1e-9"]["nominal"]["net_usable_drive_gain_cmr_16x14_pct"] - 16.35) < 0.1
+
+d8a = json.loads((root / "preprints/008-proved-nines-dst/proved_nines_receipt.json").read_text(encoding="utf-8"))
+assert abs(d8a["certified_intervention_gains"]["RS_14_10"]["total_single_site_forge_gain_diverse_plus_c21_nines"] - 4.7605) < 0.01
+d8b = json.loads((root / "preprints/008-proved-nines-dst/dst_bug_catch_receipt.json").read_text(encoding="utf-8"))
+assert d8b["reference_verification"]["histories_run"] == 10000
+assert d8b["reference_verification"]["total_simulated_steps"] == 800000
+assert d8b["reference_verification"]["durability_violations"] == 0
+assert d8b["kill_test_summary"]["mutants_caught"] == 20 and d8b["kill_test_summary"]["total_mutants"] == 20
+
+d11 = json.loads((root / "preprints/011-ouroboros-prefix-cache-bifurcation/ouroboros_results.json").read_text(encoding="utf-8"))
+assert abs(d11["analytical"]["baseline_ps"]["lam_fold"] - 7.3618) < 0.01
+assert abs(d11["analytical"]["baseline_ps"]["lam_low"] - 5.0362) < 0.01
+assert d11["analytical"]["recovery_and_cap"]["cap"]["N_cap"] == 35
+assert abs(d11["analytical"]["recovery_and_cap"]["cap"]["cap_loss_pct"] - 0.0602) < 0.005
+assert d11["real_traces_5x"]["total_requests"] == 262309
+
+d12 = json.loads((root / "preprints/012-softmax-certificates-subfp8-paging/certified_kv_results.json").read_text(encoding="utf-8"))
+assert d12["exhaustive_verification"]["argmax_trials"] == 450 and d12["exhaustive_verification"]["argmax_disagreements"] == 0
+assert d12["exhaustive_verification"]["theorem3_unsound"] == 0
+assert d12["long_context_benchmark"]["total_certificate_checks"] == 1296
+assert d12["long_context_benchmark"]["total_t3_violations"] == 0 and d12["long_context_benchmark"]["total_t1_violations"] == 0
+assert d12["argmax_benchmark"]["total_argmax_checks"] == 1680 and d12["argmax_benchmark"]["total_argmax_violations"] == 0
+assert 450 + 1296 + 1680 == 3426
+
+print(f"  PASS Stage 9: 14/14 PDFs + 003 (Clay+libtrace_repair C11) + 005 (near_mr_gf256 C11) + 007 (1,049 WA checks) + 010 (HI nested-net suite) + 9/9 staged Lean 4 modules ({staged_decls} decls, 0 sorry/axiom/native_decide) + 7 receipt invariant checks + CLAIMS.json.")
 PYEOF
 PASSED_ITEMS+=("Stage 9: Expanded 14-paper suite (003/005/007/010 live C/Python + 9 staged Lean 4 modules + receipts + CLAIMS.json)")
 
