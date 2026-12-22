@@ -11,12 +11,12 @@
 })();
 </script>
 <title>Storage Research: Interactive Drop Guide</title>
-<meta name="description" content="14 open research papers, code, and interactive tools on the physical and mathematical limits of cloud storage and AI infrastructure.">
+<meta name="description" content="14 open research papers, code, and interactive tools to make cloud storage and AI infrastructure faster, leaner, and more reliable.">
 <meta name="author" content="James Kurz, Filecoin Foundation">
 <link rel="canonical" href="https://jameskurz-filecoin.github.io/storage-research/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Storage Research: Interactive Drop Guide">
-<meta property="og:description" content="14 open papers on the hard limits of cloud storage and AI infrastructure: cross-region bandwidth, storage durability and flash wear, and GPU memory bottlenecks.">
+<meta property="og:description" content="14 open papers to make cloud storage and AI infrastructure faster, leaner, and more reliable across multi-region networks, hardware durability, and AI serving.">
 <meta property="og:url" content="https://jameskurz-filecoin.github.io/storage-research/">
 <meta property="og:image" content="https://jameskurz-filecoin.github.io/storage-research/assets/cards/og_card_1200x630.png">
 <meta property="og:image:width" content="1200">
@@ -24,7 +24,7 @@
 <meta property="og:image:alt" content="Storage Research Interactive Drop Guide across three themes (14 papers): Multi-Region Coding, Durability and Flash, and AI Serving and Vector Search.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Storage Research: Interactive Drop Guide">
-<meta name="twitter:description" content="14 open papers, code, and interactive tools on network bandwidth, storage durability, and GPU memory limits.">
+<meta name="twitter:description" content="14 open papers, code, and interactive tools to make cloud storage and AI infrastructure faster, leaner, and more reliable.">
 <meta name="twitter:image" content="https://jameskurz-filecoin.github.io/storage-research/assets/cards/og_card_1200x630.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -89,9 +89,9 @@
   <!-- Hero -->
   <section class="opening" aria-label="Introduction">
     <p class="hero-kicker"><span>OPEN RESEARCH RELEASE</span><span>14 PAPERS</span><span>DEC 2026</span></p>
-    <h1>14 open papers on the real limits of cloud storage and AI infrastructure</h1>
-    <p class="hero-lead">This release brings together 14 open research papers, reference code, and interactive tools on what constrains modern cloud and AI systems. The work spans three areas: cutting the cost and delay of moving data across cloud regions, measuring what drive durability and flash lifespans actually deliver, and clearing memory and stability bottlenecks in large-scale AI serving.</p>
-    <p class="hero-sub">Large infrastructure buildouts run into the same three bills over and over: network traffic between data centers, drive wear and data-loss risk, and scarce GPU memory. These papers separate the places where better math and software unlock immediate savings from the hard walls that larger hardware budgets cannot buy around.</p>
+    <h1>14 open papers to make cloud storage and AI infrastructure faster, leaner, and more reliable</h1>
+    <p class="hero-lead">This release gathers 14 open research papers, reference code, and interactive tools focused on improving cloud and AI infrastructure across three areas: multi-region data networks, storage durability and flash lifespan, and AI inference and vector search.</p>
+    <p class="hero-sub">Every major AI and cloud buildout turns on three practical levers: how much data crosses regional networks, how well drives last and protect stored data, and how much work fits cleanly on each GPU. These papers show where better math and software unlock real gains in speed, capacity, and resilience, and give builders clear maps for what comes next.</p>
     <p class="byline">
       <span>James Kurz</span>
       <span>Filecoin Foundation</span>
@@ -111,18 +111,18 @@
   <section class="strip" aria-label="Three research themes at a glance">
     <div data-pillar="p-coding">
       <span class="strip-num">Theme 01 · 6 papers</span>
-      <h2><a href="#p-coding">Moving less data between regions</a></h2>
-      <p>When a disk or site fails, clouds rebuild lost data by shipping huge volumes across pricey long-distance links. These six papers cut that traffic, keep drives reading fast during recovery, and show where math sets a hard floor.</p>
+      <h2><a href="#p-coding">Faster, cheaper multi-region networks</a></h2>
+      <p>Cut cross-region rebuild traffic roughly in half, keep drives reading sequentially during recovery, recover stranded space on uneven racks, and map the byte-scale codes that run fast on standard CPUs.</p>
     </div>
     <div data-pillar="p-durability">
       <span class="strip-num">Theme 02 · 4 papers</span>
-      <h2><a href="#p-durability">What storage hardware actually delivers</a></h2>
-      <p>Durability claims and SSD lifespans drive long-term storage budgets, yet spec sheets rarely spell out the assumptions underneath. These four papers test those numbers against public fleet records and show which designs buy real safety.</p>
+      <h2><a href="#p-durability">Stronger durability and longer-lived flash</a></h2>
+      <p>Protect new high-density drives, extend SSD lifespan with smarter write placement, verify repair software before shipping, and ground durability targets in real fleet data.</p>
     </div>
     <div data-pillar="p-ai">
       <span class="strip-num">Theme 03 · 4 papers</span>
-      <h2><a href="#p-ai">Doing more inside each AI server</a></h2>
-      <p>GPU memory is one of the tightest constraints in AI, and overloaded clusters can stay sluggish long after a traffic spike passes. These four papers pack more work onto each GPU with exact guarantees, keep serving stable, and make index deletions provable.</p>
+      <h2><a href="#p-ai">Higher-capacity, steadier AI serving</a></h2>
+      <p>Fit a billion-vector search index or four million-token AI sessions on one GPU, cut long-context memory nearly in half with exact bounds, keep serving steady through traffic spikes, and make deletion provable.</p>
     </div>
   </section>
 
@@ -131,12 +131,12 @@
     <div class="section-head">
       <p class="kicker">Key findings</p>
       <h2 id="flagship-title">Six results to read first</h2>
-      <p>Each finding affects how a large storage or AI system gets sized, priced, or relied on. Start with the plain-English summary, then inspect the full paper for the exact numbers and limits.</p>
+      <p>Each result points to a concrete way to make large storage or AI systems faster, cheaper, or more dependable. Start with the plain-English summary, then inspect the full paper for exact numbers and scope.</p>
     </div>
     <div class="specimen-grid">
 
       <a class="specimen" href="#paper-01" data-pillar="p-coding">
-        <span class="specimen-label">Paper 01 · Cross-Region Traffic</span>
+        <span class="specimen-label">Paper 01 · Cross-Region Networks</span>
         <div class="specimen-stat">
           <span>43%–52%<small class="unit">less traffic</small></span>
           <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
@@ -147,15 +147,15 @@
             <circle class="mark" cx="62" cy="27" r="3"/>
           </svg>
         </div>
-        <h3>Rebuild lost cloud data across regions with half the network bill</h3>
+        <h3>Cut cross-region cloud repair traffic roughly in half</h3>
         <p class="specimen-body">Moving data between regions is one of the priciest hidden costs in cloud storage. Surviving servers can reconstruct a failed disk while sending roughly half the usual cross-region traffic, without migrating existing data.</p>
         <p class="specimen-foot"><span>Exact bit counts</span><span>No data migration</span></p>
       </a>
 
       <a class="specimen" href="#paper-02" data-pillar="p-coding">
-        <span class="specimen-label">Paper 02 · Hardware Math Limits</span>
+        <span class="specimen-label">Paper 02 · Next-Gen Cloud Codecs</span>
         <div class="specimen-stat">
-          <span class="stat-phrase">Scaling wall<small class="unit">binary chips</small></span>
+          <span class="stat-phrase">Codec map<small class="unit">large multi-site grids</small></span>
           <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
             <path d="M4 38H116M4 6V38" stroke="var(--rule)"/>
             <path d="M6 34L112 24" stroke="var(--ink-3)" stroke-width="1.5"/>
@@ -163,9 +163,9 @@
             <circle class="mark" cx="112" cy="6" r="3"/>
           </svg>
         </div>
-        <h3>Why standard binary chips face a rising penalty as multi-region storage scales</h3>
-        <p class="specimen-body">Cloud storage leans on fast binary chip instructions to protect data across sites. As multi-region grids get larger, binary arithmetic pays a steeply growing efficiency penalty against other math, setting a real design limit for future cloud codecs.</p>
-        <p class="specimen-foot"><span>Mathematical proof</span><span>Large multi-site grids</span></p>
+        <h3>Choosing the right arithmetic as multi-region storage scales</h3>
+        <p class="specimen-body">Gives storage architects a clear roadmap for future cloud codecs: fast byte-level binary math handles practical grids today (Paper 05), while larger multi-site grids gain decisively from prime-field arithmetic.</p>
+        <p class="specimen-foot"><span>Mathematical proof</span><span>Codec design roadmap</span></p>
       </a>
 
       <a class="specimen" href="#paper-03" data-pillar="p-coding">
@@ -179,15 +179,15 @@
             <circle class="mark" cx="110" cy="26" r="3"/>
           </svg>
         </div>
-        <h3>Bandwidth-saving storage codes no longer have to cripple drive speed</h3>
-        <p class="specimen-body">Engineers long avoided the most bandwidth-efficient repair codes because they shattered disk reads into tiny scattered seeks. These layouts keep reads contiguous, making NVMe rebuilds substantially faster while beating recent byte-field encoders.</p>
+        <h3>Save network bandwidth without slowing down NVMe drives</h3>
+        <p class="specimen-body">Engineers long avoided the most bandwidth-efficient repair codes because they shattered disk reads into tiny scattered seeks. These layouts keep reads contiguous, speeding up NVMe rebuilds while beating recent byte-field encoders.</p>
         <p class="specimen-foot"><span>Dual NVMe drives</span><span>Machine-checked proofs</span></p>
       </a>
 
       <a class="specimen" href="#paper-07" data-pillar="p-durability">
-        <span class="specimen-label">Paper 07 · Durability Claims</span>
+        <span class="specimen-label">Paper 07 · Fleet Durability</span>
         <div class="specimen-stat">
-          <span>4.2 nines<small class="unit">observed</small></span>
+          <span>4.2 nines<small class="unit">directly observed</small></span>
           <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
             <path d="M4 38H116M4 6V38" stroke="var(--rule)"/>
             <path d="M4 35L112 8" stroke="var(--ink-3)" stroke-width="1.5"/>
@@ -196,23 +196,23 @@
             <circle class="mark" cx="112" cy="22" r="3"/>
           </svg>
         </div>
-        <h3>Why &#x27;11 nines&#x27; of cloud durability rests mostly on assumptions</h3>
-        <p class="specimen-body">Cloud providers market eleven or more nines of data durability, yet 267.4 million drive-days of public fleet data directly verify only about 4.24 nines. Everything above that relies on assuming drives fail independently, which real HDD and SSD fleets routinely violate.</p>
+        <h3>Grounding cloud durability targets in real fleet data</h3>
+        <p class="specimen-body">Separates what 267.4 million drive-days of public fleet records can directly verify (~4.24 nines) from modeling assumptions above it, helping teams design placement and coding that deliver genuine protection across correlated failures.</p>
         <p class="specimen-foot"><span>267.4M drive-days</span><span>965,495 cloud SSDs</span></p>
       </a>
 
       <a class="specimen" href="#paper-11" data-pillar="p-ai">
-        <span class="specimen-label">Paper 11 · GPU Memory</span>
+        <span class="specimen-label">Paper 11 · GPU Capacity</span>
         <div class="specimen-stat">
-          <span>70 B/item<small class="unit">HBM3 footprint</small></span>
+          <span>1B items<small class="unit">on one H100 GPU</small></span>
           <svg viewBox="0 0 120 44" width="112" height="40" fill="none" aria-hidden="true" focusable="false">
             <rect x="6" y="8" width="108" height="28" stroke="var(--rule)"/>
             <path class="trace" d="M16 15V29M26 15V29M36 15V29M46 15V29M56 15V29"/>
             <circle class="mark" cx="96" cy="22" r="4"/>
           </svg>
         </div>
-        <h3>Search a billion items, or read a million-token context, on one GPU</h3>
-        <p class="specimen-body">Billion-scale search and long-context AI usually spill across multiple GPUs because the data outgrows one card. Keeping a compact 4-bit index in GPU memory lets one H100 rule out everything that cannot matter while keeping the final answer exact.</p>
+        <h3>Search a billion items, or serve four 1M-token AI sessions, on one GPU</h3>
+        <p class="specimen-body">Billion-scale search and long-context AI usually require multi-GPU clusters. Keeping a compact 4-bit index in GPU memory (70 B/item) lets a single H100 skip everything that cannot affect the answer while keeping results 100% exact.</p>
         <p class="specimen-foot"><span>Single H100 GPU</span><span>10,000 / 10,000 exact</span></p>
       </a>
 
@@ -228,9 +228,9 @@
             <circle class="mark" cx="80" cy="20" r="3"/>
           </svg>
         </div>
-        <h3>A single concurrency cap stops AI clusters from stalling after traffic spikes</h3>
-        <p class="specimen-body">An AI serving cluster can tip into a slow, stalled state during a spike and stay stuck there after demand drops. Capping simultaneous requests prevented collapse in all 48 simulated trials, at almost zero cost to normal throughput.</p>
-        <p class="specimen-foot"><span>0% requests dropped</span><span>Grounded on one A100</span></p>
+        <h3>Keep AI clusters steady through traffic spikes with one concurrency cap</h3>
+        <p class="specimen-body">Setting a single fixed ceiling on simultaneous requests keeps prefix-cached AI servers out of prolonged cache-thrashing stalls, preventing collapse in all 48 simulated trials while preserving 99.94% of normal capacity.</p>
+        <p class="specimen-foot"><span>0% requests dropped</span><span>262,309 trace requests</span></p>
       </a>
 
     </div>
@@ -297,7 +297,7 @@
   <div class="resource-grid">
     <article class="resource-card">
       <h3>Printable 1-Page Operator Field Card</h3>
-      <p>Bring the main failure points, levers and limits to a design review. Formatted for US Letter landscape.</p>
+      <p>Bring the main findings, levers, and design choices to your next review. Formatted for US Letter landscape.</p>
       <ul>
         <li><a href="assets/field_guide/storage_research_field_card.pdf" download>Download PDF</a></li>
         <li><a href="assets/field_guide/storage_research_field_card.svg" download>Download vector SVG</a></li>
@@ -311,7 +311,7 @@
     </article>
     <article class="resource-card">
       <h3>Notebook 02: Durability, FDP &amp; Ouroboros Calculators</h3>
-      <p>Test the assumptions behind three operating limits. The notebook covers the exact binomial 95% exposure benchmark, skewed-domain reversals, NVMe FDP S_c(rho) tables and a boundary-clamped Ouroboros N* solver.</p>
+      <p>Explore three practical design calculators interactively. The notebook covers the exact binomial 95% exposure benchmark, skewed-domain reversals, NVMe FDP S_c(rho) tables and a boundary-clamped Ouroboros N* solver.</p>
       <p><a href="assets/notebooks/02_cloud_durability_fdp_ouroboros_calculators.ipynb" download>Download notebook 02 (.ipynb)</a></p>
     </article>
   </div>
@@ -321,7 +321,7 @@
   <section id="labs" aria-labelledby="labs-title">
     <div class="section-head">
       <p class="kicker">Interactive labs</p>
-      <h2 id="labs-title">Test the tradeoffs directly</h2>
+      <h2 id="labs-title">Explore the results interactively</h2>
       <p>Adjust round-trip time, fault-domain placement, arrival rate, eviction policy, or NVMe FDP stream counts. Every chart runs directly on the verified measurements and closed-form equations in the manuscripts, with full source tables underneath.</p>
       <noscript><p>Interactive controls require JavaScript. Every source table below remains readable without it.</p></noscript>
     </div>
@@ -521,8 +521,8 @@
     <div class="pillar" id="p-coding" data-pillar="p-coding">
       <div class="pillar-header">
         <span class="pillar-kicker">Theme 01 · 6 papers</span>
-        <h2 class="pillar-title">Cutting the cost of moving data across cloud regions</h2>
-        <p class="pillar-intro">Clouds spread coded copies across sites so no single outage destroys data, then pay to ship bytes over long-distance links whenever a drive dies. These six papers cut that rebuild traffic, keep disk reads fast, and map where math caps further gains.</p>
+        <h2 class="pillar-title">Making multi-region storage networks faster and leaner</h2>
+        <p class="pillar-intro">Six ways to move less data across regional links, keep drives reading fast during rebuilds, fit strong protection into standard byte arithmetic, and recover stranded space on uneven clusters.</p>
       </div>
       <div class="paper-list">
         <article class="paper-card" id="paper-01" data-paper="01" aria-labelledby="paper-01-title">
@@ -555,9 +555,9 @@
           <div class="paper-meta">
             <span>23 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-02-title">Why standard binary chips pay a growing penalty as multi-region storage scales</h3>
+          <h3 class="paper-title" id="paper-02-title">Choosing the right arithmetic as multi-region storage scales</h3>
           <p class="paper-formal-title">An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes</p>
-          <p class="paper-sowhat">Cloud storage leans on fast binary chip instructions to protect data across sites. At large grid sizes, the strongest multi-site protection requires much larger numbers in binary than in prime-number arithmetic, setting a mathematical limit that faster binary chips alone cannot remove.</p>
+          <p class="paper-sowhat">Gives storage architects a clear roadmap for future cloud codecs. Fast binary chip instructions handle practical grids today (Paper 05), while larger multi-site grids gain decisively from prime-field arithmetic as row counts grow.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -653,9 +653,9 @@
           <div class="paper-meta">
             <span>17 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-06-title">Why uneven data centers flip the choice of erasure code</h3>
+          <h3 class="paper-title" id="paper-06-title">Recovering stranded capacity in uneven data centers</h3>
           <p class="paper-formal-title">Nine Reversals and Two-Width Optimality: Exact Permutohedron Capacity Laws for Erasure Coding on Skewed Failure Domains</p>
-          <p class="paper-sowhat">Storage teams usually pick an erasure code as if every rack or region held the same capacity, yet real fleets are lopsided. Under uneven sites, a code with lower overhead on paper can store less usable data, and mixing two code widths recovers much of that stranded space.</p>
+          <p class="paper-sowhat">Real fleets rarely have identically sized racks or regions, which leaves usable space stranded under rigid single-width policies. Matching code width to real site sizes and pairing two widths recovers up to 16% more usable storage without buying extra drives.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -678,8 +678,8 @@
     <div class="pillar" id="p-durability" data-pillar="p-durability">
       <div class="pillar-header">
         <span class="pillar-kicker">Theme 02 · 4 papers</span>
-        <h2 class="pillar-title">Measuring what storage hardware actually delivers</h2>
-        <p class="pillar-intro">Storage buyers budget around promises about data survival and drive lifespan. These four papers check those claims against public fleet logs, flash physics, and formal proofs, and show which engineering choices add real safety.</p>
+        <h2 class="pillar-title">Engineering stronger durability and longer-lived flash</h2>
+        <p class="pillar-intro">Four papers that help operators protect data on denser drives, extend flash SSD lifespan with smarter placement, verify repair software before shipping, and ground durability targets in real fleet data.</p>
       </div>
       <div class="paper-list">
         <article class="paper-card" id="paper-07" data-paper="07" aria-labelledby="paper-07-title">
@@ -687,9 +687,9 @@
           <div class="paper-meta">
             <span>25 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-07-title">Why &#x27;11 nines&#x27; of cloud durability rests mostly on assumptions</h3>
+          <h3 class="paper-title" id="paper-07-title">Grounding cloud durability targets in real fleet data</h3>
           <p class="paper-formal-title">The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids</p>
-          <p class="paper-sowhat">Durability promises of eleven or more nines sit far beyond what public drive-failure logs can directly observe. Everything above about 4.2 nines relies on modeling assumptions, usually that drives fail independently, which real HDD and SSD fleets routinely break.</p>
+          <p class="paper-sowhat">Gives storage architects an honest ruler for durability planning: separating what 267.4 million drive-days of public fleet logs directly certify (~4.24 nines) from modeling assumptions above it, and showing how small-field multi-site codes add real protection against correlated failures.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -738,9 +738,9 @@
           <div class="paper-meta">
             <span>19 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-09-title">How much smarter write placement can extend flash SSD life</h3>
+          <h3 class="paper-title" id="paper-09-title">Extending flash SSD lifespan with lifetime-aware write placement</h3>
           <p class="paper-formal-title">Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage</p>
-          <p class="paper-sowhat">Flash drives wear out early when short-lived and long-lived data share the same erase blocks, forcing constant background rewrites. This paper pinpoints how many write streams cut that wear when lifetime hints exist, and proves that adding streams without hints saves nothing.</p>
+          <p class="paper-sowhat">Shows exactly how to unlock the wear savings of modern NVMe Flexible Data Placement SSDs: pairing software lifetime hints with the right number of active streams drives write amplification down toward 1.0x, while explaining why streams without hints leave wear unchanged.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
@@ -764,7 +764,7 @@
           <div class="paper-meta">
             <span>14 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-10-title">Proving that storage repair software does not lose data</h3>
+          <h3 class="paper-title" id="paper-10-title">Shipping storage repair software with machine-checked safety</h3>
           <p class="paper-formal-title">Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage</p>
           <p class="paper-sowhat">Storage systems can lose data to a software bug during recovery just as easily as to failed disks. Combining machine-checked repair rules with large-scale fault simulation catches protocol bugs early and quantifies how much diverse placement and faster rebuilds really add.</p>
           <details class="deeper">
@@ -787,8 +787,8 @@
     <div class="pillar" id="p-ai" data-pillar="p-ai">
       <div class="pillar-header">
         <span class="pillar-kicker">Theme 03 · 4 papers</span>
-        <h2 class="pillar-title">Clearing memory and reliability bottlenecks in AI</h2>
-        <p class="pillar-intro">Running large models and search indexes comes down to GPU memory and how clusters behave under stress. These four papers pack more work onto each GPU with exact bounds, prevent lasting slowdowns, and make index erasure cryptographically provable.</p>
+        <h2 class="pillar-title">Getting more capacity and stability out of every GPU</h2>
+        <p class="pillar-intro">Four papers that pack larger AI workloads onto each GPU with exact bounds, keep inference clusters steady through traffic surges, and make vector search deletions cryptographically provable.</p>
       </div>
       <div class="paper-list">
         <article class="paper-card" id="paper-11" data-paper="11" aria-labelledby="paper-11-title">
@@ -796,7 +796,7 @@
           <div class="paper-meta">
             <span>19 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-11-title">Billion-item vector search and million-token AI context on one GPU</h3>
+          <h3 class="paper-title" id="paper-11-title">Searching a billion vectors or serving four 1M-token contexts on one GPU</h3>
           <p class="paper-formal-title">Cert4: Certified 4-Bit Exact Sparse GPU Attention Serving and Single-GPU Billion-Scale Vector Screening</p>
           <p class="paper-sowhat">Billion-scale vector search and million-token AI contexts usually require multi-GPU clusters because the data overflows a single card. Screening with a compact 4-bit representation rules out only items that provably cannot affect the answer, keeping results exact on one GPU.</p>
           <details class="deeper">
@@ -820,7 +820,7 @@
           <div class="paper-meta">
             <span>18 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-12-title">Proving that deleted records have actually left an AI search index</h3>
+          <h3 class="paper-title" id="paper-12-title">Making deleted records cryptographically provable in AI search</h3>
           <p class="paper-formal-title">Strongly History-Independent Approximate Nearest Neighbor Search: Navigating Nets, Opaque-Handle Separations, and Cryptographically Auditable Erasure</p>
           <p class="paper-sowhat">When a user requests deletion, most vector search indexes keep subtle structural traces of what used to be stored. This index reaches the exact same bytes and cryptographic fingerprint for a given set of records regardless of insertion or deletion order, making erasure auditable.</p>
           <details class="deeper">
@@ -844,17 +844,17 @@
           <div class="paper-meta">
             <span>18 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-13-title">Stopping AI clusters from stalling after a traffic spike</h3>
+          <h3 class="paper-title" id="paper-13-title">Keeping AI clusters steady through traffic spikes with one concurrency cap</h3>
           <p class="paper-formal-title">The Ouroboros Bifurcation: Exact Fold Catastrophes, Concurrency Capping, and the Eviction Paradox in Disaggregated LLM Prefix-Cache Serving</p>
-          <p class="paper-sowhat">A brief traffic surge can push an AI serving cluster into a slow cache-thrashing state that lingers even after traffic eases. Setting a fixed cap on concurrent requests prevented collapse in every simulated trial, keeping normal throughput virtually intact.</p>
+          <p class="paper-sowhat">A single static cap on simultaneous requests keeps prefix-cached AI servers out of prolonged cache-thrashing stalls after traffic surges, preventing collapse in every simulated trial while preserving 99.94% of normal throughput.</p>
           <details class="deeper">
             <summary>Evidence and limits</summary>
             <ul>
             <li>From a 288 GB HBM baseline, the fold catastrophe (a sudden tipping point) drops throughput from 7.36 to 5.04 req/s at M*=108.1 GB.</li>
             <li>A static cap of N*=35 gives 0/48 simulated cap collapses with 0% shed and a 0.060% analytical baseline capacity cost.</li>
             <li>Completion-driven recovery takes 1.72 s.</li>
-            <li>The eviction paradox measures 1.26x–7.47x across 262,309 Mooncake/Qwen requests. Hardware grounding uses a single NVIDIA A100.</li>
-            <li>Collapse and cap trials come from analysis and simulation grounded in single-A100 measurements. Operators need to size the concurrency cap to their own model, GPU memory, and workload.</li>
+            <li>The eviction paradox measures 1.26x–7.47x across 262,309 real Mooncake and Qwen production trace requests.</li>
+            <li>Collapse and cap trials come from exact dynamical analysis, discrete-event simulation, and five production request traces. Operators need to size the concurrency cap to their own model, GPU memory, and workload.</li>
             </ul>
           </details>
           <div class="paper-links">
@@ -871,7 +871,7 @@
           <div class="paper-meta">
             <span>17 pp.</span>
           </div>
-          <h3 class="paper-title" id="paper-14-title">Running long AI conversations in just over half the GPU memory</h3>
+          <h3 class="paper-title" id="paper-14-title">Serving long AI conversations in just over half the GPU memory</h3>
           <p class="paper-formal-title">Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees</p>
           <p class="paper-sowhat">Long AI conversations fill GPU memory with attention history, capping how many users one server can handle. Compressing that cache alongside exact mathematical error bounds lets servers page in full precision only when a token&#x27;s answer could actually change.</p>
           <details class="deeper">

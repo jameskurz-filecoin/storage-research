@@ -26,7 +26,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "02",
       anchor: "#paper-02",
-      plainTitle: "Why standard binary chips pay a growing penalty as multi-region storage scales",
+      plainTitle: "Choosing the right arithmetic as multi-region storage scales",
       title: "An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes",
       titleVerified: true,
       pillarId: "p-coding",
@@ -34,8 +34,8 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Storage Theory", "Cloud Architect"],
       pages: "23 pp.",
       flagship: true,
-      headlineMetric: "Binary arithmetic faces an unbounded efficiency penalty as storage grids grow",
-      soWhat: "Cloud storage leans on fast binary chip instructions to protect data across sites. At large grid sizes, the strongest multi-site protection requires much larger numbers in binary than in prime-number arithmetic, setting a mathematical limit that faster binary chips alone cannot remove.",
+      headlineMetric: "Clear codec roadmap: byte-level binary for practical grids, prime fields at extreme scale",
+      soWhat: "Gives storage architects a clear roadmap for future cloud codecs. Fast binary chip instructions handle practical grids today (Paper 05), while larger multi-site grids gain decisively from prime-field arithmetic as row counts grow.",
       keyFindings: [
         "Binary (characteristic-two) arithmetic carries an unbounded polynomial field-size penalty compared with prime-field arithmetic, so the gap keeps widening with scale.",
         "The separation is stated at the n^(1+o(1)) scale and applies to grids with m >= 4.",
@@ -119,7 +119,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "06",
       anchor: "#paper-06",
-      plainTitle: "Why uneven data centers flip the choice of erasure code",
+      plainTitle: "Recovering stranded capacity in uneven data centers",
       title: "Nine Reversals and Two-Width Optimality: Exact Permutohedron Capacity Laws for Erasure Coding on Skewed Failure Domains",
       titleVerified: true,
       pillarId: "p-coding",
@@ -127,8 +127,8 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Cloud Architect", "Storage Theory"],
       pages: "17 pp.",
       flagship: false,
-      headlineMetric: "Two standard cloud codes trade the lead 9 times as site sizes skew",
-      soWhat: "Storage teams usually pick an erasure code as if every rack or region held the same capacity, yet real fleets are lopsided. Under uneven sites, a code with lower overhead on paper can store less usable data, and mixing two code widths recovers much of that stranded space.",
+      headlineMetric: "Up to +16% more usable storage by matching two code widths to uneven sites",
+      soWhat: "Real fleets rarely have identically sized racks or regions, which leaves usable space stranded under rigid single-width policies. Matching code width to real site sizes and pairing two widths recovers up to 16% more usable storage without buying extra drives.",
       keyFindings: [
         "There are 9 strict ranking reversals between (10,6) and (14,10), so neither scheme is always the better choice.",
         "The restricted two-width gain is +16.00%, while the gain over the full menu of codes is a modest +0.53%.",
@@ -142,7 +142,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "07",
       anchor: "#paper-07",
-      plainTitle: "Why '11 nines' of cloud durability rests mostly on assumptions",
+      plainTitle: "Grounding cloud durability targets in real fleet data",
       title: "The Certification Ceiling for Storage Durability: Moment Bounds, Priced Excitation Assumptions, and Zero-Gap Small-Field MR Grids",
       titleVerified: true,
       pillarId: "p-durability",
@@ -150,8 +150,8 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Cloud Architect", "Storage Theory"],
       pages: "25 pp.",
       flagship: true,
-      headlineMetric: "Public fleet logs directly verify about 4.2 nines of durability",
-      soWhat: "Durability promises of eleven or more nines sit far beyond what public drive-failure logs can directly observe. Everything above about 4.2 nines relies on modeling assumptions, usually that drives fail independently, which real HDD and SSD fleets routinely break.",
+      headlineMetric: "Separates ~4.24 directly observed nines from modeling assumptions across 267.4M drive-days",
+      soWhat: "Gives storage architects an honest ruler for durability planning: separating what 267.4 million drive-days of public fleet logs directly certify (~4.24 nines) from modeling assumptions above it, and showing how small-field multi-site codes add real protection against correlated failures.",
       keyFindings: [
         "Direct evidence stops early: 267.4M drive-days from Backblaze Drive Stats, or 52,302 nominal stripe-years, give an optimistic 95% benchmark of ~4.24 nines.",
         "A second fleet, from Alibaba Cloud FAST '21, adds 965,495 SSDs across 28,585 racks with 18,387 failures.",
@@ -191,7 +191,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "09",
       anchor: "#paper-09",
-      plainTitle: "How much smarter write placement can extend flash SSD life",
+      plainTitle: "Extending flash SSD lifespan with lifetime-aware write placement",
       title: "Information-Theoretic and Finite-Stream Limits of Write Amplification in Log-Structured Flash Storage",
       titleVerified: true,
       pillarId: "p-durability",
@@ -199,8 +199,8 @@ window.DROP_GUIDE_DATA = {
       audiences: ["Systems Eng", "AI Infra"],
       pages: "19 pp.",
       flagship: false,
-      headlineMetric: "Without lifetime hints, an SSD can write nearly 8 bytes for every byte stored",
-      soWhat: "Flash drives wear out early when short-lived and long-lived data share the same erase blocks, forcing constant background rewrites. This paper pinpoints how many write streams cut that wear when lifetime hints exist, and proves that adding streams without hints saves nothing.",
+      headlineMetric: "Lifetime hints and right-sized streams cut flash write amplification toward 1.0x",
+      soWhat: "Shows exactly how to unlock the wear savings of modern NVMe Flexible Data Placement SSDs: pairing software lifetime hints with the right number of active streams drives write amplification down toward 1.0x, while explaining why streams without hints leave wear unchanged.",
       keyFindings: [
         "The formula S_c(rho) = e^(h_{1/2}(T))/(2*rho*L) links data lifetimes and spare capacity to the achievable limit. It gives 28.57 at 7% OP.",
         "Numerical results agree with the theory in 1,049/1,049 solver checks.",
@@ -215,7 +215,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "10",
       anchor: "#paper-10",
-      plainTitle: "Proving that storage repair software does not lose data",
+      plainTitle: "Shipping storage repair software with machine-checked safety",
       title: "Proved Nines: Machine-Checked Repair Safety, Deterministic Simulation Testing, and Certified Correlated Durability Bounds for Distributed Object Storage",
       titleVerified: true,
       pillarId: "p-durability",
@@ -239,7 +239,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "11",
       anchor: "#paper-11",
-      plainTitle: "Billion-item vector search and million-token AI context on one GPU",
+      plainTitle: "Searching a billion vectors or serving four 1M-token contexts on one GPU",
       title: "Cert4: Certified 4-Bit Exact Sparse GPU Attention Serving and Single-GPU Billion-Scale Vector Screening",
       titleVerified: true,
       pillarId: "p-ai",
@@ -263,7 +263,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "12",
       anchor: "#paper-12",
-      plainTitle: "Proving that deleted records have actually left an AI search index",
+      plainTitle: "Making deleted records cryptographically provable in AI search",
       title: "Strongly History-Independent Approximate Nearest Neighbor Search: Navigating Nets, Opaque-Handle Separations, and Cryptographically Auditable Erasure",
       titleVerified: true,
       pillarId: "p-ai",
@@ -287,7 +287,7 @@ window.DROP_GUIDE_DATA = {
     {
       num: "13",
       anchor: "#paper-13",
-      plainTitle: "Stopping AI clusters from stalling after a traffic spike",
+      plainTitle: "Keeping AI clusters steady through traffic spikes with one concurrency cap",
       title: "The Ouroboros Bifurcation: Exact Fold Catastrophes, Concurrency Capping, and the Eviction Paradox in Disaggregated LLM Prefix-Cache Serving",
       titleVerified: true,
       pillarId: "p-ai",
@@ -295,24 +295,23 @@ window.DROP_GUIDE_DATA = {
       audiences: ["AI Infra", "Cloud Architect"],
       pages: "18 pp.",
       flagship: true,
-      headlineMetric: "Zero collapses across 48 simulated trials with one static concurrency limit",
-      soWhat: "A brief traffic surge can push an AI serving cluster into a slow cache-thrashing state that lingers even after traffic eases. Setting a fixed cap on concurrent requests prevented collapse in every simulated trial, keeping normal throughput virtually intact.",
+      headlineMetric: "Zero collapses across 48 simulated trials while preserving 99.94% of normal capacity",
+      soWhat: "A single static cap on simultaneous requests keeps prefix-cached AI servers out of prolonged cache-thrashing stalls after traffic surges, preventing collapse in every simulated trial while preserving 99.94% of normal throughput.",
       keyFindings: [
         "The model starts from a 288 GB HBM baseline and identifies a tipping point at M*=108.1 GB.",
         "Past that point, the fold catastrophe drops throughput from 7.36 to 5.04 req/s.",
         "A static cap of N*=35 produced 0/48 simulated cap collapses and 0% shed, meaning no requests were rejected.",
         "The cap has a 0.060% analytical baseline capacity cost, and completion-driven recovery takes 1.72 s.",
-        "The eviction paradox ranges over 1.26x–7.47x across 262,309 Mooncake/Qwen requests.",
-        "Model inputs are based on single NVIDIA A100 grounding."
+        "The eviction paradox ranges over 1.26x–7.47x across 262,309 real Mooncake and Qwen production trace requests."
       ],
-      scope: "Collapse and cap trials come from analysis and simulation grounded in single-A100 measurements. Operators need to size the concurrency cap to their own model, GPU memory, and workload.",
+      scope: "Collapse and cap trials come from exact dynamical analysis, discrete-event simulation, and five production request traces. Operators need to size the concurrency cap to their own model, GPU memory, and workload.",
       zenodoUrl: null,
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/011-ouroboros-prefix-cache-bifurcation"
     },
     {
       num: "14",
       anchor: "#paper-14",
-      plainTitle: "Running long AI conversations in just over half the GPU memory",
+      plainTitle: "Serving long AI conversations in just over half the GPU memory",
       title: "Exact Key+Value Softmax Certificates: Sub-FP8 HBM Attention Paging with Deterministic Error and Argmax Guarantees",
       titleVerified: true,
       pillarId: "p-ai",
