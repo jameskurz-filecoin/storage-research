@@ -2,7 +2,8 @@
 """Generate museum-grade publication figures for Paper 2T v3 (IEEE Trans. IT & ISIT 2027).
 
 Exports (with pdf.fonttype = 42, STIXGeneral / stix math, zero Type 3 fonts):
-  - fig_q3q_regulus_architecture.{pdf,png}
+  - fig_q3q_regulus_architecture.{pdf,png}        (full paper numbering)
+  - fig_q3q_regulus_architecture_isit.{pdf,png}   (ISIT 2027 numbering)
   - fig1_infinite_normone_scaling.{pdf,png}
   - fig2_anchor_and_mrlrc_bounds.{pdf,png}
 """
@@ -83,9 +84,13 @@ def _add_arrow(ax, x0, y0, x1, y1, color=NAVY, lw=1.4, style="-|>", rad=0.0, zor
     return arr
 
 
-def make_fig_architecture() -> None:
+def make_fig_architecture(isit_mode: bool = False) -> None:
     """Signature Schematic: 4-Stage Geometric Reduction + Doubly-Ruled Q^+(3,q) Saddle
     and 3-Rung Barrier Contrasts (Rack-Aware vs. Mixed-Alphabet Delsarte LP vs. F_q-Subfield)."""
+    lbl_lem = "Lem.\n1" if isit_mode else "Lem.\n2.1"
+    lbl_rack = "4-cycle WAN on even-$s$ MR grids (Thm. 2):" if isit_mode else "4-cycle WAN on even-$s$ MR grids (Prop. 4.2):"
+    lbl_lp = r"Forbidden profile $R_1$ ($16, 51, 138, 345$b; Prop. 1):" if isit_mode else r"Forbidden profile $R_1$ ($16, 51, 138, 345$b; Prop. 3.1):"
+    out_stem = "fig_q3q_regulus_architecture_isit" if isit_mode else "fig_q3q_regulus_architecture"
     fig = plt.figure(figsize=(9.2, 4.85))
     ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
     ax.set_xlim(0.0, 1.0)
@@ -166,7 +171,7 @@ def make_fig_architecture() -> None:
 
     # Arrow 1 -> 2
     _add_arrow(ax, x1 + w1 + 0.003, yA + hA * 0.50, cards_A[1][0] - 0.003, yA + hA * 0.50, color=NAVY, lw=1.5)
-    ax.text((x1 + w1 + cards_A[1][0]) / 2, yA + hA * 0.50 + 0.030, "Lem.\n2.1",
+    ax.text((x1 + w1 + cards_A[1][0]) / 2, yA + hA * 0.50 + 0.030, lbl_lem,
             fontsize=6.9, fontweight="bold", color=NAVY, ha="center", va="bottom", linespacing=1.05)
 
     # --- Stage 2: Baer Subline & Mobius Pullback ---
@@ -308,14 +313,14 @@ def make_fig_architecture() -> None:
     wB = 0.312
     xsB = [0.010, 0.344, 0.678]
 
-    # --- Barrier (a): Rack-Aware Aggregated Relay vs Stateless Per-Shard Pull ---
+    # --- Barrier (a): Rack-Aware Aggregated Relay vs Direct Per-Shard Pull ---
     xb = xsB[0]
     _add_card(ax, xb, yB, wB, hB, fc="#FAF5FF", ec=PLUM, lw=1.1)
-    ax.text(xb + 0.014, yB + hB - 0.032, "(a) Architectural: Stateless Pull vs. Relay",
+    ax.text(xb + 0.014, yB + hB - 0.032, "(a) Architectural: Direct Pull vs. Relay",
             fontsize=8.0, fontweight="bold", color=PLUM_DARK, ha="left", va="top")
     ax.text(xb + wB - 0.012, yB + hB - 0.032, "[Stage 1]",
             fontsize=6.7, fontweight="bold", color=PLUM, ha="right", va="top")
-    ax.text(xb + 0.014, yB + hB - 0.084, "4-cycle WAN on even-$s$ MR grids (Prop. 4.2):",
+    ax.text(xb + 0.014, yB + hB - 0.084, lbl_rack,
             fontsize=7.3, color=MUTED, ha="left", va="top")
 
     # Mini visual comparison bars inside card (a)
@@ -327,7 +332,7 @@ def make_fig_architecture() -> None:
     ax.text(xb + 0.142, bar_y2 + 0.019, r"Direct pull: $\mathrm{Total}^*$ ($68/370/1{,}944$b)",
             fontsize=7.3, fontweight="bold", color=NAVY_DARK, va="center", ha="left")
     ax.text(xb + 0.014, yB + 0.046,
-            r"Stateful site relays collapse $\Theta(s\,2^s) \to O(s)$;" + "\n" + "direct pull avoids stateful cross-shard proxies.",
+            r"Site-level linear relays achieve $O(s)$ WAN;" + "\n" + "direct pull avoids cross-shard relay proxies.",
             fontsize=7.0, color=MUTED, ha="left", va="center", linespacing=1.22)
 
     # --- Barrier (b): 3-Rung LP Separation (Grassmann + Delsarte LP vs Q^+(3,q)) ---
@@ -337,7 +342,7 @@ def make_fig_architecture() -> None:
             fontsize=8.0, fontweight="bold", color=CRIMSON_DARK, ha="left", va="top")
     ax.text(xb + wB - 0.012, yB + hB - 0.032, "[Stage 3]",
             fontsize=6.7, fontweight="bold", color=CRIMSON, ha="right", va="top")
-    ax.text(xb + 0.014, yB + hB - 0.084, r"Forbidden profile $R_1$ ($16, 51, 138, 345$b; Prop. 3.1):",
+    ax.text(xb + 0.014, yB + hB - 0.084, lbl_lp,
             fontsize=7.3, color=MUTED, ha="left", va="top")
 
     # 3-rung visual ladder inside card (b)
@@ -381,8 +386,8 @@ def make_fig_architecture() -> None:
             r"Exact separation $2^{s-1}\!-\!s$ bits ($+1/2$b per helper" + "\n" + r"asymptotically, $1/(2s)$ below optimal $\mathbb{F}_q$-repair).",
             fontsize=7.0, color=MUTED, ha="left", va="center", linespacing=1.22)
 
-    fig.savefig(FIG_DIR / "fig_q3q_regulus_architecture.pdf", bbox_inches="tight", pad_inches=0.03)
-    fig.savefig(FIG_DIR / "fig_q3q_regulus_architecture.png", dpi=240, bbox_inches="tight", pad_inches=0.03)
+    fig.savefig(FIG_DIR / f"{out_stem}.pdf", bbox_inches="tight", pad_inches=0.03)
+    fig.savefig(FIG_DIR / f"{out_stem}.png", dpi=240, bbox_inches="tight", pad_inches=0.03)
     plt.close(fig)
 
 
@@ -426,7 +431,7 @@ def make_fig1() -> None:
     # Narrate the shaded lavender aggregation-gap wedge
     ax1.text(
         1.08, 128,
-        "Cost of stateless per-shard model\n" + r"($44\mathrm{b} \to 334\mathrm{b} \to 1{,}896\mathrm{b}$ above $6s$)",
+        "Direct-helper vs. site-relay gap\n" + r"($44\mathrm{b} \to 334\mathrm{b} \to 1{,}896\mathrm{b}$ above $6s$)",
         fontsize=7.3, fontstyle="italic", color=PLUM_DARK, ha="center", va="center", linespacing=1.18, zorder=4
     )
 
@@ -506,15 +511,21 @@ def make_fig1() -> None:
 
     for idx, (s, sep, p1_fq) in enumerate(zip(s_vals, sep_bits, s_vals * q_vals)):
         pct = 100.0 * sep / p1_fq
+        # Nudge s=7 label slightly left/up with clean white halo so dotted 2^{s-1}-s curve never touches '(6.4%)'
+        x_off_b = -6.0 if s == 7 else 0.0
+        y_off_b = 7.0 if s == 7 else 4.5
+        bbox_b = dict(fc="white", ec="none", pad=0.8, alpha=0.94) if s == 7 else None
         ax2.annotate(
             f"+{sep}b\n({pct:.1f}%)",
             (x_pos[idx], sep),
             textcoords="offset points",
-            xytext=(0, 4.5),
+            xytext=(x_off_b, y_off_b),
             ha="center",
             fontsize=7.6,
             fontweight="bold" if is_even[idx] else "normal",
             color=TEAL_DARK if is_even[idx] else MUTED,
+            bbox=bbox_b,
+            zorder=6,
         )
 
     ax2.set_ylim(0, 150)
@@ -727,10 +738,11 @@ def make_fig2() -> None:
 
 
 def main() -> None:
-    make_fig_architecture()
+    make_fig_architecture(isit_mode=False)
+    make_fig_architecture(isit_mode=True)
     make_fig1()
     make_fig2()
-    print(f"Generated all 3 museum-grade figures in {FIG_DIR}")
+    print(f"Generated all 4 museum-grade figures (incl. ISIT Fig. 1 variant) in {FIG_DIR}")
 
 
 if __name__ == "__main__":
