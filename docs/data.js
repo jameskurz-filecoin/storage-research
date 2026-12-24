@@ -42,6 +42,7 @@ window.DROP_GUIDE_DATA = {
         "It is established over growing primes, which makes it a structural result and not a quirk of one configuration."
       ],
       scope: "This is an asymptotic result about how large a code's number system must grow. It is a structural bound rather than a speed benchmark, and smaller grids still run well in binary, as Paper 001b shows.",
+      arxivUrl: "https://arxiv.org/abs/2612.39280",
       zenodoUrl: "https://doi.org/10.5281/zenodo.25509164",
       githubUrl: "https://github.com/jameskurz-filecoin/storage-research/tree/main/preprints/001a-mr-grid-characteristic-gap"
     },

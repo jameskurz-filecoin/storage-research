@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you cite this research repository or any of its 14 open preprints, please use the metadata below or the per-paper CITATION.bib files."
+title: "Storage Research: Open Manuscripts, Machine-Checked Proofs, and Verifiers"
+type: software
+authors:
+  - family-names: "Kurz"
+    given-names: "James"
+    email: "james@fil.org"
+    affiliation: "Filecoin Foundation"
+    orcid: "https://orcid.org/0009-0005-1784-7675"
+repository-code: "https://github.com/jameskurz-filecoin/storage-research"
+url: "https://jameskurz-filecoin.github.io/storage-research/"
+date-released: "2026-12-22"
+license: MIT
+keywords:
+  - erasure coding
+  - maximally recoverable codes
+  - trace repair
+  - storage durability
+  - flash write amplification
+  - LLM serving
+  - vector search
+  - Lean 4
+preferred-citation:
+  type: article
+  authors:
+    - family-names: "Kurz"
+      given-names: "James"
+      affiliation: "Filecoin Foundation"
+      orcid: "https://orcid.org/0009-0005-1784-7675"
+  title: "An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes"
+  year: 2026
+  month: 12
+  identifiers:
+    - type: other
+      value: "arXiv:2612.39280"
+      description: "arXiv preprint identifier"
+    - type: doi
+      value: "10.5281/zenodo.25509164"
+      description: "Zenodo v3 archive DOI"
+  url: "https://arxiv.org/abs/2612.39280"

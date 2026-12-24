@@ -6,7 +6,7 @@
 
 Fourteen papers on erasure coding, storage durability, flash, and AI serving, published with Lean 4 proofs, C and Python verifiers, and notebooks.
 
-[Interactive Guide](https://jameskurz-filecoin.github.io/storage-research/) | [Papers](CONTENTS.md) | [Notebooks](notebooks/) | [Verifiers](REPRODUCIBILITY.md) | [Lean 4](lean/) | [Open Problems](OPEN_PROBLEMS.md) | [Errata](ERRATA.md) | [Zenodo v3](https://doi.org/10.5281/zenodo.25509271)
+[Interactive Guide](https://jameskurz-filecoin.github.io/storage-research/) | [Papers](CONTENTS.md) | [Notebooks](notebooks/) | [Verifiers](REPRODUCIBILITY.md) | [Lean 4](lean/) | [Open Problems](OPEN_PROBLEMS.md) | [Errata](ERRATA.md) | [arXiv:2612.39280](https://arxiv.org/abs/2612.39280) | [ORCID](https://orcid.org/0009-0005-1784-7675)
 
 ## Start Here
 
@@ -30,7 +30,7 @@ All 14 manuscripts are archived on Zenodo with permanent DOIs (`001a`–`001c` a
 | ID | Paper | Key result | Status |
 |---|---|---|---|
 | `001c` | [Exact Bit-Level Trace-Repair Bandwidth on a Baer Subline](preprints/001c-mr-grid-trace-repair/) | Exact repair optimum for all `s >= 3`; 43.3% to 52.4% less cross-site traffic at `s = 4, 6, 8` | [v3 DOI](https://doi.org/10.5281/zenodo.25509271) |
-| `001a` | [An Unbounded Characteristic Gap for MR Grid Codes](preprints/001a-mr-grid-characteristic-gap/) | Near-linear prime fields suffice; fixed characteristic does not keep up | [v3 DOI](https://doi.org/10.5281/zenodo.25509164) |
+| `001a` | [An Unbounded Characteristic Gap for MR Grid Codes](preprints/001a-mr-grid-characteristic-gap/) | Near-linear prime fields suffice; fixed characteristic does not keep up | [arXiv:2612.39280](https://arxiv.org/abs/2612.39280) / [v3 DOI](https://doi.org/10.5281/zenodo.25509164) |
 | `002` | [Seek-Optimal Byte-Field MSR and Mosaic Codes](preprints/002-seek-optimal-msr-mosaic-codes/) | Four seek-optimality theorems; `GF(256)` codecs 1.29x to 1.55x faster than LESS; 221 Lean 4 theorems | [v1 DOI](https://doi.org/10.5281/zenodo.25526006) |
 | `003` | [Zero-Migration Direct-Helper Trace Repair and Balanced Clay Layouts](preprints/003-zero-migration-trace-repair-systems/) | 261.3 ms normalized 60b P1 1-GET vs. 921.8 ms 64-GET Clay on a 104.6 ms RTT WAN link (68b four-cycle) | [v1 DOI](https://doi.org/10.5281/zenodo.25528444) |
 | `001b` | [Characteristic-Two MR Grid Codes over Small Fields](preprints/001b-mr-grid-char2-small-fields/) | Exact sum-free equivalence; 94-cell atlas with 45 exact minima | [v3 DOI](https://doi.org/10.5281/zenodo.25509194) |
@@ -95,11 +95,12 @@ All 14 papers have permanent Zenodo DOIs. Cite the version DOI for the version y
   title        = {An Unbounded Characteristic Gap for {Maximally Recoverable} Grid Codes},
   year         = {2026},
   month        = dec,
-  version      = {v3},
-  publisher    = {Zenodo},
+  eprint       = {2612.39280},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.IT},
   doi          = {10.5281/zenodo.25509164},
-  url          = {https://doi.org/10.5281/zenodo.25509164},
-  note         = {Concept DOI: 10.5281/zenodo.25500823; repository: https://github.com/jameskurz-filecoin/storage-research}
+  url          = {https://arxiv.org/abs/2612.39280},
+  note         = {Zenodo v3 DOI: 10.5281/zenodo.25509164 (Concept DOI: 10.5281/zenodo.25500823); repository: https://github.com/jameskurz-filecoin/storage-research}
 }
 @misc{kurz2026mrgridchar2,
   author       = {Kurz, James},
@@ -239,7 +240,7 @@ All 14 papers have permanent Zenodo DOIs. Cite the version DOI for the version y
 
 ## Author, AI Assistance, and License
 
-**Author:** James Kurz, Filecoin Foundation, [james@fil.org](mailto:james@fil.org)
+**Author:** James Kurz, Filecoin Foundation, [james@fil.org](mailto:james@fil.org), ORCID [0009-0005-1784-7675](https://orcid.org/0009-0005-1784-7675)
 
 **AI assistance:** Large language models assisted with verification tooling, Lean 4 proof engineering, C/SIMD implementation, and drafting under author direction and review. The author takes full responsibility for all mathematical statements, proofs, and code.
 

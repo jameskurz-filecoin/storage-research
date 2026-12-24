@@ -21,7 +21,7 @@ A catalog of the 14 papers and their companion artifacts. Each entry gives the p
 
 ### `001a`: An Unbounded Characteristic Gap for Maximally Recoverable Grid Codes
 
-**Flagship.** 23 pp. [PDF](preprints/001a-mr-grid-characteristic-gap/paper.pdf) | [LaTeX](preprints/001a-mr-grid-characteristic-gap/paper.tex) | [BibTeX](preprints/001a-mr-grid-characteristic-gap/CITATION.bib) | v3 DOI: [10.5281/zenodo.25509164](https://doi.org/10.5281/zenodo.25509164) | Concept DOI: [10.5281/zenodo.25500823](https://doi.org/10.5281/zenodo.25500823)
+**Flagship.** 23 pp. [PDF](preprints/001a-mr-grid-characteristic-gap/paper.pdf) | [LaTeX](preprints/001a-mr-grid-characteristic-gap/paper.tex) | [BibTeX](preprints/001a-mr-grid-characteristic-gap/CITATION.bib) | arXiv: [2612.39280](https://arxiv.org/abs/2612.39280) | v3 DOI: [10.5281/zenodo.25509164](https://doi.org/10.5281/zenodo.25509164) | Concept DOI: [10.5281/zenodo.25500823](https://doi.org/10.5281/zenodo.25500823)
 
 - **Problem:** Determine how large a field an MR grid code needs, and whether the answer depends on the field's characteristic.
 - **Result:** Proves $q(m,n,1,1,1) = n^{1+o(1)}$ for every fixed `m >= 4` over growing prime fields, extending the `m = 3` result of Brakensiek, Dhar, and Gopi. Over every fixed characteristic `p`, the requirement is $\Omega_{p,m}(n^{\Omega_p(m/\log m)})$, so the polynomial gap grows without bound in `m`. At `m = 4` in characteristic 2 the lower bound is $\Omega(n^{1.2326...})$. Characteristic-free lower bounds for `h >= 2` are also given.

@@ -1,7 +1,11 @@
 {
   "schema_version": "1.0",
   "project": "jameskurz-filecoin/storage-research",
-  "attribution": "James Kurz · Filecoin Foundation · December 2026 (james@fil.org)",
+  "attribution": "James Kurz · Filecoin Foundation · December 2026 (james@fil.org, ORCID 0009-0005-1784-7675)",
+  "orcid": "0009-0005-1784-7675",
+  "arxiv_ids": {
+    "001a": "2612.39280"
+  },
   "paper_count": 14,
   "pillar_counts": {
     "p-coding": 6,
@@ -54,6 +58,7 @@
     "paper_02_char_gap": {
       "prime_field_size": "n^(1+o(1))",
       "min_rows": 4,
+      "arxiv_id": "2612.39280",
       "zenodo_doi": "10.5281/zenodo.25509164"
     },
     "paper_03_seek_optimal_msr": {
